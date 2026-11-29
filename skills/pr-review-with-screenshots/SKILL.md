@@ -1,15 +1,15 @@
 ---
 name: pr-review-with-screenshots
-description: Use when reviewing Paseo UI changes with screenshots after implementation finishes.
+description: Review a UI change or design prototype using screenshots tied to the candidate, affected user flows and target platforms. Includes Paseo Electron capture guidance.
 ---
 
 # PR review with screenshots
 
 ## When to use
 
-Review completed UI changes in `packages/app` and related Electron UI.
+Identify the artifact first: shipped UI, component gallery or standalone design proposal. Review it against its intended behavior and current approved design decisions. Label prototype findings as such. An unimplemented interaction in a static mock is a limitation unless the mock claims to implement it.
 
-Read `docs/qa.md`, `docs/design.md`, and `docs/browser-capture-harness.md` before reviewing.
+Read the target repository's agent guide, design system, acceptance criteria and capture instructions. For Paseo's app and Electron UI, these include `docs/qa.md`, `docs/design.md` and `docs/browser-capture-harness.md`.
 Read the assignment, spec, accepted plan, previous findings, and implementer's report.
 Treat the implementer's report as claims to verify.
 
@@ -32,9 +32,9 @@ Keep its authorization limits and outer report contract. This skill adds the scr
 
 ## Screenshot capture
 
-Build a capture checklist from the acceptance criteria and `docs/qa.md`.
+Start with the smallest set of captures that can distinguish success from failure. For each changed flow, identify the action, the expected visible result and the viewport or state most likely to break. Add another capture only when it tests a different risk or a repository requirement.
 
-- Cover every affected platform: iOS, Android, browser web, and Electron on macOS, Windows, and Linux.
+- Cover the affected platforms the project actually supports. For a static web gallery, distinguish the browser viewport from the device frame drawn inside it.
 - Record tested, unverified, or not affected for each platform, with reasons.
 - Do not treat a narrow browser viewport as native-platform evidence.
 - Capture compact and wide layouts, plus relevant breakpoint transitions.
@@ -43,7 +43,7 @@ Build a capture checklist from the acceptance criteria and `docs/qa.md`.
 - Include open menus, sheets, dialogs, scrolling, and keyboard-visible states affected by the change.
 - Observe first load and slow data arrival. Capture layout changes before and after data resolves.
 - Capture neighbouring UI that shares the changed components or layout.
-- Capture before and after where possible, using the same data, viewport, theme, and state.
+- For a regression claim, match baseline and candidate at the same route, data, viewport, scroll position, theme, fonts and animation state. Record intentional differences. For a new screen with no baseline, compare against its acceptance criteria.
 - Use an existing baseline or a separate authorized copy. Never switch or modify the frozen candidate.
 - Mark unavailable baseline screenshots unverified.
 
@@ -69,8 +69,8 @@ Mark missing required captures unverified.
 ## What to check
 
 - Match the spec and acceptance criteria, including visible behavior after interaction.
-- Check theme tokens in `packages/app/src/styles/theme.ts` and reuse of canonical primitives.
-- Check typography, hierarchy, spacing, radii, colors, and control sizes against `docs/design.md`.
+- Check the project’s actual token and component sources. In Paseo, start with `packages/app/src/styles/theme.ts`.
+- For a suspected clipping, target-size, contrast or wrapping defect, record a browser measurement alongside the screenshot and cite the applicable design rule. Check that the displayed data can produce the depicted state using the project’s own rule checker or fixture when available.
 - Preserve established density and section rhythm.
 - Align glyphs and content rails, not touch-target boxes.
 - Check clipping, wrapping, overflow, safe areas, window controls, and overlay placement.
@@ -80,7 +80,7 @@ Mark missing required captures unverified.
 - Check compact navigation and wide pane layouts independently.
 - Exercise neighbouring UI for regressions.
 - Inspect relevant automated coverage; screenshots do not prove behavior or performance.
-- For hot-path changes, require the before-and-after measurements specified by `docs/qa.md`.
+- For hot-path changes, use the before-and-after measurements required by the repository.
 
 ## Evidence
 
@@ -98,7 +98,7 @@ Do not infer runtime correctness from source inspection alone.
 
 ## Verdict
 
-Return one UI gate result: `APPROVE` or `CHANGES REQUESTED`.
+For a standalone review, return one UI gate result: `APPROVE` or `CHANGES REQUESTED`. When the coordinator supplies an outer report contract, return only its verdict line.
 Put severity-ranked findings and unverified items before the final verdict line.
 
 Use `APPROVE` only when the candidate identity is unchanged, required evidence is complete, and no blocking finding remains.

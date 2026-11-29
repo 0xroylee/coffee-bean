@@ -1,0 +1,6 @@
+interface:
+  display_name: "Initialize repository instructions"
+  short_description: "Set up AGENTS.md and the local CodeGraph index"
+  default_prompt: "Use $init-agents to initialize or refresh this repository's AGENTS.md and CodeGraph index."
+policy:
+  allow_implicit_invocation: false
