@@ -1,0 +1,5 @@
+{
+  "skillOverrides": {
+    "paseo-plan-build-review": "user-invocable-only"
+  }
+}
