@@ -4,7 +4,7 @@ Read this when writing an implementer assignment.
 
 ## Implementer assignment
 
-Give the implementer: the objective, the accepted plan text (including its Module design) or the bounded unit, the exact workspace and baseline (commit hash), ownership (the files it may change and nothing else), acceptance criteria, authorized checks, the report contract. Run checks only when the user requested them or the task's authorization covers them; do not add tests by default. The implementer builds the interfaces the Module design names; a needed interface outside it goes in the report as a design question.
+Give the implementer: the objective, the accepted plan text (including its `## Module design` section or N/A line) or the bounded unit, the exact workspace and baseline (commit hash), ownership (the files it may change and nothing else), acceptance criteria, authorized checks, the report contract. Run checks only when the user requested them or the task's authorization covers them; do not add tests by default. The implementer builds the interfaces the Module design names; a needed interface outside it goes in the report as a design question.
 
 Copy `safety-boundaries.md` §3 into the assignment's Rules section. Add the unit's own list of files that the implementer must not touch (sibling units' files, checker files that another unit owns).
 

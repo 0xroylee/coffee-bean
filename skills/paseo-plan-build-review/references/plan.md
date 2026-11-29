@@ -2,13 +2,13 @@
 
 Read this when writing a planner assignment or accepting a plan.
 
-The planner makes no repository edits. Its assignment includes the user's objective, scope, existing constraints, and a unique report path. Require a concrete plan with relevant files, assumptions, risks, acceptance criteria, any independent units with explicit ownership, and a Module design section. For each unit, name the implementation approach, its acceptance check and any open correctness question. Assess the report against the request and resolve material gaps before accepting the plan. Planner acceptance does not expand authorization.
+The planner makes no repository edits. Its assignment includes the user's objective, scope, existing constraints, and a unique report path. Require a concrete plan with relevant files, assumptions, risks, acceptance criteria, any independent units with explicit ownership, and a `## Module design` section or the line `Module design: N/A — <reason>`. For each unit, name the implementation approach, its acceptance check and any open correctness question. Assess the report against the request and resolve material gaps before accepting the plan. Planner acceptance does not expand authorization.
 
 Use `--mode plan` for Claude. For Pi/Astra, send the same read-only assignment without Claude mode flags. If the planner cannot write the report path, request the report between `=====BEGIN <KIND> REPORT <token>=====` / `=====END <KIND> REPORT <token>=====` in the final message and save it from the session.
 
-## Module design (required for every plan)
+## Module design (every plan has the section or the N/A line)
 
-Every planner uses the `codebase-design` skill before planning (`mattpocock-skills:codebase-design` in Claude Code). If a Pi planner lacks that command, give it the installed skill file. Every plan carries a `## Module design` section:
+The planner assignment names the `codebase-design` skill when the change creates or changes a module interface, and tells the planner to resolve it on its own host (`~/.claude/skills/codebase-design/SKILL.md` in Claude Code, `~/.codex/skills/codebase-design/SKILL.md` in Codex; give a Pi planner that file path). If the skill is missing, the planner reports the gap and does not skip it silently. For a copy edit, a style change, a config-value change or a fix inside one function body, the assignment does not name the skill and the planner records `Module design: N/A — <reason>`. For a confirmed interface change, require a `## Module design` section with:
 
 - **Modules** — each module the change creates or changes, with its interface: everything a caller must know (signature, invariants, ordering, error modes).
 - **Depth** — the deletion test for each new module: the complexity that would reappear across callers if it were deleted.
@@ -17,4 +17,4 @@ Every planner uses the `codebase-design` skill before planning (`mattpocock-skil
 
 A change that creates or changes no module interface (copy, styles, config values, a fix inside one function body) writes `Module design: N/A — <reason>`.
 
-Accept a plan only with this section present and checked against the same vocabulary: a shallow module, a pass-through that fails the deletion test, a one-adapter seam, or an N/A that the planned files contradict is a material gap. Send a plan with a material gap to a fresh planner with the gap named.
+Accept a plan only with the section or N/A line present and checked against the same vocabulary: a shallow module, a pass-through that fails the deletion test, a one-adapter seam, or an N/A that the planned files contradict is a material gap. Send a plan with a material gap to a fresh planner with the gap named.

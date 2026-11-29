@@ -2,6 +2,46 @@
 
 Read this once at the start of a run and again when a new unit is added.
 
+## One coordinator per run
+
+1. The invoker reads the run record before reuse or launch.
+2. The invoker matches a managed owner by agent ID and an unmanaged owner by Claude session ID.
+3. If an owner is recorded, the invoker returns to that coordinator. If that coordinator cannot continue, the invoker stops under `recovery.md`.
+4. The invoker does not launch a second coordinator.
+5. The invoker reuses its own Sonnet session only if no owner is recorded or the record names that session.
+6. A reused invoker checks itself by the "Reused invoker" row in `launch-gate.md`, in the current kickoff turn. The invoker records the joined `requestRef`, model and effort before substantive work.
+7. The invoker records the Paseo agent ID for a managed session. The invoker records "unmanaged, no Paseo agent ID" and the session ID for an unmanaged session.
+8. The invoker reconciles an unknown launch or send outcome under `recovery.md`.
+
+### Find the unmanaged session ID
+
+1. The invoker reads the "Claude session ID" bullet in the loaded `SKILL.md`.
+2. If the bullet shows a UUID, the invoker uses that UUID as the session ID.
+3. If the bullet shows the placeholder with a dollar sign and braces, the invoker uses the marker method below. The same applies if the invoker read the file directly and not as a loaded skill.
+4. The invoker writes a unique marker token into its own session, for example with `echo <marker>`.
+5. The invoker searches `~/.claude/projects/<cwd slug>/` for jsonl files that contain the marker.
+6. The invoker requires exactly one file that matches and uses its filename as the session ID.
+7. If zero or several files match, the invoker stops and reports. Do not pick the newest transcript. Do not launch another coordinator.
+
+### Launch and receipt
+
+Launch only if no owner is recorded and the invoker cannot be reused. The example uses the default `--thinking high`. The invoker uses the selected effort if the user overrides it.
+
+```text
+PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/coordinator/1" --provider claude --model claude-sonnet-5-5 --thinking high "<preflight prompt>"
+```
+
+1. The invoker saves the raw launch receipt and the known IDs: agent ID, attempt token, selected effort and requested route. The invoker records the Claude session ID from `runtimeInfo.sessionId` in `~/.paseo/agents/<slug>/<agent_id>.json`.
+2. The invoker verifies the exact `READY <token>` reply by the "Launch" row in `launch-gate.md`.
+3. The invoker appends the observed route and the matched `requestRef` to the run record.
+4. The invoker sends the handoff packet after step 3. The packet holds the absolute host path to `SKILL.md`, the run record path, role, token, objective, workspace, constraints and quoted authorization.
+5. The packet tells the child to read `SKILL.md` now and each reference at its stage. The child does not rely on automatic skill discovery.
+6. The coordinator owns dispatch, plan acceptance and decisions when evidence conflicts.
+
+### Effort changes
+
+The coordinator selects effort by the table in `SKILL.md`. The coordinator changes effort in place on its one agent ID. The check for a self update or a controller update follows the Claude table in `launch-gate.md`. An unmanaged coordinator asks the user to change its effort and records the authorization before it continues. The coordinator records the reason, selected effort, attempt token, observed route and matched `requestRef` in the run record.
+
 ## Discover and resume
 
 Resolve the Paseo CLI once: the execution host's configured CLI or `paseo` on PATH; on this Mac the bundled fallback is `/Applications/Paseo.app/Contents/Resources/bin/paseo`. Preserve the selected daemon (`--host` or `--home`, when applicable) across every command. Do not switch to a different daemon after a connection failure.
@@ -10,11 +50,11 @@ Read installed `run`, `send`, `inspect`, `wait`, and workspace help. Run `PASEO 
 
 Use the actual caller workspace when Paseo provides it, or resolve the requested directory against `PASEO workspace ls --json`. Pass its exact workspace ID to every launch. For work on the main code, create a worktree workspace: `PASEO workspace create --isolation worktree --mode branch-off --base <ref> --new-branch <name>` (lands under `~/.paseo/worktrees/`); fresh worktrees need `bun install --frozen-lockfile`. Do not invent `PASEO_AGENT_ID`, copy another agent's identity, or assume a local directory exists on a remote daemon.
 
-Before creating anything, inspect the run record and recorded agents. Resume completed stages from accepted reports; inspect unknown launch or send outcomes before retrying so uncertainty cannot create a duplicate writer.
+Before creating anything, inspect the run record and recorded agents. Resume completed stages from accepted reports; inspect unknown launch or send outcomes before retrying so uncertainty cannot create a duplicate writer. Resume with the coordinator recorded in the run record.
 
 ## Run record
 
-Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
+Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, review, implementation), the coordinator's agent ID and session ID with each effort change and its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
 
 ## Budgets and the exhaustion action (set before the first implementer starts)
 

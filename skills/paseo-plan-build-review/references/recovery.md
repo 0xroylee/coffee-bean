@@ -1,6 +1,6 @@
 # Timeout and session recovery
 
-Use the selected Paseo executable, daemon, workspace, and recorded agent ID throughout recovery. Preserve the accepted plan, authorization, completed stages, partial edits, and evidence. `PASEO` denotes the executable resolved by the parent skill.
+Use the selected Paseo executable, daemon, workspace, and recorded agent ID throughout recovery. Preserve the accepted plan, authorization, completed stages, partial edits, and evidence. `PASEO` denotes the executable resolved by the parent skill. One coordinator runs each run. On resume, return to the coordinator recorded in the run record. Match managed owners by agent ID. Match unmanaged owners by Claude session ID. Do not launch a second coordinator for recovery or an effort change. If the recorded coordinator cannot continue, record the blocker and stop the run.
 
 ## Classify before retrying
 

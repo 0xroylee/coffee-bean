@@ -25,6 +25,6 @@ Expect cached input to dominate (about 95% on the 2026-10-06 run); report it sep
 1. Per unit: review verdict, correction count, CI state and any authorized PR. For unresolved work include the sub-issue URL, parent link and replan status. Identify a pending tracker operation explicitly.
 2. What changed, as a stack diagram and a before/after tree of moved paths.
 3. Checklist of the plan's stages with status and the hard gates reached.
-4. Token usage by role and by unit; wall-clock span.
+4. Token usage by role and by unit; wall-clock span; coordinator effort changes with reasons.
 5. Deviations from this skill's defaults, each with cause and the rule that now covers it (or the proposal if none does).
 6. What nobody verified, and the decisions owed by the user.

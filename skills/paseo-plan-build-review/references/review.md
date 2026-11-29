@@ -17,22 +17,28 @@ Keep a copy of the candidate (`tracked.diff`, `untracked/`, `status`, `sha256`) 
 Start a fresh reviewer on the selected review route through the launch gate. Include these assignment sections in order:
 
 1. **Frozen candidate** — worktree, branch, base and HEAD, `git status --short` at freeze, identity and the exact pipeline to recompute it at start and before the verdict; a mismatch means `VERDICT: INSUFFICIENT_EVIDENCE`.
-2. **Inputs** — the unit's assignment (scope, ownership, acceptance criteria), the accepted plan's `## Module design`, the implementer's report labelled as claims, the decisions document, repository rules, prior reviews of this unit and the previous candidate's location, and coordinator evidence (commands run outside the sandbox, with logs).
+2. **Inputs** — the unit's assignment (scope, ownership, acceptance criteria), the accepted plan, including `## Module design` when present, the implementer's report labelled as claims, the decisions document, repository rules, prior reviews of this unit and the previous candidate's location, and coordinator evidence (commands run outside the sandbox, with logs).
 3. **Purpose and severity bar** — one paragraph, present from the **first** review: what the change is for, who it protects against, and therefore what counts as must-fix (wrong, behaviour-changing, out of ownership, breaks a repository rule, or a committed and CI-buildable escape of the thing being enforced), should-fix, and note (forms that cannot exist in committed buildable code, obfuscation, documented exclusions). Without this, an xhigh reviewer asked to probe will produce a new edge case every round.
-4. **What to review** — ownership and scope; behaviour (moved files byte-identical apart from specifiers; edited logic read before and after; idempotency keys, transaction boundaries, lock order, error modes); acceptance criteria re-checked by command; design rules; module design (every new or changed interface, seam and adapter in the diff appears in the accepted Module design — an unplanned interface, a pass-through module or a one-adapter seam is should-fix, must-fix when it changes behaviour; a reviewer without the `mattpocock-skills:codebase-design` skill reads its `SKILL.md` under `~/.claude/plugins/cache/claude-plugins-official/mattpocock-skills/<highest-version>/skills/engineering/codebase-design/`); repository text accuracy; then the unit's specifics. Ask for verification of specific claims, not for "more angles" in general.
+4. **What to review** — ownership and scope; behaviour (moved files byte-identical apart from specifiers; edited logic read before and after; idempotency keys, transaction boundaries, lock order, error modes); acceptance criteria re-checked by command; design rules; module design when the plan has a `## Module design` section (every new or changed interface, seam and adapter in the diff appears in the accepted Module design — an unplanned interface, a pass-through module or a one-adapter seam is should-fix, must-fix when it changes behaviour; the reviewer resolves `codebase-design` on its own host (`~/.claude/skills/codebase-design/SKILL.md` or `~/.codex/skills/codebase-design/SKILL.md`; a Pi reviewer gets the path in the assignment) and reports it as a limit if missing); when the plan says `Module design: N/A`, check that the diff creates or changes no interface; a contradiction is should-fix; repository text accuracy; then the unit's specifics. Ask for verification of specific claims, not for "more angles" in general.
 5. **Rules and checks** — copy `safety-boundaries.md` §4 (review only, no candidate edits, identity recomputed at start and end, one verdict), then the explicit list of commands the reviewer can run.
 6. **Checkpoint and report** — report path, structure (token, identities, findings by severity with `path:line`, verification per area, commands with outcomes, limits), and exactly one final `VERDICT: PASS`, `VERDICT: NEEDS_CHANGES`, or `VERDICT: INSUFFICIENT_EVIDENCE`.
+
+**Skills.** Name every skill the reviewer needs: `codebase-design` when the plan has a `## Module design` section, `pr-review-with-screenshots` when the candidate changes visible UI. Give the screenshot skill path `~/.codex/skills/pr-review-with-screenshots/SKILL.md` or the alternative `~/.claude/skills/pr-review-with-screenshots/SKILL.md`. Tell the reviewer to resolve each skill on its own host and report a missing skill under limits, not to skip it.
 
 For a second or later candidate, add what changed since the previous one and what the coordinator decided on the previous review's should-fix items, so the reviewer judges those decisions instead of re-deriving the unit. When a stacked or sibling unit has known open findings, name them and say they are out of scope for this candidate.
 
 ## UI changes
 
-Use the same reviewer and the candidate and screenshot rules in `../../pr-review-with-screenshots/SKILL.md`; this skill's verified route takes precedence over that skill's dispatch instructions.
+Use the same reviewer and the candidate and screenshot rules in the `pr-review-with-screenshots` skill (`~/.codex/skills/pr-review-with-screenshots/SKILL.md` or `~/.claude/skills/pr-review-with-screenshots/SKILL.md` on the reviewer's host; give a Pi reviewer the path); this skill's verified route takes precedence over that skill's dispatch instructions.
 
 - If a PR represents the complete frozen candidate, provide its URL and verified head. A known PR that cannot be verified is a blocker.
 - Otherwise do a labelled local UI review; do not create or push a PR solely for this gate.
 - Genuine screenshots only, preserved outside tracked source, inline with absolute paths, route/state and viewport.
 - Missing required evidence yields `INSUFFICIENT_EVIDENCE` unless a confirmed defect warrants `NEEDS_CHANGES`.
+
+## Review-only request
+
+When the user asks for a review and not for an implementation, skip plan and implement. The candidate is the user's named tree or pull request; freeze it as above. Start a fresh reviewer through the launch gate with the same sections; Inputs omit the accepted plan and the implementer's report. The run ends with the findings and the verdict in the final report. Do not start an implementer or a correction round unless the user asks.
 
 ## Corrections
 
