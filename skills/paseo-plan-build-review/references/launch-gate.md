@@ -17,7 +17,7 @@ PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/<role>/<att
 PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/<role>/<attempt>" --provider pi --model <selected-Pi-model> --thinking <effort> "<preflight prompt>"
 ```
 
-Use the selected model from the role table. Do not give Pi Claude-specific modes. Preserve configured permissions. Save the launch receipt and extract the agent ID even when a workspace notice precedes the JSON.
+Use the selected model from the role table. Do not give Pi Claude-specific modes. Preserve configured permissions. Save the launch receipt and extract the agent ID even when a workspace notice precedes the JSON. The coordinator launch in `kickoff.md` uses the same preflight and the same verification.
 
 For a Codex build or fix with Fast enabled, launch through Paseo `create_agent` with `provider: "codex/<selected-model>"`, the worktree's `workspaceId`, the preflight as `initialPrompt`, and `settings: {modeId: "auto-review", thinkingOptionId: "<selected-effort>", features: {service_tier: "priority"}}`. Read the installed provider's feature schema. If it exposes the older boolean for Fast, use `features: {fast_mode: true}`. Use the selected provider's equivalent if another fast-capable route was requested. Fast and reasoning effort are separate settings. For an explicit standard-speed override, request the provider's standard tier and verify it on the worker turn.
 
@@ -33,7 +33,44 @@ Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact mo
 
 - Pi: `~/.pi/agent/sessions/--<cwd with / replaced by ->--/*.jsonl` has `model_change` (`provider`, `modelId`) and `thinking_level_change` lines; find the file by grepping for the token.
 - Codex: match the rollout `turn_context` model and effort to the worker. Match the daemon's turn-start `serviceTier` to the same agent/thread and turn. Require `priority` (or the provider's documented legacy `fast`) on a Fast assignment. Agent config and catalog availability alone do not prove that Fast ran. Rollouts live under `~/.codex/sessions/YYYY/MM/DD/` and move to `~/.codex/archived_sessions/` after archive.
-- Claude: the session jsonl under `~/.claude/projects/<cwd slug>/` has `message.model` on assistant lines.
+- Claude (coordinator and planners): join a non-sidechain assistant `requestRef` to `api-request.id` in the session jsonl. Require `message.model` and `params.output_config.effort` to match the selected route. Select the record by the table in "Claude record selection" below.
+
+### Claude record selection
+
+Each row names the actor, the moment, the record and the stop condition. The actor records the matched `requestRef`, model and effort in the run record. An unmatched request is not evidence. The actor stops and reports on a missing or mismatched record.
+
+| Case | Actor and moment | Record to select | Stop and report if |
+| --- | --- | --- | --- |
+| Launch (coordinator or Claude worker) | The invoker, after `PASEO wait` returns the READY turn. | The assistant record whose text is exactly `READY <token>`. | No record has the exact token, or the model or effort differ from the selected route. |
+| Reused invoker checks itself at kickoff (managed or unmanaged) | The invoker, in its current kickoff turn, before substantive work. | The record that issued the command: the last printed record. | The model is not `claude-sonnet-5-5`, or the effort differs from the selected effort. |
+| Self effort update | The coordinator, as the next action after the `update_agent` result, with no tool call between. | The record that issued the command: the last printed record. Its `requestRef` is the first request after the update. | The last `requestRef` equals the request that called `update_agent`, or the effort differs from the target. |
+| Controller effort update | A separate controller, after `update_agent` on the idle coordinator. The tokened acknowledgement is the next and only turn. | The first distinct `requestRef` after that prompt. | The first request is missing, or its effort differs from the target. |
+| Separate verifier checks a reused invoker | A verifier that does not own the session, before substantive work. | The exact response to the tokened prompt that the verifier sent. | The token is not matched, or the model or effort differ from the selected route. |
+
+Facts for the two self rows: the transcript writes the assistant record that issued a tool call before the tool result. The last printed non-sidechain record is the record that issued this command. Run the command with N=5 for a self check. For a self update, each earlier row with the old `requestRef` shows the old effort.
+
+Rules for every row: match the token or a transcript link to the exact sent prompt. A timestamp after a queued send alone is not evidence. Do not queue a message from a session to itself. Do not relaunch for an effort change. Repeat the check at kickoff and after each effort change.
+
+Run this read-only command with a Claude session ID or Paseo agent ID and a count N. Inspect the transcript to match the prompt and response when another verifier sends it.
+
+```sh
+python3 -I - <session-or-agent-id> <N> <<'PYCODE'
+import json, sys
+from pathlib import Path
+h=Path.home(); key=sys.argv[1]; n=int(sys.argv[2])
+a=list((h/'.paseo/agents').glob('*/'+key+'*.json'))
+if len(a)>1: raise SystemExit('Ambiguous agent ID')
+s=json.loads(a[0].read_text())['runtimeInfo']['sessionId'] if a else key
+p=list((h/'.claude/projects').glob('*/'+s+'.jsonl'))
+if len(p)!=1: raise SystemExit('Expected one transcript')
+r=[json.loads(x) for x in p[0].open()]; q={x['id']:x for x in r if x.get('type')=='api-request'}
+rows=[x for x in r if x.get('type')=='assistant' and not x.get('isSidechain')]
+print("assistant_records", len(rows))
+for x in rows[-n:]:
+ ref=x.get('requestRef'); req=q.get(ref,{})
+ print(x.get('timestamp'), ref, x.get('message',{}).get('model'), req.get('params',{}).get('output_config',{}).get('effort'))
+PYCODE
+```
 
 Unknown or mismatched explicit settings block release: stop the owned worker and report the gap.
 
