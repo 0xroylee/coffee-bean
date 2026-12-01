@@ -13,6 +13,8 @@ Use the target project's language, setup, supported entry points and checks. Sel
 
 Record the request class at kickoff. For a question, the coordinator answers directly. For a review, freeze the named candidate, dispatch one independent reviewer and report findings. For implementation, plan → build → freeze and review → correct or replan → finish.
 
+For an explicit workflow comparison, read [Compare runs](references/compare-runs.md) before the first trial. A question about an existing comparison can be answered from its recorded evidence.
+
 ## Roles
 
 | Role | Paseo provider and model | Effort |

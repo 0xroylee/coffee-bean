@@ -18,7 +18,7 @@ Start with the smallest realistic request through the affected entry point. Keep
 
 For example, a reviewer finds an unreachable button and suggests aligning two labels. Only the demonstrated reachability failure enters the fix assignment. After it is fixed, optional alignment alone permits a pass when required checks succeed. Use the [verdict rules](skills/run-paseo-workflow/references/review.md#decide-and-act) to judge the result.
 
-Verify changed relative links and anchors, parse any changed profile metadata, and run `git diff --check`. Measure token or latency improvements on comparable runs. Report document length separately.
+Verify changed relative links and anchors, parse any changed profile metadata, and run `git diff --check`. Use the [comparison procedure](skills/run-paseo-workflow/references/compare-runs.md) for claims about review quality, tokens or latency. Report document length separately.
 
 ## Find evidence
 

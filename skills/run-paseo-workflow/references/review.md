@@ -67,7 +67,7 @@ After the second correction, or earlier if consecutive reviews find the same def
 1. Stop the unit. Save the candidate, failed checks or verdict, attempted fixes and unresolved blockers.
 2. Locate the parent in the task or run record. Record a stable run/unit marker. On resume check the saved child ID, parent and repository for that marker.
 3. Create one native child with the marker in its body, expected and observed behavior, evidence, attempts and acceptance criteria. Save its ID before attaching it. Verify the relationship. Retry a partial attach using that child.
-4. Dispatch a fresh planner on the selected route. Require the cause of the failed fixes, revised approach, bounded work and acceptance checks. Accept under `plan.md`, save the plan locally and in the child body, and verify both the link and plan. Reuse an accepted plan on resume.
+4. Dispatch a fresh planner. For recurring defects, name the assumption the failed fixes shared and a probe whose outcome distinguishes competing explanations. Use available evidence or run the authorized probe. If blocked, mark the cause unresolved and make the probe the child's first step. Require a revised approach, bounded work and a check that detects the original failure. Accept under `plan.md`, save the plan locally and in the child body, and verify the link and plan. Reuse an accepted plan on resume.
 5. If the parent is unclear or tracker writes are unavailable or restricted, save the issue body, run the replan locally and record the exact pending tracker operation.
 
 Leave the original unit unresolved. The handoff is complete only with a verified child relationship and accepted plan on the child. Implementing that plan is a separately scoped unit.
