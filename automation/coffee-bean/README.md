@@ -31,4 +31,6 @@ For example, in Codex enter `$intake-task Design the automation in issue #42. Re
 
 ## Worker context
 
-Coffee Bean supplies the skills and external tools needed for each stage. The host can still advertise other installed capabilities. See [worker context and per-host controls](../../skills/run-paseo-workflow/references/worker-context.md) for the defaults and how to verify a hard limit.
+Edit the [skill allowlist](skills/intake-task/references/skill-policy.json) to change which skills a role reads by default and which task conditions add others. Intake reads `intake-task`, the coordinator reads `run-paseo-workflow`, and a map worker reads `create-product-feature-map`. Ordinary planner, builder, fixer and reviewer assignments start with zero additional skill bodies. For example, a visual change adds `pr-review-with-screenshots` only to the reviewer.
+
+[Worker launch controls](../../skills/run-paseo-workflow/references/worker-context.md) explain how to load just the selected files and verify a hard host limit. The host may still advertise other installed skills.

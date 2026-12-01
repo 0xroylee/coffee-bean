@@ -1,15 +1,20 @@
 # Scope a worker's context
 
-At launch, list the skill files and external tools needed for this assignment. Start with zero task-specific MCP servers. Add a named server and its required operations when a check needs them. Keep repo instructions, permissions and the run's required coordination tools. Installation makes a skill discoverable. The assignment determines which instructions to open.
+Use the [Coffee Bean skill policy](../../intake-task/references/skill-policy.json) for every new assignment. `defaults` lists the skill bodies to read when entering each role. For a matching `onDemand` condition, add that skill only to its named role. Use the stage brief and required repo instructions in every case.
 
-| Role | What to supply |
-| --- | --- |
-| Coordinator | Current stage reference, run record and Paseo control. Add tracker or forge access for an authorized issue or PR operation. |
-| Planner | Confirmed brief, relevant feature-map rows and the acceptance check. Add the design skill for a changed interface or an automation. A model-selection decision alone needs no external integration. |
-| Builder or fixer | Accepted unit, owned paths, checks and any skill the implementation calls for. A correction starts with its blockers and changed paths. |
-| Reviewer | Frozen evidence and affected checks. Add screenshot instructions for visible changes, or a graph query when a caller is unresolved. The map worker gets its map skill and assigned pages. |
+1. Select the role. Intake owns the intake skill. After confirmation the coordinator owns the delivery skill. A map worker starts with its map skill. Ordinary planning, build, fix and review assignments start with their stage packet.
+2. Run the [selector](../../intake-task/scripts/skill-scope.mjs) on the coordinator or read the same policy directly. Name each matching need. At the substantive assignment, have the owner open the selected files once or include their contents in its packet. A catalog entry alone does not load the instructions.
+3. If a need appears mid-run, send only the additional skill. `--loaded` names skills already read by **this worker in its current context**. A replacement gets a fresh selection. Instructions already read remain in a reused conversation. For a user-named skill or a skill required by the target repo, add its exact source and reason to this assignment only. For a pinned upstream playbook, use the stage's source link. Keep any explicit hard allowlist in force. A permanent default or automatic trigger belongs in the policy.
+4. Keep the skill's supporting references lazy. Preserve existing missing-skill handling. For example, if `grilling` is unavailable, omit that need, load the remaining selection, and use intake’s bundled interview. Report a missing required skill to the coordinator.
 
-Send references by readable path and open them on demand. On a missing dependency, expand only for the named check within the existing authorization. Carry the same scope to recovery attempts.
+The selector prints names by default. With one or more `--from` options it reads only the selected `SKILL.md` files, searching those host roots in order, and returns their paths and instructions. Send the result to the assignment once. If a required file is missing, the command reports the name and emits no partial packet.
+
+```sh
+node "$intake_skill/scripts/skill-scope.mjs" planner
+node "$intake_skill/scripts/skill-scope.mjs" reviewer --need pr-review-with-screenshots --from "$worker_skills"
+```
+
+Start with zero task-specific MCP servers. Keep Paseo control with the coordinator. Add tracker or forge access for an authorized issue or PR operation, or a specific tool needed by a worker's check. Record the requested scope and carry it to recovery attempts.
 
 ## Apply the limit at launch
 

@@ -1,0 +1,33 @@
+{
+  "defaults": {
+    "intake": ["intake-task"],
+    "coordinator": ["run-paseo-workflow"],
+    "planner": [],
+    "builder": [],
+    "fixer": [],
+    "reviewer": [],
+    "map-worker": ["create-product-feature-map"]
+  },
+  "onDemand": {
+    "grilling": {
+      "roles": ["intake"],
+      "when": "An unanswered requester decision changes scope, acceptance or permission."
+    },
+    "design-automation-flow": {
+      "roles": ["intake", "planner"],
+      "when": "The task designs or changes an automation."
+    },
+    "codebase-design": {
+      "roles": ["planner", "reviewer"],
+      "when": "The change creates or alters a module interface."
+    },
+    "pr-review-with-screenshots": {
+      "roles": ["reviewer"],
+      "when": "The candidate changes visible UI or the request is a visual prototype review."
+    },
+    "bug-faq": {
+      "roles": ["intake", "planner", "builder", "fixer", "reviewer"],
+      "when": "A known symptom needs lookup, or the assigned fix includes recording a confirmed reusable diagnosis."
+    }
+  }
+}

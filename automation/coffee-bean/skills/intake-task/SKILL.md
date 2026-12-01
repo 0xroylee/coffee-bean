@@ -5,6 +5,8 @@ description: Intake a delivery task into its target repo's GitHub Issues, grill 
 
 # Intake a task
 
+On entry, read this skill once. Use the [role allowlist](references/skill-policy.json) for additional skills. Load `grilling` when an unanswered requester decision remains after checking the issue and repo.
+
 Use this entry for a new delivery request. A GitHub issue is the durable task record. Chat, a form, or another queue can supply the initial request. An informational question can be answered in chat.
 
 1. **Identify the task.** Resolve the product repo and source issue. Use the supplied issue or find its existing match by source link or stable intake ID. Before retrying a create with an unknown outcome, look it up again. When asked to file a task, create one issue in the target repo. For a chat draft or restricted tracker, keep the brief in chat and identify the pending filing step. A source message or issue label alone cannot authorize delivery.
