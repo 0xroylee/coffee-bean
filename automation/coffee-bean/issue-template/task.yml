@@ -19,7 +19,8 @@ body:
       label: Requested deliverable
       options:
         - Design only
-        - Implementation and review
+        - Implement, review, commit, push the task branch and open a PR
+        - Implementation and review (local only)
         - Review only
     validations:
       required: true
