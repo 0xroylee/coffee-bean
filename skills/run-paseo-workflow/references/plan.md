@@ -2,6 +2,8 @@
 
 Read this when writing a planner assignment or accepting a plan.
 
+Use the confirmed intake brief as the goal and acceptance check. For automation design or implementation, give the planner the installed `design-automation-flow` skill and require its trigger, effects, recovery and verification scenarios. On a design-only request, the coordinator checks the plan against the brief and returns it to the requester.
+
 When a product map exists (usually `docs/feature-map.md`), name the affected feature IDs, their user outcomes and any shared flow at risk. Open the relevant rows and confirm their entry points against the candidate. For a new feature propose an ID. A missing or stale map does not block planning; record the gap and continue from source.
 
 The planner makes no repository edits. Its assignment includes the user's objective, scope, existing constraints, and a unique report path. Require a concrete plan with relevant files, assumptions, risks, acceptance criteria, any independent units with explicit ownership, and a `## Module design` section or the line `Module design: N/A — <reason>`. For each unit, name the implementation approach, its acceptance check and any open correctness question. Assess the report against the request and resolve material gaps before accepting the plan. Planner acceptance does not expand authorization.

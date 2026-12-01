@@ -2,6 +2,8 @@
 
 Start with the matching row in the [feature map](docs/feature-map.md). Follow its entry point and evidence link. Use the [README](README.md) for installation and invocation.
 
+For new delivery work, use the [default delivery path](README.md#default-delivery-path). Bring the same confirmed issue brief into Paseo kickoff.
+
 ## Make the change
 
 - Derive setup, acceptance checks and evidence from the target project. Keep stack-specific helpers conditional. Verify reusable workflow changes against a different kind of project before treating them as general defaults.

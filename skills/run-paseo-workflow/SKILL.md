@@ -1,19 +1,23 @@
 ---
 name: run-paseo-workflow
-description: Coordinate planning, fast development and independent review through Paseo, including sub-issues and replanning for unresolved fixes.
+description: Deliver a confirmed task through Paseo with a design-only, implementation or independent review route, including replanning for unresolved fixes.
 ---
 
 # Run Paseo workflow
 
-Explicit invocation only: `/run-paseo-workflow` in Claude Code, `$run-paseo-workflow` in Codex, or `/skill:run-paseo-workflow` in Pi.
+Invoke `/run-paseo-workflow` in Claude Code, `$run-paseo-workflow` in Codex, or `/skill:run-paseo-workflow` in Pi. A confirmed delivery handoff from `intake-task` also selects this workflow. Resume an existing run from its record.
 
 ## Route the request
+
+For a new delivery task, start at the target repo's GitHub issue and use the [intake procedure](../intake-task/SKILL.md) through confirmation. If invoked here directly, perform that intake in place and continue here once confirmed. Reuse a previously confirmed brief and its authorization. General questions and status checks go directly to the coordinator.
 
 Use the target project's language, setup, supported entry points and checks. Select evidence for the actual change (for example, an API response, CLI exit status, data invariant, document link or UI screenshot).
 
 Record the request class at kickoff. For a question, the coordinator answers directly. For a review, freeze the named candidate, dispatch one independent reviewer and report findings. For implementation, plan → build → freeze and review → correct or replan → finish.
 
 For an explicit workflow comparison, read [Compare runs](references/compare-runs.md) before the first trial. A question about an existing comparison can be answered from its recorded evidence.
+
+For **design only**, dispatch the plan role with the confirmed brief, validate its design and acceptance scenarios, and finish. For an automation, supply [design-automation-flow](../design-automation-flow/SKILL.md) to the planner. Build, deploy, schedule or enable a live trigger only when authorized for that action.
 
 ## Roles
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Intake Task"
+  short_description: "Confirm a GitHub issue brief and hand it to Paseo"
+  default_prompt: "Use $intake-task to intake this task, grill the open decisions and run the confirmed scope in Paseo."

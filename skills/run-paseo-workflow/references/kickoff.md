@@ -54,7 +54,7 @@ Before creating anything, inspect the run record and recorded agents. Resume com
 
 ## Run record
 
-Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, review, implementation or explicit comparison), the coordinator's agent ID and session ID with each effort change and its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
+Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the coordinator's agent ID and session ID with each effort change and its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
 
 ## Budgets and the exhaustion action (set before the first implementer starts)
 
@@ -83,10 +83,8 @@ At kickoff, list the project-specific commands the coordinator must run outside 
 
 Parallel work needs disjoint files, isolated worktrees from the same recorded baseline, and one owner per shared file. Start every ready unit before waiting. When two units touch adjacent lines, finish both, then stack the later one on the earlier one with a merge commit (coordinator exception 2) and say "stacked on #N" in the PR. A guard whose baseline is keyed by file path is assembled last, on top of every file-moving unit.
 
-## Kickoff questions for the user (one grilling round)
+## Consume the confirmed intake
 
-1. Record any explicit model, effort or speed override. Otherwise use the role table.
-2. Record any token/time budget override and the parent tracking issue from the task or run record.
-3. Record publish permissions already given. This workflow includes creating and linking the failure sub-issue and recording its replan. Honor an explicit restriction on tracker writes. Other issue writes, commits, pushes and pull requests need their own authorization.
-4. Which checks the coordinator may run outside the sandbox.
-5. Whether a mid-run status line in chat is wanted, and at which trigger.
+Carry the source issue, confirmed outcome and scope, acceptance check, delivery route, and quoted authorization into the run record. Use the issue as the unit's parent. On resume, match the existing run before starting a worker. For a chat-only draft, keep its stable source reference and record any pending issue operation.
+
+Use role defaults unless overridden. Record known budgets, the exhaustion action, authorized checks and publication permissions. Ask only about unresolved decisions that block the selected route. A material change to the agreed brief goes back to the requester; preserve completed stages that still apply.

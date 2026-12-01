@@ -1,0 +1,4 @@
+interface:
+  display_name: "Design Automation Flow"
+  short_description: "Design triggers, effects, recovery and dry-run checks"
+  default_prompt: "Use $design-automation-flow to design this automation and define how to verify it before activation."
