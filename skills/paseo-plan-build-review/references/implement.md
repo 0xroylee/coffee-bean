@@ -16,7 +16,7 @@ Codex implementers run in a workspace-write sandbox: no network, no local ports,
 
 ## Correction assignment
 
-Use the initial development route, reasoning effort and speed for each correction. Give the fresh implementer the review report, blocking findings, acceptance checks and ownership. Use `review.md` for round counting and the transition to replanning.
+Use the initial development route, reasoning effort and speed. Assign only the confirmed blockers selected under `review.md`. For each, give the violated requirement, expected and observed behavior, evidence, owned files and acceptance check. Link the full review as context. A should-fix or note stays advisory unless the user adopts it as a scope revision.
 
 ## Accepting implementation
 
