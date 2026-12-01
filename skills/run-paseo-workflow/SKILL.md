@@ -37,7 +37,7 @@ Keep one coordinator per run. Return to the recorded owner on resume. The coordi
 
 ## Stage references
 
-Read each reference when its stage starts. Resolve named skills on the worker's host. Give Pi the installed path and record missing skills.
+Read the reference for the current stage. Resolve named skills on the worker's host and give Pi a readable path. For optional pstack methods, read only the linked upstream file from a matching checkout or the pinned source. Give offline workers a readable file or the scoped instructions. If unavailable, use the stage's local procedure and report any evidence gap. Paseo owns the selected roles, budget, permissions and verdict.
 
 | When | Read and act |
 | --- | --- |
