@@ -7,13 +7,12 @@ description: Design an event-driven, scheduled or manually triggered automation 
 
 Start with the user's outcome and the system that owns the result. Inspect the target project's existing triggers, queues, checks and records. Reuse them. Ask only about choices whose answers change the behavior.
 
-Write a short flow specification:
+Specify only what the target project needs to run and inspect the flow.
 
-- **Trigger and scope.** Identify the event or schedule, eligibility filter, source of truth and stable input ID. For schedules, specify timezone and missed-run behavior.
-- **Steps and effects.** Show trigger → decision → action → observed outcome. For each write or external message, identify the destination, responsible actor and authorization. Name any human decision and the state that resumes processing.
-- **Duplicates and failures.** Define the deduplication key, persisted states, retry limit and terminal failure owner. For concurrent deliveries, use a conditional claim or serialize per key before the effect. On a lost receipt, reconcile the destination before retrying. Identify how the flow avoids reacting to its own updates.
-- **Verification.** Give representative inputs and expected state/effect counts for success, ineligible input, duplicate delivery and partial failure. Use local fixtures or a dry run. Verify the effects a dry run actually suppresses. Record how an operator can see a failure and stop or resume the flow.
+- **Trigger.** Name the event or schedule, eligible inputs, source of truth and stable input ID. For schedules include timezone and missed runs.
+- **Steps.** For each step give its ID, relevant parameters, observable result and next step for each outcome. Identify the owner, destination and authorization of each external effect. Include any human decision and resume event.
+- **Recovery.** For retryable writes, use pstack’s [idempotency principle](https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/principle-make-operations-idempotent/SKILL.md) when available. Specify the effect key, atomic claim or serialization, persisted receipt, retry limit and failure owner. Reconcile an uncertain receipt before replay. Filter self-generated events. Name the failure signal and how the operator can stop further dispatch and safely resume the run.
+- **Inspection and rollback.** For configurable, resumable flows, pin the flow revision and effective parameters per run. Trace the step, outcome and evidence. Revert the selected revision for new runs. For an in-flight run, resume its checkpoint and reconcile external effects before any authorized compensation.
+- **Checks.** Give expected states and effect counts for success, ineligible input, duplicates and partial failure. Verify what the dry run suppresses. If interleavings could violate a consequential invariant and examples leave it unresolved, use pstack’s [statechart](https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/statechart/SKILL.md) with a bounded TLA+ model and an available, authorized toolchain. Record model limits and check counterexamples against the target behavior.
 
-For example, an issue event can create a proposed task brief. Confirmation of that revision permits one Paseo run. A repeated event resolves the same issue and run. If launch succeeds but recording the run ID fails, recover the receipt before another launch.
-
-During intake, use these questions to refine the brief. For a design-only handoff, the planner returns the specification, acceptance scenarios and unresolved prerequisites. For implementation, pass the confirmed specification through the ordinary build and review stages. Designing a trigger does not enable it.
+Design-only returns the specification, dry-run scenarios and remaining prerequisites. Implementation uses the confirmed scope. Activation requires authorization.
