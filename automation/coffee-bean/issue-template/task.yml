@@ -1,0 +1,25 @@
+name: Delivery task
+description: Propose a task for clarification and Paseo delivery
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Who needs what outcome?
+      description: Include the current behavior and a source link if the request came from another queue.
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: How will we know it worked?
+      description: Give an observable result or name the decision that is still open.
+  - type: dropdown
+    id: route
+    attributes:
+      label: Requested deliverable
+      options:
+        - Design only
+        - Implementation and review
+        - Review only
+    validations:
+      required: true

@@ -6,8 +6,8 @@ Find an outcome, its entry point and related flows in the [product feature map](
 
 | Skill | Purpose |
 | --- | --- |
-| [intake-task](skills/intake-task/SKILL.md) | Intake a target repo's issue, clarify decisions and hand off the confirmed brief. |
-| [design-automation-flow](skills/design-automation-flow/SKILL.md) | Specify an automation's trigger, effects, recovery and acceptance scenarios. |
+| [intake-task](automation/coffee-bean/skills/intake-task/SKILL.md) | Intake a target repo's issue, clarify decisions and hand off the confirmed brief. |
+| [design-automation-flow](automation/coffee-bean/skills/design-automation-flow/SKILL.md) | Specify an automation's trigger, effects, recovery and acceptance scenarios. |
 | [bug-faq](skills/bug-faq/SKILL.md) | Look up a recurring symptom or document a confirmed bug, its fix and prevention. See the [repo FAQ](docs/bug-faq.md). |
 | [create-product-feature-map](skills/create-product-feature-map/SKILL.md) | Create or maintain a planner-readable map of user actions, outcomes and checks. |
 | [init-agents](skills/init-agents/SKILL.md) | Initialize or refresh a repository guide and its local CodeGraph index. |
@@ -20,16 +20,9 @@ Keep the skills in sibling directories when installing them together. The planne
 
 ### Default delivery path
 
-**Target repo’s GitHub Issues → `intake-task` → `grilling` → confirmed brief → `run-paseo-workflow`.** Use an existing issue URL, or start in chat and ask to file it in the product repo. For work on skill-mono, use the [delivery task form](https://github.com/0xroylee/skill-mono/issues/new?template=task.yml). Other repos can use ordinary issues.
+[Coffee Bean](automation/coffee-bean/README.md) owns the delivery path from a target repo’s GitHub issue through grilling, requester confirmation and Paseo handoff. Start with `$intake-task` in Codex or `/intake-task` in Claude Code.
 
-| When | Skills used |
-| --- | --- |
-| Every new delivery task | `intake-task` owns intake. Use the host's `grilling` skill for open decisions, or the bundled interview procedure on a fresh host. Once the requester confirms the brief, `run-paseo-workflow` owns delivery. |
-| An automation needs designing | `design-automation-flow` informs grilling and planning. A design-only request returns a specification and dry-run scenarios. An implementation request proceeds to build and review. |
-| A feature, interface, UI or known bug is affected | Consult `create-product-feature-map` and its sync worker as relevant, `codebase-design` for interface changes, `pr-review-with-screenshots` for visible UI, and `bug-faq` for relevant incidents. |
-| A repo needs initial agent instructions | Run `init-agents` on request. |
-
-For example: `$intake-task Design an automation for issue #42. I want the design and acceptance scenarios only.`
+Use `create-product-feature-map` and its sync worker for affected features, `codebase-design` for interface changes, `pr-review-with-screenshots` for visible UI and `bug-faq` for known incidents. Run `init-agents` on request for initial repo setup.
 
 **Upgrading an existing host.** The former `paseo-plan-build-review` and `product-feature-map` commands are now `run-paseo-workflow` and `create-product-feature-map`. Rerun the installer for repo-linked installations. For independent copies, update both skills, the screenshot review instructions and the feature-map worker profile from this checkout. Retire old skill entries after verifying the new ones. If you set the old workflow name in personal `skillOverrides`, move that value to the new name. Past runs still use the same run-record directory.
 
