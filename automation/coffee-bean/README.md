@@ -28,3 +28,7 @@ For example, in Codex enter `$intake-task Design the automation in issue #42. Re
 | A confirmed implementation needs one correction, then passes | Fix and re-review automatically. Commit and push the reviewed tree, open one PR, and record its verified URL. |
 | PR creation succeeds but the worker loses the response | Resume from publication and verify the existing PR and head SHA. |
 | Two corrections leave blockers | Link one sub-issue and its new plan. End the unit without publishing a passing PR or dispatching the child. |
+
+## Worker context
+
+Coffee Bean supplies the skills and external tools needed for each stage. The host can still advertise other installed capabilities. See [worker context and per-host controls](../../skills/run-paseo-workflow/references/worker-context.md) for the defaults and how to verify a hard limit.
