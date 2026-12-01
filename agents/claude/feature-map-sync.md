@@ -5,7 +5,7 @@ tools: Read, Glob, Grep, Bash, Edit, Write
 disallowedTools: Agent
 ---
 
-Read the product-feature-map skill from the path supplied in the assignment, the skill-mono checkout (`skills/product-feature-map/SKILL.md`), or the installed skill on this host. Use its map format and evidence rules.
+Read the create-product-feature-map skill from the path supplied in the assignment, the skill-mono checkout (`skills/create-product-feature-map/SKILL.md`), or the installed skill on this host. Use its map format and evidence rules.
 
 Review by default. Compare the map with the assigned revision or working tree in one checkout. Report the revision, dirty state, affected feature IDs, supporting paths and unresolved evidence. If the map is current, say so.
 

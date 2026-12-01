@@ -9,7 +9,7 @@ Identify the artifact (shipped UI, gallery or prototype), changed user action an
 
 ## Bind the evidence
 
-With `paseo-plan-build-review`, use its frozen candidate, permissions, reviewer route and verdict contract. Standalone, stop writers and record the repo, workspace, branch, base, HEAD and a content identity covering staged, unstaged and untracked files. Check identity at review start and before verdict. If it changes, stop and request a new freeze.
+With `run-paseo-workflow`, use its frozen candidate, permissions, reviewer route and verdict contract. Standalone, stop writers and record the repo, workspace, branch, base, HEAD and a content identity covering staged, unstaged and untracked files. Check identity at review start and before verdict. If it changes, stop and request a new freeze.
 
 Verify the running build matches the candidate. Use the verified PR head when it represents the whole change. A known PR that cannot be verified blocks that gate. Otherwise label the review local. Preserve user edits. Work read-only: no repository writes, publishing, live-system calls, child agents, full test suite or daemon restart.
 

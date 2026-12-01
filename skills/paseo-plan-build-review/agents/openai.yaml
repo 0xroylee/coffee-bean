@@ -1,6 +1,0 @@
-interface:
-  display_name: "Paseo Plan Build Review"
-  short_description: "Paseo planning, fast development and independent review"
-  default_prompt: "Use $paseo-plan-build-review for this request: answer the question, review the candidate, or plan, build and independently review the change."
-policy:
-  allow_implicit_invocation: false

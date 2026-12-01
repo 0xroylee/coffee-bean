@@ -1,11 +1,11 @@
 ---
-name: paseo-plan-build-review
+name: run-paseo-workflow
 description: Coordinate planning, fast development and independent review through Paseo, including sub-issues and replanning for unresolved fixes.
 ---
 
-# Paseo plan, build and review
+# Run Paseo workflow
 
-Explicit invocation only: `/paseo-plan-build-review` in Claude Code, `$paseo-plan-build-review` in Codex, or `/skill:paseo-plan-build-review` in Pi.
+Explicit invocation only: `/run-paseo-workflow` in Claude Code, `$run-paseo-workflow` in Codex, or `/skill:run-paseo-workflow` in Pi.
 
 ## Route the request
 

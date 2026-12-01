@@ -1,6 +1,6 @@
 {
   "skillOverrides": {
-    "paseo-plan-build-review": "user-invocable-only",
+    "run-paseo-workflow": "user-invocable-only",
     "init-agents": "user-invocable-only"
   }
 }

@@ -8,7 +8,7 @@ Start with the matching row in the [feature map](docs/feature-map.md). Follow it
 
 - State the observable outcome. Edit the skill or stage reference that owns the decision. Keep the entry point short and link shared rules from their owner.
 - Check the callers before changing a skill name, feature ID, verdict or worker contract. For worker changes, check both the [Codex profile](agents/codex/feature-map-sync.toml) and [Claude Code profile](agents/claude/feature-map-sync.md). For invocation changes, check the skill's metadata and [Claude settings](.claude/settings.json).
-- Simplify one instruction at a time. Keep a removal when the required behavior still holds. When a mapped outcome, entry point, check or relationship changes, follow the [map sync procedure](skills/paseo-plan-build-review/references/implement.md#sync-an-existing-product-map) before freezing the candidate. Map review is read-only. An explicit sync owns only the assigned map pages.
+- Simplify one instruction at a time. Keep a removal when the required behavior still holds. When a mapped outcome, entry point, check or relationship changes, follow the [map sync procedure](skills/run-paseo-workflow/references/implement.md#sync-an-existing-product-map) before freezing the candidate. Map review is read-only. An explicit sync owns only the assigned map pages.
 
 ## Verify the decision
 
@@ -16,7 +16,7 @@ For a known symptom, check the [bug FAQ](docs/bug-faq.md). After confirming a re
 
 Start with the smallest realistic request through the affected entry point. Keep a reproducible failing case for each confirmed bug and generalize the behavior it should protect. For an implicit invariant, spell out its assumptions and observable result, then seek a proof or counterexample. Label the limits of a fixture or desk check. Use a narrower check when an end-to-end run cannot exercise the condition, and say what it covers.
 
-For example, a reviewer finds an unreachable button and suggests aligning two labels. Only the demonstrated reachability failure enters the fix assignment. After it is fixed, optional alignment alone permits a pass when required checks succeed. Use the [verdict rules](skills/paseo-plan-build-review/references/review.md#decide-and-act) to judge the result.
+For example, a reviewer finds an unreachable button and suggests aligning two labels. Only the demonstrated reachability failure enters the fix assignment. After it is fixed, optional alignment alone permits a pass when required checks succeed. Use the [verdict rules](skills/run-paseo-workflow/references/review.md#decide-and-act) to judge the result.
 
 Verify changed relative links and anchors, parse any changed profile metadata, and run `git diff --check`. Measure token or latency improvements on comparable runs. Report document length separately.
 

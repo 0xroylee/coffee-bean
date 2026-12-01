@@ -1,9 +1,9 @@
 ---
-name: product-feature-map
+name: create-product-feature-map
 description: Create, review or sync a map of user-facing product capabilities to entry points, observable outcomes, evidence and related flows. Use it to identify which features a plan or change affects.
 ---
 
-# Product feature map
+# Create a product feature map
 
 Work in the requested product checkout. Reuse its canonical feature map, established terminology, layout and IDs. Otherwise create `docs/feature-map.md`. Link an existing technical feature index for deeper navigation.
 
