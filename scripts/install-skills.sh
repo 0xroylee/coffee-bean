@@ -1,8 +1,10 @@
 #!/bin/sh
 set -eu
 target=${1:-all}
-case "$target" in codex|claude|all) ;; *) echo "Usage: $0 [codex|claude|all]" >&2; exit 2 ;; esac
-[ "$#" -le 1 ] || { echo "Expected at most one host" >&2; exit 2; }
+case "$target" in codex|claude|all) ;; *) echo "Usage: $0 [codex|claude|all] [--backup-existing]" >&2; exit 2 ;; esac
+case "${2:-}" in ""|--backup-existing) ;; *) echo "Unknown option: $2" >&2; exit 2 ;; esac
+[ "$#" -le 2 ] || { echo "Too many arguments" >&2; exit 2; }
+backup_existing=${2:-}
 repo=$(CDPATH='' cd "$(dirname "$0")/.." && pwd -P)
 conflicts=0
 
@@ -12,6 +14,19 @@ link_entry() {
     if [ -e "$dest" ] || [ -L "$dest" ]; then
         if [ "$dest" -ef "$source_path" ]; then
             echo "Linked: $dest"
+        elif [ "$backup_existing" = --backup-existing ]; then
+            if [ -z "$backup_dir" ]; then
+                backup_dir=$(mktemp -d "$dest_root/skill-mono-backup.XXXXXXXX")
+                mkdir -p "$backup_dir/skills" "$backup_dir/agents"
+            fi
+            saved="$backup_dir/${dest#"$dest_root"/}"
+            mv "$dest" "$saved"
+            echo "Backed up: $dest -> $saved"
+            if ! ln -s "$source_path" "$dest"; then
+                if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then mv "$saved" "$dest"; fi
+                return 1
+            fi
+            echo "Installed: $dest"
         elif diff -qr "$source_path" "$dest" >/dev/null 2>&1; then
             echo "Existing identical copy (updated separately): $dest"
         else
@@ -26,6 +41,7 @@ link_entry() {
 
 for host in codex claude; do
     [ "$target" = all ] || [ "$target" = "$host" ] || continue
+    backup_dir=
     case "$host" in
         codex) dest_root=${CODEX_HOME:-"$HOME/.codex"} ;;
         claude) dest_root=${CLAUDE_CONFIG_DIR:-"$HOME/.claude"} ;;
