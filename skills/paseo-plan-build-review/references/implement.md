@@ -22,6 +22,10 @@ Use the initial development route, reasoning effort and speed. Assign only the c
 
 Read the report and the actual diff before accepting. For document-heavy candidates, before the first freeze check every `path:line` citation mechanically (path exists, range in file), re-run every recorded command against its stated number, and read the highest-stakes tables against source; implementers' citations are unreliable and each review round spent on them costs 20–45 minutes.
 
+## Sync an existing product map
+
+When an implementation changes a mapped outcome, entry point, check or shared relationship, or introduces a user feature, the coordinator assigns one `feature-map-sync` worker before freeze. Give it the accepted feature IDs, baseline, current worktree and ownership of the map only. Wait for product writers to finish. Use the selected development route and launch gate in Paseo, with `product-feature-map` as the assignment when native worker profiles are unavailable. Charge the worker to the existing implementation budget. Recheck affected rows after corrections and review the map diff alongside the code. For parallel units sharing a map, assign one writer at integration. On review-only requests use read-only mode if map drift is relevant. A repository without a map opts in through a create request.
+
 ## Parallel units
 
 Create isolated workspaces from the same recorded baseline, including relevant uncommitted inputs. Give shared files and integration one owner. Start all ready units before waiting; serialize when isolation or ownership cannot be established. Do not start from a remote default branch merely because it is the tool's default.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Product Feature Map"
+  short_description: "Map user outcomes to product entry points and checks"
+  default_prompt: "Use $product-feature-map to create a map of the user-facing features in this checkout."
