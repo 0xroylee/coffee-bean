@@ -12,52 +12,46 @@ Stop all writers. Record repository, workspace, base commit, and every staged, u
 
 Keep a copy of the candidate (`tracked.diff`, `untracked/`, `status`, `sha256`) under `candidates/<unit>-<n>/` so later reviews can diff candidates and the commit can be checked against the reviewed bytes.
 
-## Review assignment: required sections
+## Dispatch one reviewer
 
-Start a fresh reviewer on the selected review route through the launch gate. Include these assignment sections in order:
+Use the verified review route and a fresh worker. Before dispatch, apply the remaining-budget check in `kickoff.md`. For review-only requests, freeze the named tree or PR, omit build artifacts that do not exist, and finish with the verdict.
 
-1. **Frozen candidate** — worktree, branch, base and HEAD, `git status --short` at freeze, identity and the exact pipeline to recompute it at start and before the verdict; a mismatch means `VERDICT: INSUFFICIENT_EVIDENCE`.
-2. **Inputs** — the unit's assignment (scope, ownership, acceptance criteria), the accepted plan, including `## Module design` when present, the implementer's report labelled as claims, the decisions document, repository rules, prior reviews of this unit and the previous candidate's location, and coordinator evidence (commands run outside the sandbox, with logs).
-3. **Purpose and severity bar** — name the unit’s goal and its applicable requirements. A must-fix needs a specific acceptance criterion, supported behavior, or explicit repository or ownership rule that the candidate violates. State expected versus observed and cite the smallest decisive evidence: a failing check, matched screenshot, or source that directly proves the violation. Group findings with the same cause. Improvements without a demonstrated violation are advisory.
-4. **What to review** — ownership and scope; behaviour (moved files byte-identical apart from specifiers; edited logic read before and after; idempotency keys, transaction boundaries, lock order, error modes); acceptance criteria re-checked by command; design rules; module design when the plan has a `## Module design` section (every new or changed interface, seam and adapter in the diff appears in the accepted Module design — an unplanned interface, a pass-through module or a one-adapter seam is should-fix, must-fix only when it meets the severity bar above; the reviewer resolves `codebase-design` on its own host (`~/.claude/skills/codebase-design/SKILL.md` or `~/.codex/skills/codebase-design/SKILL.md`; a Pi reviewer gets the path in the assignment) and reports it as a limit if missing); when the plan says `Module design: N/A`, check that the diff creates or changes no interface; a contradiction is should-fix; repository text accuracy; then the unit's specifics. Ask for verification of specific claims, not for "more angles" in general.
-5. **Rules and checks** — copy `safety-boundaries.md` §4 (review only, no candidate edits, identity recomputed at start and end, one verdict), then the explicit list of commands the reviewer can run.
-6. **Checkpoint and report** — report path, structure (token, identities, findings by severity with `path:line`, verification per area, commands with outcomes, limits), and exactly one final `VERDICT: PASS`, `VERDICT: NEEDS_CHANGES`, or `VERDICT: INSUFFICIENT_EVIDENCE`.
+Give the worker a brief with six sections:
 
-**Skills.** Name every skill the reviewer needs: `codebase-design` when the plan has a `## Module design` section, `pr-review-with-screenshots` when the candidate changes visible UI. Give the screenshot skill path `~/.codex/skills/pr-review-with-screenshots/SKILL.md` or the alternative `~/.claude/skills/pr-review-with-screenshots/SKILL.md`. Tell the reviewer to resolve each skill on its own host and report a missing skill under limits, not to skip it.
+1. **Candidate.** Workspace, base, HEAD, status, identity and command to recompute it at start and end. Any mismatch yields `INSUFFICIENT_EVIDENCE`.
+2. **Inputs.** State the goal, ownership, acceptance criteria and applicable repo rules. Link the unit assignment, plan, decisions, implementer's claims and coordinator checks by path. Supply a result and evidence location per check. Open full logs or history to resolve a specific claim.
+3. **Severity.** A blocker must violate an acceptance criterion, supported behavior, or explicit repo or ownership rule. Give expected versus observed and the smallest decisive evidence: a failing check, matched capture, or direct source proof. Group findings with the same cause. Other improvements are advisory.
+4. **Scope.** On first review inspect the full unit diff and verify its acceptance criteria. Trace affected callers and relevant failure modes. For an interface change, use `codebase-design` to check interfaces, depth, seams and adapters against the plan. If the plan says module design is N/A, check that assumption. Apply the same blocker rule to design findings.
+5. **Permissions.** Copy `safety-boundaries.md` §4 and list authorized commands. For visible UI use the same reviewer and `pr-review-with-screenshots`. Name required skills and their paths on the reviewer's host (`~/.codex/skills/<name>/SKILL.md` or the Claude equivalent). Record a missing skill as a limit.
+6. **Result.** Give the checkpoint and report paths. Record attempt token, start/end identities, findings by severity with `path:line`, commands, outcomes and limits. End with one verdict.
 
-For a second or later candidate, include the changes since the previous freeze and the status of its blockers. Keep advisory findings in the report. If the user adopts one, record it as a scope revision with its own acceptance criterion. Identify open findings in sibling units as out of scope.
+### Reviewing a correction
 
-## UI changes
+Give the fresh reviewer the previous frozen candidate and report paths, open blockers, the diff since that freeze and the checks affected by it. Recheck each blocker on the current candidate. Follow changed dependencies, shared selectors, config and consumers wherever they could invalidate earlier evidence. A layout fix in a shared class can require checking a second screen even if that screen's file did not change.
 
-Use the same reviewer and the candidate and screenshot rules in the `pr-review-with-screenshots` skill (`~/.codex/skills/pr-review-with-screenshots/SKILL.md` or `~/.claude/skills/pr-review-with-screenshots/SKILL.md` on the reviewer's host; give a Pi reviewer the path); this skill's verified route takes precedence over that skill's dispatch instructions.
+The verdict covers the whole current unit. Cite prior verified evidence only where inputs, behavior and relevant dependencies still match. Run required current-candidate checks. If the prior freeze or evidence cannot be matched, or the effects cannot be bounded, review the full diff. On a worker replacement use the full coverage required by `recovery.md`.
 
-- If a PR represents the complete frozen candidate, provide its URL and verified head. A known PR that cannot be verified is a blocker.
-- Otherwise do a labelled local UI review; do not create or push a PR solely for this gate.
-- Genuine screenshots only, preserved outside tracked source, inline with absolute paths, route/state and viewport.
-- Missing required evidence yields `INSUFFICIENT_EVIDENCE` unless a confirmed defect warrants `NEEDS_CHANGES`.
+## Decide and act
 
-## Review-only request
+| On the frozen candidate | Verdict and action |
+| --- | --- |
+| Identity mismatch | `INSUFFICIENT_EVIDENCE`. Freeze again. |
+| Confirmed blocker | `NEEDS_CHANGES`. In an implementation run assign only confirmed blockers. |
+| Required evidence missing, no confirmed blocker | `INSUFFICIENT_EVIDENCE`. Collect evidence and obtain a fresh verdict. |
+| Required checks pass, no confirmed blocker | `PASS`. Record advisory items separately. |
 
-When the user asks for a review and not for an implementation, skip plan and implement. The candidate is the user's named tree or pull request; freeze it as above. Start a fresh reviewer through the launch gate with the same sections; Inputs omit the accepted plan and the implementer's report. The run ends with the findings and the verdict in the final report. Do not start an implementer or a correction round unless the user asks.
+Round 0 is the initial build. A confirmed failed acceptance check can start a correction even when the worker could not produce a reviewable candidate. Before each correction record its number and attempt token. Replacing a worker on that assignment keeps the number. Evidence collection and infrastructure recovery spend no correction. User adoption of an advisory item needs a scope revision and acceptance criterion. Preserve the count for original findings.
 
-## Corrections
-
-- The initial build is round 0. On a verified candidate, issue `NEEDS_CHANGES` only for a confirmed must-fix. If required evidence is missing and no blocker is confirmed, issue `INSUFFICIENT_EVIDENCE`. If all required checks pass and only advisory findings remain, issue `PASS`.
-- Before dispatching correction 1 or 2, the coordinator selects only findings that meet the must-fix bar above, including any directly confirmed failed acceptance check. Record the round and attempt token. Freeze the result and obtain a fresh independent verdict when a candidate exists. A replacement worker completing the same assignment keeps its round number.
-- `PASS` on any reviewed candidate, including round 2, completes the unit when the acceptance checks pass. `INSUFFICIENT_EVIDENCE` calls for the missing evidence and a fresh verdict on the same frozen candidate. Evidence collection and infrastructure recovery do not consume a fix round.
-- After round 2, any remaining confirmed blocker triggers the sub-issue handoff below. Trigger it earlier if consecutive reviews identify the same defect class. An unresolved failed acceptance check counts even if the final implementer could not produce a reviewable candidate. Distinguish a confirmed product failure from a worker or tooling outage.
-- Record a user-requested change to accepted behavior as a scope revision. Preserve the round count for outstanding findings against the original criteria.
-- Before committing a passed candidate, recompute the identity and compare the commit's tracked diff and new files with the frozen copy byte for byte. Pipe the pre-commit hook's output through `tail`; lint-staged can rewrite files, which the comparison catches.
+After the second correction, or earlier if consecutive reviews find the same defect class, send unresolved blockers to the handoff below. A confirmed failed acceptance check qualifies even without a reviewable candidate. A tooling outage follows recovery. Before an authorized commit, recompute identity; compare committed bytes, including new files and any hook changes, with the frozen copy.
 
 ## Failed-unit sub-issue and replan
 
-1. Stop the failed unit. Preserve the candidate, verdict or failed check, attempted fixes and remaining findings. Never dispatch a third correction on that unit.
-2. Use the parent tracking issue from the run record or task. Record a stable marker for the failed unit (run ID and unit ID) before the tracker write. On resume, look up the saved child or search the parent and repository for that marker before creating anything.
-3. Create one sub-issue under that parent. Include the marker, expected and observed behavior, failed checks, both attempted fixes if applicable, remaining findings and acceptance criteria. Use a native parent/child relationship. If the tracker requires separate create and attach operations, save the child ID immediately, attach it, then read back the parent relationship. Recover a partial write by reusing that child.
-4. Send the failed unit's evidence to a fresh planner on the selected Plan route. Require a revised approach, a reason the previous fixes failed, bounded work and acceptance checks. Accept the plan under `plan.md` and save it in the run record. Record the plan in the child issue body. On resume, reuse any accepted plan and verify the saved body before retrying an update.
-5. If the parent is ambiguous, writes are restricted or the tracker is unavailable, save the issue body locally and proceed with the replan. Record the pending create, attach or plan update and the exact blocker. Resume from that operation. Never report the handoff complete until the link and accepted plan are verified.
-6. Leave the parent unit unresolved. The handoff ends with a planned child. Implementing that plan is a separately scoped unit; do not restart the original fix loop or recursively dispatch children.
+1. Stop the unit. Save the candidate, failed checks or verdict, attempted fixes and unresolved blockers.
+2. Locate the parent in the task or run record. Record a stable run/unit marker. On resume check the saved child ID, parent and repository for that marker.
+3. Create one native child with the marker in its body, expected and observed behavior, evidence, attempts and acceptance criteria. Save its ID before attaching it. Verify the relationship. Retry a partial attach using that child.
+4. Dispatch a fresh planner on the selected route. Require the cause of the failed fixes, revised approach, bounded work and acceptance checks. Accept under `plan.md`, save the plan locally and in the child body, and verify both the link and plan. Reuse an accepted plan on resume.
+5. If the parent is unclear or tracker writes are unavailable or restricted, save the issue body, run the replan locally and record the exact pending tracker operation.
 
-## Reading a review report
+Leave the original unit unresolved. The handoff is complete only with a verified child relationship and accepted plan on the child. Implementing that plan is a separately scoped unit.
 
-Pull findings by severity with bounded `sed -n` on the "Findings" section rather than dumping the whole report. Record in the run record: verdict, identity unchanged or not, each must-fix in one line, what was confirmed correct (so the next assignment can scope the reviewer), and the correction count.
+Record the verdict, identity, blockers, verified checks, evidence gaps and round count in the run record. Link the detailed report.

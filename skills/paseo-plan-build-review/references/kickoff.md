@@ -40,7 +40,7 @@ PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/coordinator
 
 ### Effort changes
 
-The coordinator selects effort by the table in `SKILL.md`. The coordinator changes effort in place on its one agent ID. The check for a self update or a controller update follows the Claude table in `launch-gate.md`. An unmanaged coordinator asks the user to change its effort and records the authorization before it continues. The coordinator records the reason, selected effort, attempt token, observed route and matched `requestRef` in the run record.
+The coordinator selects effort under Roles in `SKILL.md`. The coordinator changes effort in place on its one agent ID. The check for a self update or a controller update follows the Claude table in `launch-gate.md`. An unmanaged coordinator asks the user to change its effort and records the authorization before it continues. The coordinator records the reason, selected effort, attempt token, observed route and matched `requestRef` in the run record.
 
 ## Discover and resume
 
@@ -65,12 +65,13 @@ unit <key>: corrections ≤ 2 | tokens ≤ <N>M (implement + review) | wall cloc
 on token/time exhaustion: A or B | parent tracking issue: <repo and number, if known>
 ```
 
-- The correction limit in `review.md` is fixed. Record tokens and wall time separately. The default token estimate is about 10× the first implementation's usage. Mark the estimate provisional until actual usage is available.
-- If a token or time budget runs out first, use the following action. Default to B unless the user authorized A. A failed final correction follows `review.md` instead.
+- The correction limit in `review.md` is fixed. Record tokens and wall time separately. The default token estimate is about 10× the first implementation's usage. For review-only work use the requested allowance, or estimate from a comparable review. Label estimates provisional.
+- If a token or time budget runs out first, use the following action. Default to B unless the user authorized A. If unresolved findings already qualify for the sub-issue handoff under `review.md`, follow that handoff instead.
   - **A** — commit the last reviewed candidate as it is, open a **draft** PR whose body states the verdict and lists the open findings with locations and a suggested direction, post the same on the tracking issue, stop the unit.
   - **B** — commit nothing further, report the verdict and findings to the user, stop the unit.
 - Change a token or time budget only when the user names the unit and the new value. Record the change. A larger resource budget does not buy another correction.
-- **Mid-run signal.** When any unit reaches its second correction, or passes half of its token budget, write one status line in the chat before continuing with other units, so an absent user sees where the run is stuck when they return.
+- Before each review or correction, tally completed implementer and reviewer sessions once by provider session ID (see `finish.md`). Record used and remaining tokens and wall time under the unit's existing budget. Separate cache reads from fresh input and output. Reconcile missing usage against provider records. If still unavailable, record known usage and the gap; keep the wall-clock limit. For a hard token cap, dispatch only within a verified remaining allowance. On confirmed exhaustion apply the recorded action. Use the remaining allowance in the assignment. Sample live usage during normal status checks when available.
+- Post one status line when the unit reaches its second correction or crosses half its token budget.
 
 ## What the coordinator can do itself
 
