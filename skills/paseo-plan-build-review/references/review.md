@@ -10,7 +10,7 @@ Stop all writers. Record repository, workspace, base commit, and every staged, u
 { git diff <base> --binary; git ls-files --others --exclude-standard | LC_ALL=C sort | while IFS= read -r f; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -d' ' -f1)" "$f"; done; } | shasum -a 256
 ```
 
-Keep a copy of the candidate (`tracked.diff`, `untracked/`, `status`, `sha256`) under `candidates/<unit>-<n>/` so later reviews can diff candidates and the commit can be checked against the reviewed bytes.
+Keep a copy of the candidate (`tracked.diff`, `untracked/`, `status`, `sha256`) under `candidates/<unit>-<n>/` so later reviews can diff candidates and the commit can be checked against the reviewed bytes. Save the full base commit ID in a plain-text `base` file alongside them.
 
 ## Dispatch one reviewer
 
@@ -26,6 +26,18 @@ Give the worker a brief with six sections:
 6. **Result.** Give the checkpoint and report paths. Record attempt token, start/end identities, findings by severity with `path:line`, commands, outcomes and limits. End with one verdict.
 
 ### Reviewing a correction
+
+Generate a short packet before dispatch (Node.js and Git). Run the [helper](../scripts/review-context.mjs) from the installed skill, using a fresh output directory outside the reviewed checkout:
+
+```sh
+node "$skill_dir/scripts/review-context.mjs" "$prev" "$current" \
+  --repo "$worktree" --current-id "$recorded_identity" --report "$prior_report" --blocker "$open_finding" \
+  --evidence "$current_receipt" --out "$run_dir/candidates/$attempt-delta"
+```
+
+Repeat `--blocker` and `--evidence` as needed. For legacy freezes without `base`, supply `--previous-base` and `--current-base` independently from their recorded assignments. Pass the JSON summary in the brief after matching both IDs to the run record and the prior report to the previous verdict. It lists up to 30 paths and links the complete path list and binary-capable Git diff, including archived untracked contents. Open those artifacts as needed. For CSS it samples literal template uses of classes on added or removed selector lines. Trace shared selectors through their consumers, including screens outside the named fix. Dynamic composition, unchanged selectors with edited declarations, and unsampled hits require independent tracing. Keep goals, required checks, permissions and live start/end identity checks in the assignment.
+
+On a nonzero exit, mismatched receipt, or unverified archive scope or file metadata, use the full review path. The helper compares regular-file untracked archives; their legacy digest does not prove permissions or symlink targets. The packet never supplies a verdict.
 
 Give the fresh reviewer the previous frozen candidate and report paths, open blockers, the diff since that freeze and the checks affected by it. Recheck each blocker on the current candidate. Follow changed dependencies, shared selectors, config and consumers wherever they could invalidate earlier evidence. A layout fix in a shared class can require checking a second screen even if that screen's file did not change.
 
