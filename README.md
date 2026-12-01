@@ -2,7 +2,7 @@
 
 Roy's collection of agent skills. Each directory under `skills/` contains a `SKILL.md` entry point.
 
-Find an outcome, its entry point and related flows in the [product feature map](docs/feature-map.md).
+Find an outcome, its entry point and related flows in the [product feature map](docs/feature-map.md). Browse Coffee Bean’s upstream skills and playbooks in [Cursor’s pstack directory](https://github.com/cursor/plugins/tree/main/pstack).
 
 | Skill | Purpose |
 | --- | --- |
