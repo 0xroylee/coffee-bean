@@ -15,6 +15,8 @@ Use the target project's language, setup, supported entry points and checks. Sel
 
 Record the request class at kickoff. For a question, the coordinator answers directly. For a review, freeze the named candidate, dispatch one independent reviewer and report findings. For implementation, plan → build → freeze and review → correct or replan → finish.
 
+When the implementation brief includes a PR, follow the [Coffee Bean loop](../intake-task/references/review-to-pr.md) from the first freeze through publication. Resume at the recorded stage.
+
 For an explicit workflow comparison, read [Compare runs](references/compare-runs.md) before the first trial. A question about an existing comparison can be answered from its recorded evidence.
 
 For **design only**, dispatch the plan role with the confirmed brief, validate its design and acceptance scenarios, and finish. For an automation, supply [design-automation-flow](../design-automation-flow/SKILL.md) to the planner. Build, deploy, schedule or enable a live trigger only when authorized for that action.
