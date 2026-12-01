@@ -18,6 +18,18 @@ Keep the skills in sibling directories when installing them together. The planne
 
 ## On-demand invocation
 
+### Set up a product project
+
+Run this from the product checkout with Node, Git and a signed-in Codex CLI. Use a persistent skill-mono checkout for the skill links. On first use, clone it with `git clone https://github.com/0xroylee/skill-mono.git "$HOME/Sites/skill-mono"`.
+
+```sh
+node "$HOME/Sites/skill-mono/scripts/setup-project.mjs" --backup-existing "$PWD"
+```
+
+The [setup command](scripts/setup-project.mjs) installs this repo’s skills and map worker for Codex and Claude. With `--backup-existing` it moves earlier copies or conflicting links into a private `skill-mono-backup.*` directory under each affected host’s config directory, then links the checkout. Omit the flag to keep conflicting entries and stop for inspection.
+
+Setup registers CodeGraph in the target project's Codex and Claude settings, initializes or syncs its index, then runs Codex with `create-product-feature-map`. It updates the project's existing canonical map or creates `docs/feature-map.md` and prints the verified path. CodeGraph's installer also manages its project guide and Claude hook. Its MCP configuration takes effect in a trusted project session. If the CodeGraph executable is missing, setup installs the official npm package globally and requires npm with a writable global prefix. Run the same command after project changes to refresh the index and map.
+
 ### Default delivery path
 
 [Coffee Bean](automation/coffee-bean/README.md) owns the delivery path from a target repo’s GitHub issue through grilling, requester confirmation and Paseo handoff. Start with `$intake-task` in Codex or `/intake-task` in Claude Code.
