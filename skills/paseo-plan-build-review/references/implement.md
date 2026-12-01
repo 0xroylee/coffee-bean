@@ -16,6 +16,8 @@ Codex implementers run in a workspace-write sandbox: no network, no local ports,
 
 ## Correction assignment
 
+For a reported bug, check the target repo's troubleshooting guide for a matching trigger. When a confirmed incident has a reusable diagnosis, include its FAQ entry in the unit's ownership before freeze and use `bug-faq` to record the evidence, fix and prevention check. Review-only assignments report findings without editing the FAQ.
+
 Use the initial development route, reasoning effort and speed. Assign only the confirmed blockers selected under `review.md`. For each, give the violated requirement, expected and observed behavior, evidence, owned files and acceptance check. Link the full review as context. A should-fix or note stays advisory unless the user adopts it as a scope revision.
 
 ## Accepting implementation

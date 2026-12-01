@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bug FAQ"
+  short_description: "Find known bugs and record verified fixes and prevention"
+  default_prompt: "Use $bug-faq to record this bug, its evidence, the verified fix and how to catch a recurrence."
