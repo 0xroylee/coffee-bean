@@ -1,6 +1,6 @@
 # Launch gate: preflight, route verification, sending the assignment
 
-Read this before launching any role.
+Before launching any role, [scope its skills and MCP tools](worker-context.md) and record the requested limits in the run record.
 
 ## Token first
 
@@ -10,7 +10,7 @@ Generate the attempt token before the launch call (`<ROLE><n>-<8 hex>`), write i
 
 Every fresh role starts with a harmless preflight prompt: identify the role and the attempt token, require a brief `READY <token>` reply, and prohibit tools, repository work, implementation and delegation until the assignment arrives. This is an instruction, not enforced isolation. Launch in the background and save the returned agent ID immediately.
 
-Pi and Claude roles:
+Use these CLI examples for Pi and for Claude roles that need the host defaults. For a file-based Claude worker, use the [scoped launch](worker-context.md#apply-the-limit-at-launch).
 
 ```text
 PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/<role>/<attempt>" --provider claude --model <selected-Claude-model> --thinking <effort> --mode plan "<preflight prompt>"
