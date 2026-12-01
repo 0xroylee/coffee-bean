@@ -21,7 +21,7 @@ For regressions, match baseline and candidate route, data, viewport, theme, scro
 
 Inspect every screenshot from the running app. Keep full originals and label crops. For clipping, wrapping, contrast or target-size defects, pair the screenshot with a measurement and the design rule. Verify the fixture can produce the reported state. Exercise the action when reachability, focus or motion matters. Use the project's required before/after measurements for performance claims.
 
-For Paseo, consult `docs/qa.md`, `docs/design.md`, `docs/browser-capture-harness.md` and the theme tokens in `packages/app/src/styles/theme.ts`. Guest compositor and keyboard boundaries require real Electron evidence. Use the capture harness in an authorized external copy, preserving parking geometry and focus behavior.
+Only for the Paseo application itself, consult `docs/qa.md`, `docs/design.md`, `docs/browser-capture-harness.md` and the theme tokens in `packages/app/src/styles/theme.ts`. Guest compositor and keyboard boundaries require real Electron evidence. Use the capture harness in an authorized external copy, preserving parking geometry and focus behavior.
 
 ## Report
 

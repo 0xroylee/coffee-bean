@@ -4,14 +4,14 @@ Read this when writing an implementer assignment.
 
 ## Implementer assignment
 
-Give the implementer: the objective, the accepted plan text (including its `## Module design` section or N/A line) or the bounded unit, the exact workspace and baseline (commit hash), ownership (the files it may change and nothing else), acceptance criteria, authorized checks, the report contract. Run checks only when the user requested them or the task's authorization covers them; do not add tests by default. The implementer builds the interfaces the Module design names; a needed interface outside it goes in the report as a design question.
+Give the implementer: the objective, the accepted plan text (including its `## Module design` section or N/A line) or the bounded unit, the exact workspace and baseline (commit hash or equivalent frozen revision), ownership (the files it may change and nothing else), acceptance criteria, authorized checks, the report contract. Run checks only when the user requested them or the task's authorization covers them; do not add tests by default. The implementer builds the interfaces the Module design names; a needed interface outside it goes in the report as a design question.
 
 Copy `safety-boundaries.md` §3 into the assignment's Rules section. Add the unit's own list of files that the implementer must not touch (sibling units' files, checker files that another unit owns).
 
 Codex implementers run in a workspace-write sandbox: no network, no local ports, no git writes, no writes outside the worktree. Therefore:
 
 - the report is delivered in the final message between `=====BEGIN IMPL REPORT <token>=====` / `=====END IMPL REPORT <token>=====` with a last line `STATUS: SUCCESS <token>` or `STATUS: FAILURE <token>`; extract it from the rollout (tolerate a truncated end marker);
-- `bun install`, production builds, disposable-Postgres suites and anything needing sockets are coordinator-run (listed at kickoff); the implementer continues past them and says so in the report;
+- send checks that require permissions the worker lacks to the coordinator, using the project commands authorized at kickoff; continue the remaining checks and report the gap;
 - the coordinator commits.
 
 ## Correction assignment
@@ -22,7 +22,7 @@ Use the initial development route, reasoning effort and speed. Assign only the c
 
 ## Accepting implementation
 
-Read the report and the actual diff before accepting. For document-heavy candidates, before the first freeze check every `path:line` citation mechanically (path exists, range in file), re-run every recorded command against its stated number, and read the highest-stakes tables against source; implementers' citations are unreliable and each review round spent on them costs 20–45 minutes.
+Read the report and actual diff. For document-heavy candidates, verify changed path and line references, reproduce reported measurements with the stated command when authorized, and compare consequential claims with the source before the first freeze.
 
 ## Sync an existing product map
 

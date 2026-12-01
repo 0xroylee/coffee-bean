@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs, TextDecoder } from 'node:util';
 
-const usage = 'node review-context.mjs PREVIOUS CURRENT --repo DIR --current-id SHA256 --report PREVIOUS.md --blocker TEXT --evidence PATH --out NEW_DIR [--previous-base SHA --current-base SHA]';
+const usage = 'node review-context.mjs PREVIOUS CURRENT --repo DIR --current-id SHA256 --report PREVIOUS.md --blocker TEXT --evidence PATH --out NEW_DIR [--ref LITERAL ...] [--previous-base SHA --current-base SHA]';
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
 function git(cwd, args, input) {
@@ -74,6 +74,36 @@ function buildTree(scratch, snapshot) {
   return git(scratch, ['write-tree']).toString().trim();
 }
 
+// Git matches are navigation hints. A hit may be a declaration, example or test.
+function matchingFiles(scratch, tree, args, pathspecs = []) {
+  try {
+    const raw = git(scratch, ['grep', '-I', '-l', '-z', ...args, tree, '--', ...pathspecs]);
+    return utf8.decode(raw).split('\0').filter(Boolean).map(p => p.slice(tree.length + 1));
+  } catch (error) {
+    if (error.status === 1) return [];
+    throw error;
+  }
+}
+
+function referenceLeads(scratch, tree, paths, requested) {
+  const limit = 12;
+  const named = [...new Set(requested)];
+  if (named.some(s => !s.trim() || /[\r\n\0]/u.test(s) || s.length > 256))
+    throw new Error('Use single-line --ref literals of 1 to 256 characters');
+  const changed = new Set(paths);
+  const search = [...named, ...paths.filter(p => !named.includes(p) && !/[\r\n]/u.test(p))].slice(0, limit);
+  const hits = [];
+  for (const [i, term] of search.entries()) {
+    const matches = matchingFiles(scratch, tree, ['-F', '-e', term], [':(exclude,glob)**/.env*']).filter(file => file !== term);
+    // Show unchanged consumers before files already visible in the delta.
+    const examples = [...matches.filter(file => !changed.has(file)), ...matches.filter(file => changed.has(file))];
+    if (i < named.length || matches.length)
+      hits.push({ term, source: i < named.length ? 'requested' : 'changed-path', count: matches.length, examples: examples.slice(0, 6) });
+  }
+  const requestedScanned = Math.min(named.length, limit);
+  return { requested: named.length, requestedScanned, pathsConsidered: search.length - requestedScanned, hits };
+}
+
 // Literal template references are leads for the reviewer. Dynamic and inherited styles need source tracing.
 function cssLeads(scratch, trees, paths) {
   if (!paths.some(name => name.endsWith('.css'))) return undefined;
@@ -87,16 +117,10 @@ function cssLeads(scratch, trees, paths) {
   const samples = [];
   const current = trees[1];
   for (const cls of [...selectors].slice(0, 24)) {
-    let matches;
-    try {
-      const pattern = '(^|[^[:alnum:]_-])' + cls + '([^[:alnum:]_-]|$)';
-      matches = utf8.decode(git(scratch, ['grep', '-IlzE', '-e', pattern, current,
-        '--', '*.tsx', '*.jsx', '*.html', '*.vue', '*.svelte', '*.astro', '*.hbs', '*.erb', '*.razor']));
-    } catch (error) {
-      if (error.status === 1) continue;
-      throw error;
-    }
-    const files = matches.split('\0').filter(Boolean).map(p => p.slice(current.length + 1));
+    const pattern = '(^|[^[:alnum:]_-])' + cls + '([^[:alnum:]_-]|$)';
+    const files = matchingFiles(scratch, current, ['-E', '-e', pattern],
+      ['*.tsx', '*.jsx', '*.html', '*.vue', '*.svelte', '*.astro', '*.hbs', '*.erb', '*.razor']);
+    if (!files.length) continue;
     samples.push({ class: cls, count: files.length, examples: files.slice(0, 6) });
   }
   return { classesFound: selectors.size, scanned: Math.min(selectors.size, 24), literalTemplateMatches: samples };
@@ -110,7 +134,7 @@ function within(dir, target) {
 function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     repo: { type: 'string' }, 'current-id': { type: 'string' }, report: { type: 'string' }, out: { type: 'string' },
-    blocker: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true },
+    ref: { type: 'string', multiple: true }, blocker: { type: 'string', multiple: true }, evidence: { type: 'string', multiple: true },
     'previous-base': { type: 'string' }, 'current-base': { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) { console.log(usage); return; }
@@ -154,6 +178,7 @@ function main() {
       mode: 'correction', base, previous: previous.sha, current: current.sha,
       blockers: values.blocker, changedCount: paths.length, changedPaths: paths.slice(0, 30),
       allPaths: pathFile, diff: patchFile, priorReport: report, evidence,
+      referenceLeads: referenceLeads(scratch, trees[1], paths, values.ref ?? []),
       cssLeads: cssLeads(scratch, trees, paths),
     };
     console.log(JSON.stringify(packet));

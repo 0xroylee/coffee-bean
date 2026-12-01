@@ -9,6 +9,8 @@ Explicit invocation only: `/paseo-plan-build-review` in Claude Code, `$paseo-pla
 
 ## Route the request
 
+Use the target project's language, setup, supported entry points and checks. Select evidence for the actual change (for example, an API response, CLI exit status, data invariant, document link or UI screenshot).
+
 Record the request class at kickoff. For a question, the coordinator answers directly. For a review, freeze the named candidate, dispatch one independent reviewer and report findings. For implementation, plan → build → freeze and review → correct or replan → finish.
 
 ## Roles

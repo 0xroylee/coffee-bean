@@ -4,6 +4,8 @@ Start with the matching row in the [feature map](docs/feature-map.md). Follow it
 
 ## Make the change
 
+- Derive setup, acceptance checks and evidence from the target project. Keep stack-specific helpers conditional. Verify reusable workflow changes against a different kind of project before treating them as general defaults.
+
 - State the observable outcome. Edit the skill or stage reference that owns the decision. Keep the entry point short and link shared rules from their owner.
 - Check the callers before changing a skill name, feature ID, verdict or worker contract. For worker changes, check both the [Codex profile](agents/codex/feature-map-sync.toml) and [Claude Code profile](agents/claude/feature-map-sync.md). For invocation changes, check the skill's metadata and [Claude settings](.claude/settings.json).
 - Simplify one instruction at a time. Keep a removal when the required behavior still holds. When a mapped outcome, entry point, check or relationship changes, follow the [map sync procedure](skills/paseo-plan-build-review/references/implement.md#sync-an-existing-product-map) before freezing the candidate. Map review is read-only. An explicit sync owns only the assigned map pages.

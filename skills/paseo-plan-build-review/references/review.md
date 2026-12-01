@@ -4,13 +4,15 @@ Read this when a candidate is ready for review.
 
 ## Freeze
 
-Stop all writers. Record repository, workspace, base commit, and every staged, unstaged and untracked change; preserve unrelated user edits. Bind a content identity to the whole candidate (matching `HEAD` alone does not cover uncommitted content):
+Stop all writers. Use the target's immutable revision or content manifest as the baseline. For a non-Git tree or exported artifact, preserve complete snapshots, including relevant metadata; verify the current identity at start and end and review the full comparison with the project's own tools. If identity cannot be established, return `INSUFFICIENT_EVIDENCE`.
+
+For Git, record repository, workspace, base commit, and staged, unstaged and untracked changes. Preserve unrelated user edits. Hash the full candidate (HEAD alone omits uncommitted content):
 
 ```sh
 { git diff <base> --binary; git ls-files --others --exclude-standard | LC_ALL=C sort | while IFS= read -r f; do printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -d' ' -f1)" "$f"; done; } | shasum -a 256
 ```
 
-Keep a copy of the candidate (`tracked.diff`, `untracked/`, `status`, `sha256`) under `candidates/<unit>-<n>/` so later reviews can diff candidates and the commit can be checked against the reviewed bytes. Save the full base commit ID in a plain-text `base` file alongside them.
+For the Git helper, keep `tracked.diff`, `untracked/`, `status`, `sha256` and the full base commit ID in `base` under `candidates/<unit>-<n>/`. Create an empty `untracked/` if there are no untracked files. Preserve the frozen bytes for comparison with the authorized commit.
 
 ## Dispatch one reviewer
 
@@ -18,7 +20,7 @@ Use the verified review route and a fresh worker. Before dispatch, apply the rem
 
 Give the worker a brief with six sections:
 
-1. **Candidate.** Workspace, base, HEAD, status, identity and command to recompute it at start and end. Any mismatch yields `INSUFFICIENT_EVIDENCE`.
+1. **Candidate.** Workspace, baseline and current revision, status, frozen identity and command to recompute it at start and end. Any mismatch yields `INSUFFICIENT_EVIDENCE`.
 2. **Inputs.** State the goal, ownership, acceptance criteria and applicable repo rules. Link the unit assignment, plan, decisions, implementer's claims and coordinator checks by path. Supply a result and evidence location per check. Open full logs or history to resolve a specific claim.
 3. **Severity.** A blocker must violate an acceptance criterion, supported behavior, or explicit repo or ownership rule. Give expected versus observed and the smallest decisive evidence: a failing check, matched capture, or direct source proof. Group findings with the same cause. Other improvements are advisory.
 4. **Scope.** On first review inspect the full unit diff and verify its acceptance criteria. Trace affected callers and relevant failure modes. For an interface change, use `codebase-design` to check interfaces, depth, seams and adapters against the plan. If the plan says module design is N/A, check that assumption. Apply the same blocker rule to design findings.
@@ -35,11 +37,15 @@ node "$skill_dir/scripts/review-context.mjs" "$prev" "$current" \
   --evidence "$current_receipt" --out "$run_dir/candidates/$attempt-delta"
 ```
 
-Repeat `--blocker` and `--evidence` as needed. For legacy freezes without `base`, supply `--previous-base` and `--current-base` independently from their recorded assignments. Pass the JSON summary in the brief after matching both IDs to the run record and the prior report to the previous verdict. It lists up to 30 paths and links the complete path list and binary-capable Git diff, including archived untracked contents. Open those artifacts as needed. For CSS it samples literal template uses of classes on added or removed selector lines. Trace shared selectors through their consumers, including screens outside the named fix. Dynamic composition, unchanged selectors with edited declarations, and unsampled hits require independent tracing. Keep goals, required checks, permissions and live start/end identity checks in the assignment.
+Repeat `--blocker` and `--evidence` as needed. For legacy freezes without `base`, supply `--previous-base` and `--current-base` independently from their recorded assignments. Match both IDs to the run record and the report to the previous verdict. The packet lists up to 30 changed paths and links the full path list and binary-capable diff.
+
+Choose relevant public names from the change or accepted plan. Pass each as `--ref LITERAL` (for example a route, field, config key, CLI option or document anchor; use `--ref=--dry-run` for a flag). The helper searches the frozen tree’s text files across file types, excluding `.env*`. Requested terms take priority over changed paths in its 12-search budget. Each hit shows up to six paths, unchanged files first. Missing, dynamic, generated or external consumers need independent tracing. For CSS changes, the existing selector-to-template hints are additional evidence leads.
+
+Use the target project's supported entry points, required checks and evidence for the verdict. Node and Git run on the coordinator host; the target project can use any language. If the helper is unavailable, use the full frozen diff and evidence directly. Preserve the live start/end identity checks.
 
 On a nonzero exit, mismatched receipt, or unverified archive scope or file metadata, use the full review path. The helper compares regular-file untracked archives; their legacy digest does not prove permissions or symlink targets. The packet never supplies a verdict.
 
-Give the fresh reviewer the previous frozen candidate and report paths, open blockers, the diff since that freeze and the checks affected by it. Recheck each blocker on the current candidate. Follow changed dependencies, shared selectors, config and consumers wherever they could invalidate earlier evidence. A layout fix in a shared class can require checking a second screen even if that screen's file did not change.
+Give the fresh reviewer the prior report, open blockers, correction diff and affected checks. Recheck each blocker on the current candidate. Follow changed contracts to callers and other affected workflows, even when those files are unchanged. For a service this might be a schema consumed by another process; for a CLI it might be a flag used in automation.
 
 The verdict covers the whole current unit. Cite prior verified evidence only where inputs, behavior and relevant dependencies still match. Run required current-candidate checks. If the prior freeze or evidence cannot be matched, or the effects cannot be bounded, review the full diff. On a worker replacement use the full coverage required by `recovery.md`.
 

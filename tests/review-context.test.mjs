@@ -86,3 +86,84 @@ test('reconstructs tracked and untracked changes, surfaces unchanged consumers a
   fs.writeFileSync(path.join(curr.dir, 'base'), base);
   fs.appendFileSync(path.join(curr.dir, 'untracked/new case'), 'unfrozen'); reject();
 });
+
+const portabilityCases = [
+  {
+    name: 'service contract across languages',
+    files: { 'price.py': 'def quote_total(amount):\n    return amount\n\nroutes = {"/quote-total": quote_total}\n', 'consumer.rs': 'const ENDPOINT: &str = "/quote-total";\n', 'contract.yaml': 'route: /quote-total\n' },
+    changed: { 'price.py': 'def quote_total(amount):\n    return round(amount, 2)\n\nroutes = {"/quote-total": quote_total}\n' },
+    term: '/quote-total', consumers: ['consumer.rs', 'contract.yaml', 'price.py'],
+  },
+  {
+    name: 'CLI flag in a shell automation',
+    files: { 'cli.go': 'package main\nimport "flag"\nfunc main() { flag.Bool("dry-run", false, "preview"); flag.Parse() }\n', 'automation.sh': 'widget --dry-run input\n' },
+    changed: { 'cli.go': 'package main\nimport "flag"\nfunc main() { flag.Bool("dry-run", false, "preview without writing"); flag.Parse() }\n' },
+    term: '--dry-run', consumers: ['automation.sh'],
+  },
+  {
+    name: 'documentation with a changed guide',
+    files: { 'README.md': '[How to export](guide.md)\n', 'guide.md': '# Export\nRun export.\n' },
+    changed: { 'guide.md': '# Export\nRun export once.\n' },
+    consumers: ['README.md'],
+  },
+  {
+    name: 'configuration shared by two jobs',
+    files: { 'policy.toml': 'retry_limit = 1\n', 'queue.sql': 'SELECT retry_limit FROM policy;\n', 'worker.hcl': 'limit = local.retry_limit\n' },
+    changed: { 'policy.toml': 'retry_limit = 2\n' },
+    term: 'retry_limit', consumers: ['queue.sql', 'worker.hcl', 'policy.toml'],
+  },
+  {
+    name: 'binary-only asset',
+    files: { 'icons.bin': Buffer.from([0, 1, 2]) },
+    changed: { 'icons.bin': Buffer.from([0, 1, 3]) },
+    consumers: [],
+  },
+];
+
+for (const spec of portabilityCases) {
+  test('summarizes ' + spec.name + ' without UI files or project dependencies', t => {
+    const root = fs.mkdtempSync(path.join(tmpdir(), 'review-portability-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const repo = path.join(root, 'worktree');
+    fs.mkdirSync(repo);
+    const git = (...args) => execFileSync('git', ['-C', repo, ...args]);
+    const writeFiles = files => {
+      for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(repo, name), data);
+    };
+    git('init', '-q', '--template=');
+    writeFiles(spec.files);
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Baseline');
+    const base = git('rev-parse', 'HEAD').toString().trim();
+    const freezeTracked = name => {
+      const dest = path.join(root, name);
+      fs.mkdirSync(path.join(dest, 'untracked'), { recursive: true });
+      const patch = git('diff', '--binary', base);
+      fs.writeFileSync(path.join(dest, 'tracked.diff'), patch);
+      fs.writeFileSync(path.join(dest, 'base'), base);
+      fs.writeFileSync(path.join(dest, 'sha256'), hash(patch));
+      return hash(patch);
+    };
+    const prior = freezeTracked('before');
+    writeFiles(spec.changed);
+    const current = freezeTracked('after');
+    // A live consumer edited after the freeze must never leak into the packet.
+    writeFiles({ 'unrelated.txt': spec.term || Object.keys(spec.changed)[0] });
+    const report = path.join(root, 'report');
+    fs.writeFileSync(report, 'Previous candidate ' + prior);
+    const args = [cli, path.join(root, 'before'), path.join(root, 'after'), '--repo', repo, '--current-id', current,
+      '--report', report, '--blocker', 'Preserve the supported outcome', '--evidence', report, '--out', path.join(root, 'out')];
+    if (spec.term) args.push('--ref=' + spec.term, '--ref=missing.literal[1]');
+    const run = spawnSync(process.execPath, args, { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    const packet = JSON.parse(run.stdout);
+    assert.equal(packet.mode, 'correction');
+    assert.deepEqual(packet.changedPaths, Object.keys(spec.changed));
+    assert.equal(packet.cssLeads, undefined);
+    const term = spec.term || Object.keys(spec.changed)[0];
+    const hit = packet.referenceLeads.hits.find(h => h.term === term);
+    assert.deepEqual(hit?.examples ?? [], spec.consumers);
+    if (spec.term) assert.equal(packet.referenceLeads.hits.find(h => h.term === 'missing.literal[1]').count, 0);
+    git('apply', '--reverse', '--check', packet.diff);
+  });
+}

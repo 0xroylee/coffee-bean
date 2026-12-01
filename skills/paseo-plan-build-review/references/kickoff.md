@@ -48,7 +48,7 @@ Resolve the Paseo CLI once: the execution host's configured CLI or `paseo` on PA
 
 Read installed `run`, `send`, `inspect`, `wait`, and workspace help. Run `PASEO provider diagnostic <provider> --json` and `PASEO provider models <provider> --thinking --json` for each selected provider. When Fast is selected, check the development model's Fast capability and verify the actual turn at launch. For Pi roles, also require `pi auth check --provider openai-codex --model <bare GPT model ID> --json` to report ready on the same host. If login is needed, ask the user to complete it without exposing credentials.
 
-Use the actual caller workspace when Paseo provides it, or resolve the requested directory against `PASEO workspace ls --json`. Pass its exact workspace ID to every launch. For work on the main code, create a worktree workspace: `PASEO workspace create --isolation worktree --mode branch-off --base <ref> --new-branch <name>` (lands under `~/.paseo/worktrees/`); fresh worktrees need `bun install --frozen-lockfile`. Do not invent `PASEO_AGENT_ID`, copy another agent's identity, or assume a local directory exists on a remote daemon.
+Resolve the caller's workspace or match the requested directory with `PASEO workspace ls --json`. Pass the exact workspace ID at launch. For a Git change, create an isolated worktree from the recorded base (`PASEO workspace create --isolation worktree --mode branch-off --base <ref> --new-branch <name>`). Read the target repo’s instructions, manifests, lockfiles and CI for the affected package. Use its documented setup only when needed by the assigned checks. A documentation or binary-only change may need no dependency installation. Keep remote workspace paths and agent identities on their owning host.
 
 Before creating anything, inspect the run record and recorded agents. Resume completed stages from accepted reports; inspect unknown launch or send outcomes before retrying so uncertainty cannot create a duplicate writer. Resume with the coordinator recorded in the run record.
 
@@ -77,7 +77,7 @@ on token/time exhaustion: A or B | parent tracking issue: <repo and number, if k
 
 The rules are in `safety-boundaries.md` §1 and §2. Read them at kickoff and quote the user's authorizing words in the run record.
 
-At kickoff, list the commands that the coordinator will run on a candidate because the sandbox cannot run them. Typical entries: `bun install` (network), a production build, a disposable-Postgres suite, one CI rerun per cause (`gh run rerun <id> --failed`). If a command is not on the list, ask the user before you run it.
+At kickoff, list the project-specific commands the coordinator must run outside the worker sandbox, such as a dependency fetch, an isolated integration check or an authorized CI retry. Use the affected package's actual toolchain. If a new outside-sandbox command is needed, follow the authorization rule in §2.
 
 ## Parallel units
 

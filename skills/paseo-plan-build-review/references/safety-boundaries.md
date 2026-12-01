@@ -9,9 +9,9 @@ This file is the single source for every boundary statement in this workflow. Co
 | user | the person who invoked the workflow and owns the repository decisions |
 | coordinator | the agent that runs this workflow and dispatches workers |
 | worker | a planner, an implementer or a reviewer started by the coordinator |
-| candidate | the working tree of one unit, compared with its base commit |
+| candidate | the files or artifact under review, compared with the unit's recorded baseline |
 | frozen candidate | a candidate with a recorded content identity, under review |
-| unit | one bounded piece of work with its own worktree, budget and owner |
+| unit | one bounded piece of work with an isolated workspace, budget and owner |
 | run record | the file `run-record.md` in the run directory |
 | shared branch | `integration`, `develop`, `main`, or any branch that other people build on |
 | live system | production, staging, a payment provider, an email provider, a database that is not disposable |
@@ -49,19 +49,19 @@ This file is the single source for every boundary statement in this workflow. Co
 6. Do not start another agent.
 7. Do not read a file that matches `.env*`, except `.env.sample`.
 8. Do not change runtime behaviour unless the assignment names the behaviour change. Keep idempotency keys, transaction boundaries, lock order and error modes as they are.
-9. Do not add an entry to a shrink-only baseline. If a new finding appears, list the finding and stop with `STATUS: FAILURE`.
+9. If the project has a shrink-only baseline, do not add entries. Report a new violation with `STATUS: FAILURE`.
 10. End the final message with the report between the markers and the status line. The status line names the attempt token.
 
 ## 4. The reviewer
 
 1. Review only. Do not change the candidate. Do not create a file inside the repository.
-2. Do not commit, stash, push, or edit a GitHub issue or pull request.
+2. Do not commit, stash, push, or edit the project's issue or code review records.
 3. Do not start another agent.
 4. Write only the checkpoint file and the report file named in the assignment. Both are outside the repository.
 5. Recompute the identity of the frozen candidate at the start and before the verdict. If a value differs, stop and report `VERDICT: INSUFFICIENT_EVIDENCE`.
 6. Run only the commands that the assignment lists. Read-only commands are always permitted.
 7. WARNING: Do not run a deployment. Do not call a live system.
-8. Do not write into the repository with a command, except build output under `.next/`.
+8. Use a disposable copy for generated output unless the assignment permits a specific ignored build directory. Preserve the frozen identity.
 9. For experiments, copy files to a directory outside the repository.
 10. Give exactly one verdict line at the end of the report.
 

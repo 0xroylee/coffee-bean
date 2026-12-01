@@ -8,7 +8,7 @@ Accept completion only from the current attempt's report and evidence. Record th
 
 Publication follows the authorization recorded at kickoff. Commit messages and PR bodies are English; the PR body states the review outcome as it is (`PASS`, or the exhaustion action's wording with the open findings), the checks run and by whom, what nobody verified, merge order for stacked branches, and any manual checks owed after landing. Never present a draft published under exhaustion action A as reviewed-and-passed.
 
-CI: a step cancelled at the job timeout with the test runner silent is the known bun-test hang (`gh run rerun <id> --failed` once); a job cancelled after 15 minutes with zero steps and the annotation "The job was not acquired by Runner of type hosted" is a GitHub runner outage (check githubstatus.com, rerun once later, do not loop).
+For CI failures, inspect the affected job's steps, logs, annotations and documented timeout. Record the observed cause or mark it unknown. Retry a confirmed transient failure only within the run's existing authorization and retry limit.
 
 ## Token accounting
 
