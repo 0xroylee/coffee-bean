@@ -33,4 +33,16 @@ For example, in Codex enter `$intake-task Design the automation in issue #42. Re
 
 Edit the [skill allowlist](skills/intake-task/references/skill-policy.json) to change which skills a role reads by default and which task conditions add others. Intake reads `intake-task`, the coordinator reads `run-paseo-workflow`, and a map worker reads `create-product-feature-map`. Ordinary planner, builder, fixer and reviewer assignments start with zero additional skill bodies. For example, a visual change adds `pr-review-with-screenshots` only to the reviewer.
 
+| Allowlisted source | Entries |
+| --- | --- |
+| This repo and its installed skills | `intake-task`, `run-paseo-workflow`, `create-product-feature-map`, `design-automation-flow`, `pr-review-with-screenshots`, `bug-faq`, `init-agents` (explicit setup) |
+| [Matt Pocock’s skills](https://github.com/mattpocock/skills/tree/fe3b143d813e0d9f0b22531e4e4c5f239745d643/skills), trusted local copies or pinned upstream | `grilling`, `codebase-design` |
+| [Cursor pstack](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack), pinned checkout or remote file | `pstack-never-block-on-the-human`, `pstack-idempotency`, `pstack-prototype` (playbook), `pstack-statechart`, `pstack-blast-radius`, `pstack-benchmark-checklist` (explicit comparison) |
+
+From the repository root, list every source and its exact file without loading any instructions:
+
+```sh
+node skills/intake-task/scripts/skill-scope.mjs --catalog
+```
+
 [Worker launch controls](../../skills/run-paseo-workflow/references/worker-context.md) explain how to load just the selected files and verify a hard host limit. The host may still advertise other installed skills.

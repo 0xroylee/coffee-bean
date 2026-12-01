@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
+import {execFileSync, spawnSync} from 'node:child_process';
+import {copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -57,4 +57,68 @@ test('unknown roles, unlisted skills and needs assigned to the wrong role are re
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
   }
+});
+
+test('catalog covers every bundled skill and maps local and remote needs to exact files', () => {
+  const all = selected('--catalog');
+  const installed = readdirSync(repoSkills).filter(name => existsSync(join(repoSkills, name, 'SKILL.md'))).sort();
+  assert.deepEqual(all.filter(row => row.source === 'skill-mono').map(row => row.name).sort(), installed);
+  for (const item of all) {
+    assert.ok(item.defaults.length || item.onDemand?.roles.length, item.name);
+    if (item.source !== 'skill-mono') assert.match(item.url, /\/blob\/[0-9a-f]{40}\/.+\.md$/);
+  }
+  assert.ok(all.find(row => row.name === 'grilling').installedPath);
+  const prototype = all.find(row => row.name === 'pstack-prototype');
+  assert.match(prototype.url, /\/poteto-mode\/playbooks\/prototype\.md$/);
+  assert.equal(prototype.installedPath, undefined);
+  assert.deepEqual(selected('builder', '--need', 'init-agents'), ['init-agents']);
+});
+
+function scratch(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'coffee-source-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  return dir;
+}
+
+test('pinned checkout loads the committed playbook even if the working copy has changed', t => {
+  const root = scratch(t);
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], {encoding: 'utf8'}).trim();
+  git('init', '-q');
+  const policyURL = new URL('../skills/intake-task/references/skill-policy.json', import.meta.url);
+  const policy = JSON.parse(readFileSync(policyURL, 'utf8'));
+  const file = policy.sources.pstack.files['pstack-prototype'];
+  const path = join(root, file);
+  mkdirSync(join(path, '..'), {recursive: true});
+  writeFileSync(path, 'Committed prototype.');
+  git('add', file);
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
+  policy.sources.pstack.revision = git('rev-parse', 'HEAD');
+  writeFileSync(path, 'Unreviewed local edit.');
+  mkdirSync(join(root, 'references')); mkdirSync(join(root, 'scripts'));
+  writeFileSync(join(root, 'references/skill-policy.json'), JSON.stringify(policy));
+  const script = join(root, 'scripts/skill-scope.mjs');
+  copyFileSync(scope, script);
+  const args = [script, 'planner', '--need', 'pstack-prototype', '--checkout', 'pstack=' + root];
+  const [receipt] = JSON.parse(execFileSync(process.execPath, args, {encoding: 'utf8'}));
+  assert.equal(receipt.instructions, 'Committed prototype.');
+  assert.equal(receipt.checkout, root);
+  assert.ok(receipt.path.includes(policy.sources.pstack.revision));
+});
+
+test('pstack skips same-named local skills and fetches only the selected pinned file with opt-in', t => {
+  const root = scratch(t);
+  mkdirSync(join(root, 'pstack-prototype'));
+  writeFileSync(join(root, 'pstack-prototype/SKILL.md'), 'Local lookalike.');
+  const args = ['planner', '--need', 'pstack-prototype', '--from', root];
+  assert.equal(run(...args).status, 1);
+  const [entry] = selected('--catalog').filter(row => row.name === 'pstack-prototype');
+  const raw = entry.url.replace('github.com/', 'raw.githubusercontent.com/').replace('/blob/', '/');
+  const mock = join(root, 'mock.mjs');
+  writeFileSync(mock, `globalThis.fetch = async (url, opts) => {
+    if (url !== ${JSON.stringify(raw)} || opts.redirect !== 'error') throw new Error('unexpected request');
+    return new Response('Upstream fixture.');
+  };`);
+  const fetchResult = spawnSync(process.execPath, ['--import', mock, scope, ...args, '--remote'], {encoding: 'utf8'});
+  assert.equal(fetchResult.status, 0, fetchResult.stderr);
+  assert.deepEqual(JSON.parse(fetchResult.stdout), [{name: entry.name, path: entry.url, instructions: 'Upstream fixture.'}]);
 });

@@ -4,15 +4,23 @@ Use the [Coffee Bean skill policy](../../intake-task/references/skill-policy.jso
 
 1. Select the role. Intake owns the intake skill. After confirmation the coordinator owns the delivery skill. A map worker starts with its map skill. Ordinary planning, build, fix and review assignments start with their stage packet.
 2. Run the [selector](../../intake-task/scripts/skill-scope.mjs) on the coordinator or read the same policy directly. Name each matching need. At the substantive assignment, have the owner open the selected files once or include their contents in its packet. A catalog entry alone does not load the instructions.
-3. If a need appears mid-run, send only the additional skill. `--loaded` names skills already read by **this worker in its current context**. A replacement gets a fresh selection. Instructions already read remain in a reused conversation. For a user-named skill or a skill required by the target repo, add its exact source and reason to this assignment only. For a pinned upstream playbook, use the stage's source link. Keep any explicit hard allowlist in force. A permanent default or automatic trigger belongs in the policy.
+3. If a need appears mid-run, send only the additional skill. `--loaded` names skills already read by **this worker in its current context**. A replacement gets a fresh selection. Instructions already read remain in a reused conversation. Select optional upstream methods by their policy IDs. For a new dependency, register its source, role and trigger in the policy before loading it through Coffee Bean. Keep any stricter task allowlist in force.
 4. Keep the skill's supporting references lazy. Preserve existing missing-skill handling. For example, if `grilling` is unavailable, omit that need, load the remaining selection, and use intake’s bundled interview. Report a missing required skill to the coordinator.
 
-The selector prints names by default. With one or more `--from` options it reads only the selected `SKILL.md` files, searching those host roots in order, and returns their paths and instructions. Send the result to the assignment once. If a required file is missing, the command reports the name and emits no partial packet.
+Use `--catalog` on its own for the full inventory, roles, conditions, installed paths and pinned upstream links. With a role alone, the selector lists the chosen names. In loading mode it resolves each selected item in this order:
+
+1. An explicit `--checkout SOURCE=DIR` supplies the Markdown blob at the pinned revision. The directory is the Git repository root. A missing object is an error.
+2. `--from SKILL_ROOT` searches approved installed names in the supplied order. For Matt Pocock’s skills, put the shared agents root first to prefer its local variant. A host copy can differ from upstream. pstack IDs resolve only against the pinned source.
+3. `--remote` permits a coordinator with network access to fetch the remaining selected upstream files from their pinned GitHub URLs. Run it only for needed files. Bundled skills come from the supplied installation roots. Preserve a missing-skill fallback or report the gap. A failed load emits no partial packet.
 
 ```sh
-node "$intake_skill/scripts/skill-scope.mjs" planner
-node "$intake_skill/scripts/skill-scope.mjs" reviewer --need pr-review-with-screenshots --from "$worker_skills"
+node "$intake_skill/scripts/skill-scope.mjs" --catalog
+node "$intake_skill/scripts/skill-scope.mjs" intake --need grilling --from "$shared_skills" --from "$worker_skills"
+node "$intake_skill/scripts/skill-scope.mjs" planner --need pstack-prototype --checkout pstack="$cursor_plugins_checkout"
+node "$intake_skill/scripts/skill-scope.mjs" reviewer --need pstack-blast-radius --remote
 ```
+
+The returned `path` identifies the local file or immutable upstream URL. A checkout result also records the checkout directory. Send the selected instructions once. For a skill with companion scripts, run those only from the matching reviewed checkout within the assignment’s permissions.
 
 Start with zero task-specific MCP servers. Keep Paseo control with the coordinator. Add tracker or forge access for an authorized issue or PR operation, or a specific tool needed by a worker's check. Record the requested scope and carry it to recovery attempts.
 
