@@ -26,7 +26,8 @@ For **design only**, dispatch the plan role with the confirmed brief, validate i
 | Role | Paseo provider and model | Effort |
 | --- | --- | --- |
 | Coordinator | `claude` / `claude-sonnet-5-5` | `high` for routine decisions |
-| Planner | `claude` / `claude-fable-5-1`, or `pi` / `openai-codex/gpt-6.2-astra` | `high` |
+| Planning entry | `claude` / `claude-opus-5-5` completes the plan or selects one specialist [at planning time](references/plan.md#choose-the-planner). | `medium` |
+| Specialist planner, when selected | `claude` / `claude-fable-5-1` or `pi` / `openai-codex/gpt-6.2-astra` | `high` |
 | Build and fix | `codex` / `gpt-6.1-terra`, Fast | `medium`, or `high` for an open correctness question |
 | Mechanical edit with known pattern and acceptance check | `codex` / `gpt-6-luna`, Fast | `medium` |
 | Independent review | `pi` / `openai-codex/gpt-6.2-sol`, or `openai-codex/gpt-6.2-astra` for consequential trade-offs | `high`, or `xhigh` for broad or unusually complex work |

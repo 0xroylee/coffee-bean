@@ -2,6 +2,8 @@
 
 This map covers installing the skills and requesting work from them. Follow each row to the command, instructions or configuration that defines the outcome.
 
+Design, implementation and child replans use the same [planner selection](../skills/run-paseo-workflow/references/plan.md#choose-the-planner): by default Opus 5.5 completes clear plans or selects one specialist for a consequential design decision.
+
 | ID | Actor and action | Observable result | Entry point | Evidence or check | Related IDs |
 | --- | --- | --- | --- | --- | --- |
 | `host.install` | Maintainer runs the installer for Codex, Claude Code or both. | Skills and worker profiles are linked from the checkout. Existing conflicts are preserved and reported. | [Installer](../scripts/install-skills.sh) | [Host selection and invocation](../README.md#on-demand-invocation) | Makes the worker for `map.review` available. |

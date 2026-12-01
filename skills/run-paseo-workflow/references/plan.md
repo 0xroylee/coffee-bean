@@ -1,6 +1,6 @@
 # Plan
 
-Read this when writing a planner assignment or accepting a plan.
+Read this when selecting, assigning or accepting a planner. Start with [Choose the planner](#choose-the-planner).
 
 Use the confirmed brief as the goal and acceptance check. For automation work, pass `design-automation-flow` to the planner. For design-only, return the checked plan to the requester.
 
@@ -22,3 +22,14 @@ For an interface change, give the planner the installed `codebase-design` skill 
 - **Reuse** — the existing modules and real toolchain the change builds on. A design that asks the real toolchain beats one that re-models it (a checker that asks the real resolvers beats one that models resolution; the latter never stops producing edge cases).
 
 Accept a plan only with the section or N/A line present and checked against the same vocabulary: a shallow module, a pass-through that fails the deletion test, a one-adapter seam, or an N/A that the planned files contradict is a material gap. Send a plan with a material gap to a fresh planner with the gap named.
+
+## Choose the planner
+
+Apply this choice at a new planning stage for design, implementation or a child replan. A user-selected planner goes straight to the launch gate. Honor provider, effort and billing constraints. If those constraints rule out Claude but allow only one planning route, use that route directly. Questions, status checks and review-only requests keep their own routes.
+
+By default send the confirmed brief, acceptance check and available specialist routes to Opus 5.5 at `medium` in Claude plan mode. Give it the normal planner assignment so it can finish in one turn.
+
+- **Plan here.** When the approach and acceptance check are clear, Opus returns the plan in that response. A README link fix with a known destination needs only the changed paths and link check plus the usual module-design N/A line.
+- **Hand off.** When a consequential design choice remains, Opus returns one allowed specialist from the role table, the specific decision it should resolve and the evidence already found. For example, competing rollout or migration designs can justify Fable, while reconciling conflicting runtime or concurrency evidence can justify Astra. Use the specialist at `high` unless effort was specified. Missing product direction goes back through intake.
+
+The coordinator records the choice, effort and reason before dispatch. Only the coordinator launches the selected specialist through the existing gate. A handoff is pending until that planner returns an acceptable plan. On resume, reuse the recorded choice and reconcile any existing attempt. A rejected plan goes to a fresh planner on the selected route with the gap named. If no permitted route is available, record the blocker. An unavailable default Opus route does not authorize an automatic premium fallback.
