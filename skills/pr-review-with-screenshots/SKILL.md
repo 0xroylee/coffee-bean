@@ -23,6 +23,10 @@ Inspect every screenshot from the running app. Keep full originals and label cro
 
 Only for the Paseo application itself, consult `docs/qa.md`, `docs/design.md`, `docs/browser-capture-harness.md` and the theme tokens in `packages/app/src/styles/theme.ts`. Guest compositor and keyboard boundaries require real Electron evidence. Use the capture harness in an authorized external copy, preserving parking geometry and focus behavior.
 
+## Capture with the tool
+
+For a web UI with Playwright in the target project, list screens, roles and viewports in a JSON manifest. Then run the [capture tool](references/capture-tool.md) with one blocking command. Do not write per-pass capture or comparison scripts. On later passes, change only the manifest and use `--only` for the affected screens. Read `summary.md` first. It lists every shot on the first pass and only changed or flagged shots after that. Open only the listed PNGs and confirm each layout finding against its screenshot. Its `<id>__<viewport>.png` names and `results.json` replace the file naming below. Script a flow the manifest cannot express separately and keep it with the run.
+
 ## Report
 
 Save allowed captures outside tracked source in the assigned directory, or `/tmp/pr-review-with-screenshots/<candidate-id>/<attempt>/` for standalone review. Use `<before|after>-<platform>-<route>-<state>-<theme>-<width>x<height>.png`. Record logical viewport and device pixel ratio. If capture or server startup exceeds permissions, use coordinator-supplied artifacts or record the gap.
