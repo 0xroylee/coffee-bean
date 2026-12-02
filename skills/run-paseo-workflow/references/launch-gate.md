@@ -17,7 +17,7 @@ PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/<role>/<att
 PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/<role>/<attempt>" --provider pi --model <selected-Pi-model> --thinking <effort> "<preflight prompt>"
 ```
 
-Use the selected model from the role table. Do not give Pi Claude-specific modes. Preserve configured permissions. Save the launch receipt and extract the agent ID even when a workspace notice precedes the JSON. The coordinator launch in `kickoff.md` uses the same preflight and the same verification.
+Use the role's resolved route: the configured provider and model when a configuration sets them, otherwise the route table's default. Do not give Pi Claude-specific modes. Preserve configured permissions. Save the launch receipt and extract the agent ID even when a workspace notice precedes the JSON. The coordinator launch in `kickoff.md` uses the same preflight and the same verification.
 
 For a Codex build or fix with Fast enabled, launch through Paseo `create_agent` with `provider: "codex/<selected-model>"`, the worktree's `workspaceId`, the preflight as `initialPrompt`, and `settings: {modeId: "auto-review", thinkingOptionId: "<selected-effort>", features: {service_tier: "priority"}}`. Read the installed provider's feature schema. If it exposes the older boolean for Fast, use `features: {fast_mode: true}`. Use the selected provider's equivalent if another fast-capable route was requested. Fast and reasoning effort are separate settings. For an explicit standard-speed override, request the provider's standard tier and verify it on the worker turn.
 
@@ -29,7 +29,7 @@ PASEO inspect <agent_id> --json
 PASEO logs <agent_id> --tail 20 --json
 ```
 
-Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact model and thinking. `inspect` exposes `Provider`, `Model`, `Thinking`, `Cwd`, `Status` (Paseo 0.10.3; use the current version's fields). Inspection alone can echo configured values, so add provider-session evidence:
+Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact model and thinking. Compare the observed route with the run record's resolved route for the role. The source changes no check: a configured route is verified by the same evidence and stops on the same mismatch. `inspect` exposes `Provider`, `Model`, `Thinking`, `Cwd`, `Status` (Paseo 0.10.3; use the current version's fields). Inspection alone can echo configured values, so add provider-session evidence:
 
 - Pi: `~/.pi/agent/sessions/--<cwd with / replaced by ->--/*.jsonl` has `model_change` (`provider`, `modelId`) and `thinking_level_change` lines; find the file by grepping for the token.
 - Codex: match the rollout `turn_context` model and effort to the worker. Match the daemon's turn-start `serviceTier` to the same agent/thread and turn. Require `priority` (or the provider's documented legacy `fast`) on a Fast assignment. Agent config and catalog availability alone do not prove that Fast ran. Rollouts live under `~/.codex/sessions/YYYY/MM/DD/` and move to `~/.codex/archived_sessions/` after archive.

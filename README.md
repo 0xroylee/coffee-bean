@@ -48,6 +48,8 @@ cd skill-mono
 
 The installer links skills and worker profiles for Codex and Claude Code. Keep the checkout in place and open a new chat in your product repo. For delivery, verify that `paseo agent ls` reaches the daemon, the required providers are signed in, and your account has GitHub access for the issue or PR. [Roles and providers](skills/run-paseo-workflow/SKILL.md#roles)
 
+To use different model routes, write `${XDG_CONFIG_HOME:-$HOME/.config}/skill-mono/roles.json`; roles without an entry keep the default. See [role configuration](skills/run-paseo-workflow/references/role-config.md).
+
 ### Set up a product project
 
 For CodeGraph and a project feature map, follow the [Workdesk installation prompt](https://github.com/0xroylee/skill-mono/blob/main/docs/install-workdesk.md). It runs the [project setup script](scripts/setup-project.mjs) from the product checkout and verifies the resulting map.

@@ -25,7 +25,7 @@ Read this once at the start of a run and again when a new unit is added.
 
 ### Launch and receipt
 
-Launch only if no owner is recorded and the invoker cannot be reused. The example uses the default `--thinking high`. The invoker uses the selected effort if the user overrides it.
+Launch only if no owner is recorded and the invoker cannot be reused. The example uses the default `--thinking high` and the default coordinator route. Substitute the resolved coordinator route when a configuration sets one. The invoker uses the selected effort if the user overrides it.
 
 ```text
 PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/coordinator/1" --provider claude --model claude-sonnet-5-5 --thinking high "<preflight prompt>"
@@ -48,13 +48,15 @@ Resolve the Paseo CLI once: the execution host's configured CLI or `paseo` on PA
 
 Read installed `run`, `send`, `inspect`, `wait`, and workspace help. Run `PASEO provider diagnostic <provider> --json` and `PASEO provider models <provider> --thinking --json` for each selected provider. When Fast is selected, check the development model's Fast capability and verify the actual turn at launch. For Pi roles, also require `pi auth check --provider openai-codex --model <bare GPT model ID> --json` to report ready on the same host. If login is needed, ask the user to complete it without exposing credentials.
 
+Before the first launch, read the role configuration once and resolve every role ([role configuration](role-config.md)). Record each role's provider, model, effort, speed and source. An explicit user route overrides the file. A malformed or incomplete entry stops the run before any launch. Keep the resolved routes fixed for the run; record a user change and its reason.
+
 Resolve the caller's workspace or match the requested directory with `PASEO workspace ls --json`. Pass the exact workspace ID at launch. For a Git change, create an isolated worktree from the recorded base (`PASEO workspace create --isolation worktree --mode branch-off --base <ref> --new-branch <name>`). Read the target repo’s instructions, manifests, lockfiles and CI for the affected package. Use its documented setup only when needed by the assigned checks. A documentation or binary-only change may need no dependency installation. Keep remote workspace paths and agent identities on their owning host.
 
 Before creating anything, inspect the run record and recorded agents. Resume completed stages from accepted reports; inspect unknown launch or send outcomes before retrying so uncertainty cannot create a duplicate writer. Resume with the coordinator recorded in the run record.
 
 ## Run record
 
-Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the coordinator's agent ID and session ID with each effort change and its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
+Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the coordinator's agent ID and session ID with each effort change and its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, each role's resolved route with its source (configuration or default), checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
 
 ## Budgets and the exhaustion action (set before the first implementer starts)
 
