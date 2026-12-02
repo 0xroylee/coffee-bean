@@ -37,6 +37,7 @@ Before the first freeze, the coordinator can run one capture pass on the built c
 - Start a fresh capture worker for each pass. Give it the stack, the script paths and the previous capture report by path. A worker that carries every earlier pass re-reads all earlier screenshots on each turn.
 - The first pass saves its seed and capture scripts as files in the run directory. Later passes run those files again and change only the screens or states that the pass needs.
 - Wait for a capture run with one command that blocks until the run ends, with a timeout. A polling loop with short sleeps adds a model turn for each check.
+- For a web UI with Playwright in the project, use the [capture tool](../../pr-review-with-screenshots/SKILL.md#capture-with-the-tool). The manifest is the pass's capture file. The worker reads `summary.md` and opens only the PNGs it lists.
 
 ### Reviewing a correction
 
