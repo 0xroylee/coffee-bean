@@ -2,7 +2,7 @@
 
 <img src="automation/coffee-bean/assets/coffee-bean-logo.png" alt="Coffee Bean mascot" width="220">
 
-Use `$intake-task` in your product repo to turn an idea or a GitHub issue into a reviewed pull request. First time here? [Install the skills](#install-on-a-paseo-host).
+Use `$intake-task` in your product repo to turn an idea or a GitHub issue into a reviewed pull request. First time here? [Start with the three-step Coffee Bean guide](automation/coffee-bean/README.md#start-a-task).
 
 ## Default delivery path
 
