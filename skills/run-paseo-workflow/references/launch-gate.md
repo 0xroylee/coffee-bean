@@ -91,7 +91,7 @@ Write the assignment to a UTF-8 file and use `PASEO send <agent_id> --prompt-fil
 
 ## Wait
 
-Prefer finish notifications. Otherwise poll with a background watcher that reads a `label<TAB>agent_id` list, inspects each agent every 30 s, and exits when any is idle, errored or has a pending permission; the harness re-invokes you when it exits. A wait timeout leaves the assignment active: keep the same agent and assignment, do not resend. A permission or question state needs an authorized response; never grant new permissions just to finish a stage.
+Prefer finish notifications. Otherwise poll with a background watcher that reads a `label<TAB>agent_id` list, inspects each agent every 30 s, and exits when any is idle, errored or has a pending permission; the harness re-invokes you when it exits. A wait timeout leaves the assignment active: keep the same agent and assignment, do not resend. A permission or question state needs an authorized response; never grant new permissions just to finish a stage. Claude Code stops a background command after 2 hours at most. For a wait that can last longer, use a Paseo heartbeat as in `kickoff.md` (Launch and receipt, step 7).
 
 The parent answers its children's permission prompts in the same turn. After each launch and at each status check, run `PASEO permit ls --json` and answer the requests of the agents that you started:
 
