@@ -34,6 +34,9 @@ Before the first freeze, the coordinator can run one capture pass on the built c
 - Freeze and dispatch the reviewer as soon as the coordinator's checks pass.
 - After a correction, recapture only the screens and states that the correction changed. Give these captures to the reviewer as evidence. A defect that a capture finds goes to the review as a finding, not to an extra fix round.
 - Keep one capture stack for the unit. A dev server that watches the worktree rewrites ignored generated output. Stop the server and remove that output before the coordinator runs its checks.
+- Start a fresh capture worker for each pass. Give it the stack, the script paths and the previous capture report by path. A worker that carries every earlier pass re-reads all earlier screenshots on each turn.
+- The first pass saves its seed and capture scripts as files in the run directory. Later passes run those files again and change only the screens or states that the pass needs.
+- Wait for a capture run with one command that blocks until the run ends, with a timeout. A polling loop with short sleeps adds a model turn for each check.
 
 ### Reviewing a correction
 
