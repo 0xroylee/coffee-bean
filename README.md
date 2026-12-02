@@ -20,6 +20,8 @@ Keep the skills in sibling directories when installing them together. The planne
 
 ### Set up a product project
 
+To have an agent install and verify the skills, give it the [Workdesk installation prompt](docs/install-workdesk.md) from the target project.
+
 Run this from the product checkout with Node, Git and a signed-in Codex CLI. Use a persistent skill-mono checkout for the skill links. On first use, clone it with `git clone https://github.com/0xroylee/skill-mono.git "$HOME/Sites/skill-mono"`.
 
 ```sh
