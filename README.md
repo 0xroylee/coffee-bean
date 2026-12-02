@@ -36,6 +36,14 @@ Setup registers CodeGraph in the target project's Codex and Claude settings, ini
 
 [Coffee Bean](automation/coffee-bean/README.md) owns the delivery path from a target repo’s GitHub issue through grilling, requester confirmation and Paseo handoff. Start with `$intake-task` in Codex or `/intake-task` in Claude Code.
 
+Open the target product repo in a fresh Codex or Claude Code session. Paste this in chat, replacing `<issue URL>` with the issue you want to deliver. In Claude Code, replace the leading `$` with `/`.
+
+```text
+$intake-task Prepare the implementation brief for <issue URL>. Include the acceptance check. Keep delivery local and show me the brief for confirmation before dispatch.
+```
+
+After checking the scope and acceptance check, reply in the same chat with `I confirm this brief. Start local implementation and independent review. Deliver the reviewed diff.` Intake hands the confirmed brief to Paseo once. To stop at the brief, include `intake-only` in the initial request.
+
 Use `create-product-feature-map` and its sync worker for affected features, `codebase-design` for interface changes, `pr-review-with-screenshots` for visible UI and `bug-faq` for known incidents. Run `init-agents` on request for initial repo setup.
 
 **Upgrading an existing host.** The former `paseo-plan-build-review` and `product-feature-map` commands are now `run-paseo-workflow` and `create-product-feature-map`. Rerun the installer for repo-linked installations. For independent copies, update both skills, the screenshot review instructions and the feature-map worker profile from this checkout. Retire old skill entries after verifying the new ones. If you set the old workflow name in personal `skillOverrides`, move that value to the new name. Past runs still use the same run-record directory.
@@ -49,3 +57,17 @@ Claude Code loads [the shared project settings](.claude/settings.json) when star
 Invoke the workflow with `/run-paseo-workflow` in Claude Code or `$run-paseo-workflow` in Codex. Codex reads the explicit-only policy from the skill's bundled `agents/openai.yaml`.
 
 Run `/init-agents` in Claude or `$init-agents` in Codex from the target repository. To convert historical fixes into executable properties as part of the run, explicitly request a backfill.
+
+### Try a workflow comparison
+
+Open the checkout containing both skill revisions. Paste this in Codex chat to run the three-case comparison. Use `/run-paseo-workflow` for the same prompt in Claude Code.
+
+```text
+$run-paseo-workflow Compare intake-task at 0072a2e and 9b66c00. Use a mock tracker and dispatcher. Test a confirmed README fix (one dispatch), an undecided refund policy (ask about the policy and wait), and a repeated confirmation after a lost dispatch receipt (recover the original run). Run each case three times per version in fresh sessions. Alternate A/B order and keep the model, effort, tools and case inputs fixed. Record questions, dispatches, original-run recovery, input/output tokens, cache reads and wall time. Score behavior first, then compare costs for pairs that both passed.
+```
+
+For an end-to-end check with real workers, use this prompt on a configured Paseo host. The expected result is a local patch, passing checks and an independent verdict on the same frozen diff. The [comparison procedure](skills/run-paseo-workflow/references/compare-runs.md) defines how to score repeated trials.
+
+```text
+$run-paseo-workflow Verify the local implementation route end to end. Use a disposable repo with a failing README check and a confirmed synthetic issue. Run real planning, implementation and independent review. Save the baseline failure, passing check output, reviewed diff, verdict and any operator approvals. Keep delivery local.
+```
