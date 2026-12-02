@@ -28,8 +28,8 @@ For **design only**, dispatch the plan role with the confirmed brief, validate i
 | Coordinator | `claude` / `claude-sonnet-5-5` | `high` for routine decisions |
 | Planning entry | `claude` / `claude-opus-5-5` completes the plan or selects one specialist [at planning time](references/plan.md#choose-the-planner). | `medium` |
 | Specialist planner, when selected | `claude` / `claude-fable-5-1` or `pi` / `openai-codex/gpt-6.2-astra` | `high` |
-| Build and fix | `codex` / `gpt-6.1-terra`, Fast | `medium`, or `high` for an open correctness question |
-| Mechanical edit with known pattern and acceptance check | `codex` / `gpt-6-luna`, Fast | `medium` |
+| Build and fix | `codex` / `gpt-6.1-terra`, Fast | `high` |
+| Mechanical edit with known pattern and acceptance check | `codex` / `gpt-6-luna`, Fast | `high` |
 | Independent review | `pi` / `openai-codex/gpt-6.2-sol`, or `openai-codex/gpt-6.2-astra` for consequential trade-offs | `high`, or `xhigh` for broad or unusually complex work |
 
 Honor explicit model, effort, speed, harness and billing choices. The opt-in Claude build route is `claude-sonnet-5-5` at `high`. Pi's `openai-codex` uses the subscription. An API route requires explicit selection. Fixes keep the unit's build route. Verify Fast on the worker turn unless the user selected another speed. Stop the assignment on a route mismatch.
