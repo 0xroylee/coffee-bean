@@ -47,3 +47,5 @@ node "$intake_skill/scripts/open-reviewed-pr.mjs" \
 ```
 
 The helper rechecks acceptance before contacting GitHub, verifies the remote commit and reviewed tree, looks up the PR by base and head, and creates one when needed. Record its verified URL to complete the run. A lookup error, closed PR or mismatched head leaves publication pending. Reconcile transient failures within the recorded budget. Report a persistent blocker with the last verified state. Merging and deployment are separate actions.
+
+If the target repo has a review bot that reviews each new head of a ready PR automatically, that automatic run is the PR's review. A permission to post a review request (for example `/osu review`) does not instruct you to post one. Post one only when the repo's guide asks for it, for example after the automatic run reports that it did not finish. A request posted beside the automatic run reviews the same head twice.
