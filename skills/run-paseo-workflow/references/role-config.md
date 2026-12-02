@@ -39,6 +39,8 @@ Use the resolved values wherever a route is launched:
 - Pass `--mode plan` only for a Claude planning route. A Pi route needs no Claude mode.
 - Enable Fast only when the resolved speed is `fast`, and verify it on the worker turn.
 
+The reused-invoker self-check keeps its own session rule and does not compare against the coordinator's resolved route: it matches the record that issued its own command and stops on its own condition, so a hardcoded `claude-sonnet-5-5` there is not an override of this file.
+
 ## Invalid entries
 
 Stop before the first launch and report the file path and the exact defect when the file has any of:

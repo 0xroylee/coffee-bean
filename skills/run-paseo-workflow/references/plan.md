@@ -27,7 +27,7 @@ Accept a plan only with the section or N/A line present and checked against the 
 
 Apply this choice at a new planning stage for design, implementation or a child replan. A user-selected planner goes straight to the launch gate. Honor provider, effort and billing constraints. If those constraints rule out Claude but allow only one planning route, use that route directly. Questions, status checks and review-only requests keep their own routes.
 
-Send the confirmed brief, acceptance check and available specialist routes on the resolved planning-entry route in plan mode. The default is Opus 5.5 at `medium` in Claude plan mode. Give it the normal planner assignment so it can finish in one turn.
+Send the confirmed brief, acceptance check and available specialist routes on the resolved planning-entry route, in plan mode for a Claude route. The default is Opus 5.5 at `medium` in Claude plan mode. Give it the normal planner assignment so it can finish in one turn.
 
 - **Plan here.** When the approach and acceptance check are clear, Opus returns the plan in that response. A README link fix with a known destination needs only the changed paths and link check plus the usual module-design N/A line.
 - **Hand off.** When a consequential design choice remains, the planning entry returns one allowed specialist route from the resolved routes, the specific decision it should resolve and the evidence already found. For example, with default routes, competing rollout or migration designs can justify Fable, while reconciling conflicting runtime or concurrency evidence can justify Astra. Use the specialist at `high` unless effort was specified. Missing product direction goes back through intake.
