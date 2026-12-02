@@ -21,17 +21,24 @@ For example, in Codex enter `$intake-task Design the automation in issue #42. Re
 
 Browse [pstack on GitHub](https://github.com/cursor/plugins/tree/main/pstack) for the latest skills and playbooks. Coffee Bean’s stage instructions link to the [tested pstack revision](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack). Follow the link for the decision at hand. Cursor users with pstack installed can open the corresponding skill or playbook. On a Codex, Claude or Pi host, read the file under the same `pstack/skills/` path in a checkout of that revision, or use the pinned source when network access is available. For `statechart`, the checkout also supplies its scripts. Use the existing project checks when an optional method or toolchain is unavailable.
 
+## Configure a product repo
+
+Commit an optional [`.coffee-bean/config.json`](skills/intake-task/references/repo-config.md) in the product repo to set required checks and role models or effort. Intake pins the effective settings at the confirmed baseline. Run the settings helper with Bun or Node.
+
 ## Check a handoff
 
 | Input | Expected result |
 | --- | --- |
 | A new issue without requester confirmation | Intake can prepare the brief. Zero Paseo runs. |
 | The requester confirms the design route | One design handoff for that repo, issue and scope revision. Zero builds or deployments. |
-| The same confirmation arrives twice | Both deliveries resolve to the same run. |
+| The same confirmation arrives twice | The [managed handoff](skills/intake-task/references/handoff.md) returns the same coordinator ID to both deliveries. One caller owns the initial assignment. |
+| The initial assignment reaches the coordinator but the send receipt is lost | Reconcile the exact user message from the recorded coordinator’s activity. Missing evidence leaves delivery pending. |
 | A launch succeeds but its receipt is lost | Reconcile with the existing worker before dispatching again. |
 | A confirmed implementation needs one correction, then passes | Fix and re-review automatically. Commit and push the reviewed tree, open one PR, and record its verified URL. |
 | PR creation succeeds but the worker loses the response | Resume from publication and verify the existing PR and head SHA. |
 | Two corrections leave blockers | Link one sub-issue and its new plan. End the unit without publishing a passing PR or dispatching the child. |
+
+Run `node automation/coffee-bean/bench/initial-delivery.mjs` from the repo root to [benchmark managed delivery](bench/initial-delivery.mjs) with Node and Bun on the same local mock transport. The benchmark checks send counts and message IDs before reporting latency.
 
 ## Worker context
 

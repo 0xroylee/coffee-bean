@@ -87,7 +87,7 @@ Unknown or mismatched explicit settings block release: stop the owned worker and
 
 ## Send
 
-Write the assignment to a UTF-8 file and use `PASEO send <agent_id> --prompt-file <absolute_path> --no-wait --json`. A send receipt proves enqueue; idle state or process exit alone does not prove acceptance.
+For a Coffee Bean managed coordinator’s first assignment, use the [initial handoff command](../../intake-task/references/handoff.md#send-the-initial-assignment). For a worker assignment, write the assignment to a UTF-8 file and use `PASEO send <agent_id> --prompt-file <absolute_path> --no-wait --json`. A send receipt proves enqueue; idle state or process exit alone does not prove acceptance.
 
 ## Wait
 
