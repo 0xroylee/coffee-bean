@@ -70,6 +70,6 @@ After the second correction, or earlier if consecutive reviews find the same def
 4. Dispatch a fresh planner. For recurring defects, name the assumption the failed fixes shared and a probe whose outcome distinguishes competing explanations. Use available evidence or run the authorized probe. If blocked, mark the cause unresolved and make the probe the child's first step. Require a revised approach, bounded work and a check that detects the original failure. Accept under `plan.md`, save the plan locally and in the child body, and verify the link and plan. Reuse an accepted plan on resume.
 5. If the parent is unclear or tracker writes are unavailable or restricted, save the issue body, run the replan locally and record the exact pending tracker operation.
 
-Leave the original unit unresolved. The handoff is complete only with a verified child relationship and accepted plan on the child. Implementing that plan is a separately scoped unit.
+Leave the original unit unresolved. The handoff is complete only with a verified child relationship and accepted plan on the child. End the unit after step 4, or after step 5 when the tracker operation is pending. Implementing that plan is a separately scoped unit. Do not dispatch it without the requester's words. A replan does not give the original unit more corrections.
 
 Record the verdict, identity, blockers, verified checks, evidence gaps and round count in the run record. Link the detailed report.

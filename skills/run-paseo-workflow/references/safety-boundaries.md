@@ -78,7 +78,7 @@ This file is the single source for every boundary statement in this workflow. Co
 1. Every unit has a budget line in the run record before its first implementer starts.
 2. The user can change the token or time budget for a named unit. Each unit permits at most two corrections.
 3. CAUTION: Stop implementation when the token or time budget is spent. Use the resource exhaustion action unless the failed unit already qualifies for the sub-issue handoff.
-4. If blocking findings remain after two corrections, stop the unit. Open the linked sub-issue and replan under `review.md`. Use the same handoff earlier if two consecutive reviews identify the same defect class.
+4. If blocking findings remain after two corrections, stop the unit. Open the linked sub-issue and replan under `review.md`. Do not implement the replan without the user's words. A replan does not give the original unit more corrections. Use the same handoff earlier if two consecutive reviews identify the same defect class.
 
 ## 7. Publication
 
