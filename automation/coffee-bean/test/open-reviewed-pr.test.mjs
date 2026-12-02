@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {openReviewedPr} from '../skills/intake-task/scripts/open-reviewed-pr.mjs';
+import {checkAcceptance, openReviewedPr} from '../skills/intake-task/scripts/open-reviewed-pr.mjs';
 
 const sha = 'a'.repeat(40);
 const tree = 'b'.repeat(40);
 const url = 'https://github.com/demo/product/pull/17';
+const baseline = 'e'.repeat(40);
+const required = {baseline_commit: baseline, required_checks: ['cli.first-row']};
+const passing = {required_check: 'cli.first-row', baseline_commit: baseline, candidate_tree: tree, status: 'PASS'};
 const task = {
+  tree, required, receipts: [passing],
   repo: 'demo/product', base: 'trunk', head: 'delivery/17', sha,
   review: `Reviewed-tree: ${tree}\nVERDICT: PASS\n`, title: 'Fix #17', body: 'Checked the CLI.',
 };
@@ -51,9 +60,9 @@ test('reads a reviewer’s Markdown hard line break after the tree ID', () => {
 test('withholds publication on either non-pass verdict, a missing tree or changed content', () => {
   for (const verdict of ['NEEDS_CHANGES', 'INSUFFICIENT_EVIDENCE']) {
     assert.throws(() => openReviewedPr({...task, review: task.review.replace('PASS', verdict)},
-      () => assert.fail('unexpected API call')), /final review/);
+      () => assert.fail('unexpected API call')), /final review/i);
   }
-  assert.throws(() => openReviewedPr({...task, review: 'VERDICT: PASS'}, () => assert.fail()), /final review/);
+  assert.throws(() => openReviewedPr({...task, review: 'VERDICT: PASS'}, () => assert.fail()), /final review/i);
   for (const options of [{commit: 'c'.repeat(40)}, {remoteTree: 'd'.repeat(40)}]) {
     const {api, creates} = fixture(options);
     assert.throws(() => openReviewedPr(task, api), /published head/);
@@ -86,4 +95,53 @@ test('a failed PR lookup cannot fall through to create', () => {
     return api(path, payload);
   }), /lookup failed/);
   assert.equal(creates.length, 0);
+});
+
+test('current failure overrides PASS even when another required receipt is missing', () => {
+  const input = {...task, required: {...required, required_checks: ['cli.first-row', 'format']},
+    receipts: [{...passing, status: 'FAIL'}]};
+  const result = checkAcceptance(input);
+  assert.equal(result.verdict, 'NEEDS_CHANGES');
+  assert.deepEqual(result.checks, ['cli.first-row']);
+  assert.throws(() => openReviewedPr(input, () => assert.fail('unexpected API call')), /NEEDS_CHANGES/);
+});
+
+test('requires passing results for every confirmed check on this baseline and tree', () => {
+  for (const override of [
+    {required: undefined}, {required: {required_checks: []}}, {receipts: undefined}, {receipts: []},
+    {receipts: [{...passing, candidate_tree: 'd'.repeat(40)}]},
+    {receipts: [{...passing, baseline_commit: 'f'.repeat(40)}]},
+    {receipts: [{...passing, required_check: 'other'}]}, {receipts: [{...passing, status: 'SKIP'}]},
+    {required: {...required, required_checks: ['cli.first-row', 'format']}},
+  ]) {
+    const input = {...task, ...override};
+    assert.equal(checkAcceptance(input).verdict, 'INSUFFICIENT_EVIDENCE');
+    assert.throws(() => openReviewedPr(input, () => assert.fail('unexpected API call')), /INSUFFICIENT_EVIDENCE/);
+  }
+  const oldFailure = {...passing, candidate_tree: 'd'.repeat(40), status: 'FAIL'};
+  assert.equal(checkAcceptance({...task, receipts: [oldFailure, passing]}).verdict, 'PASS');
+  assert.equal(checkAcceptance({...task, receipts: [passing, {...passing, status: 'FAIL'}]}).verdict, 'NEEDS_CHANGES');
+  assert.equal(checkAcceptance({...task, required: {...required, required_checks: []}, receipts: []}).verdict, 'PASS');
+});
+
+test('pre-commit CLI returns a decision without a branch, credentials or publication', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'coffee-acceptance-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const cli = fileURLToPath(new URL('../skills/intake-task/scripts/open-reviewed-pr.mjs', import.meta.url));
+  writeFileSync(join(dir, 'review.md'), task.review);
+  writeFileSync(join(dir, 'required.json'), JSON.stringify(required));
+  const run = () => spawnSync(process.execPath, [cli, '--check-only', '--tree', tree, '--review', 'review.md',
+    '--required-checks', 'required.json', '--receipts', 'receipts.json'], {cwd: dir, env: {PATH: dir}, encoding: 'utf8'});
+  for (const [receipt, code, verdict] of [
+    [undefined, 2, 'INSUFFICIENT_EVIDENCE'],
+    ['{', 2, 'INSUFFICIENT_EVIDENCE'],
+    [JSON.stringify([{...passing, status: 'FAIL'}]), 1, 'NEEDS_CHANGES'],
+    [JSON.stringify([passing]), 0, 'PASS'],
+    [JSON.stringify([{...passing, candidate_tree: 'd'.repeat(40)}]), 2, 'INSUFFICIENT_EVIDENCE'],
+  ]) {
+    if (receipt !== undefined) writeFileSync(join(dir, 'receipts.json'), receipt);
+    const result = run();
+    assert.equal(result.status, code, result.stderr);
+    assert.equal(JSON.parse(result.stdout).verdict, verdict);
+  }
 });

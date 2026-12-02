@@ -9,7 +9,29 @@ At intake, confirm implementation, the checks, commit, push to the unit branch, 
 1. Plan, build, and run the project's checks. Stage the complete candidate in the isolated worktree before freezing it. Verify all intended changes are staged and each staged path belongs to the unit. Record the baseline, freeze identity and full Git tree ID from `git write-tree`.
 2. Dispatch an independent reviewer. Have it check that the index matches the recorded tree (`git diff --cached --quiet "$tree" --` must exit 0), inspect the staged diff and baseline, verify the frozen identity at both ends, and include `Reviewed-tree: <full tree ID>` before its final `VERDICT: …` line. Only the current attempt can settle this candidate.
 3. Consume the verdict immediately. On `NEEDS_CHANGES`, fix confirmed blockers, freeze again and dispatch another independent review. Follow Paseo's two-fix limit and earlier recurring-defect handoff. On exhaustion, create or reuse one linked sub-issue, record its new plan and end this unit. On `INSUFFICIENT_EVIDENCE`, collect the missing evidence and re-review within the existing time, token and recovery budgets. A waiting reviewer stays on the same attempt. Ordinary progress and stage transitions need no further requester input.
-4. On `PASS`, record publication as pending and continue in the same run. On resume, reconcile the recorded review, commit, remote head and PR before retrying the first incomplete step. If the candidate changes, return to freeze and review. A material scope change or missing permission blocks only the affected work.
+4. On reviewer `PASS`, run the acceptance check below before recording publication as pending, committing or pushing. Route its verdict through step 3. On resume, reconcile the recorded review, commit, remote head and PR before retrying the first incomplete step. If the candidate changes, return to freeze and review. A material scope change or missing permission blocks only the affected work.
+
+### Verify required checks
+
+At kickoff, save the confirmed check IDs and recorded baseline outside the candidate in `required-checks.json`. Keep that list independent of the results. Use an empty list only when the confirmed brief explicitly has no required checks.
+
+```json
+{"baseline_commit":"<base commit SHA>","required_checks":["cli.first-row"]}
+```
+
+Run each check against the frozen candidate. Save the project's assertion results in `receipts.json` outside the checkout. Each receipt identifies the baseline and tree actually tested. For example, a CLI compatibility check compares both stdout and exit code. Keep the underlying evidence with the run.
+
+```json
+[{"required_check":"cli.first-row","baseline_commit":"<base commit SHA>","candidate_tree":"<tested tree SHA>","status":"PASS"}]
+```
+
+Run this from the target worktree. Exit 0 accepts the reviewed tree, exit 1 routes confirmed failures to correction, and exit 2 requires evidence. On resume, recover the requirements from the confirmed brief and use verifiable results for the same baseline and tree. Rerun any missing or stale check.
+
+```sh
+node "$intake_skill/scripts/open-reviewed-pr.mjs" --check-only \
+  --tree "$(git write-tree)" --review "$review_report" \
+  --required-checks "$required_checks" --receipts "$receipts"
+```
 
 ## Publish and finish
 
@@ -20,7 +42,8 @@ From the coordinator host, use the installed intake skill and an authenticated G
 ```sh
 node "$intake_skill/scripts/open-reviewed-pr.mjs" \
   --repo "$repo" --base "$base" --head "$branch" --sha "$reviewed_commit" \
-  --review "$review_report" --title "$title" --body-file "$pr_body"
+  --tree "$tree" --review "$review_report" --required-checks "$required_checks" --receipts "$receipts" \
+  --title "$title" --body-file "$pr_body"
 ```
 
-The helper checks the remote commit and reviewed tree, looks up the PR by base and head, and creates one when needed. Record its verified URL to complete the run. A lookup error, closed PR or mismatched head leaves publication pending. Reconcile transient failures within the recorded budget. Report a persistent blocker with the last verified state. Merging and deployment are separate actions.
+The helper rechecks acceptance before contacting GitHub, verifies the remote commit and reviewed tree, looks up the PR by base and head, and creates one when needed. Record its verified URL to complete the run. A lookup error, closed PR or mismatched head leaves publication pending. Reconcile transient failures within the recorded budget. Report a persistent blocker with the last verified state. Merging and deployment are separate actions.

@@ -8,7 +8,7 @@ Accept completion only from the current attempt's report and evidence. Record th
 
 Publication follows the authorization recorded at kickoff. Commit messages and PR bodies are English; the PR body states the review outcome as it is (`PASS`, or the exhaustion action's wording with the open findings), the checks run and by whom, what nobody verified, merge order for stacked branches, and any manual checks owed after landing. Never present a draft published under exhaustion action A as reviewed-and-passed.
 
-For a confirmed Coffee Bean implementation-to-PR run, follow the [reviewed PR handoff](../../intake-task/references/review-to-pr.md). A PASS moves the coordinator straight to publication. Record the verified PR URL and reviewed head before reporting completion.
+For a confirmed Coffee Bean implementation-to-PR run, follow the [reviewed PR handoff](../../intake-task/references/review-to-pr.md). Advance to publication when the review and the confirmed checks pass on the same candidate. Record the verified PR URL and reviewed head before reporting completion.
 
 For CI failures, inspect the affected job's steps, logs, annotations and documented timeout. Record the observed cause or mark it unknown. Retry a confirmed transient failure only within the run's existing authorization and retry limit.
 

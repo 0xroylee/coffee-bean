@@ -12,17 +12,53 @@ function github(endpoint, payload) {
   }));
 }
 
-export function openReviewedPr({repo, base, headRepo = repo, head, sha, review, title, body}, api = github) {
-  const oid = /^[0-9a-f]{40}$/;
+function isOid(value) {
+  return typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
+}
+
+export function checkAcceptance({tree, review, required, receipts}) {
+  const gap = reason => ({verdict: 'INSUFFICIENT_EVIDENCE', reason});
+  const lines = typeof review === 'string' ? review.trimEnd().split(/\r?\n/) : [];
+  const treeLines = lines.filter(line => line.startsWith('Reviewed-tree: '));
+  if (!isOid(tree) || treeLines.length !== 1 ||
+      treeLines[0].trimEnd() !== 'Reviewed-tree: ' + tree) {
+    return gap('The final review must identify the current candidate tree.');
+  }
+  const last = lines.at(-1);
+  if (last === 'VERDICT: NEEDS_CHANGES') {
+    return {verdict: 'NEEDS_CHANGES', reason: 'The final review has confirmed blockers.'};
+  }
+
+  const ids = required?.required_checks;
+  if (!isOid(required?.baseline_commit) || !Array.isArray(ids) ||
+      !ids.every(id => typeof id === 'string' && id.trim() && id === id.trim())) {
+    return gap('Supply the baseline and required check IDs from the confirmed brief.');
+  }
+  if (!Array.isArray(receipts)) return gap('Supply the project check receipts for the candidate.');
+
+  const failed = [];
+  const missing = [];
+  for (const id of new Set(ids)) {
+    const current = receipts.filter(r => r?.required_check === id &&
+      r.baseline_commit === required.baseline_commit && r.candidate_tree === tree);
+    if (current.some(r => r.status === 'FAIL')) failed.push(id);
+    else if (!current.length || !current.every(r => r.status === 'PASS')) missing.push(id);
+  }
+  if (failed.length) return {verdict: 'NEEDS_CHANGES', reason: 'Required checks failed.', checks: failed};
+  if (missing.length) return {...gap('Rerun required checks for this candidate.'), checks: missing};
+  if (last !== 'VERDICT: PASS') return gap('The final review must end with VERDICT: PASS.');
+  return {verdict: 'PASS'};
+}
+
+export function openReviewedPr({repo, base, headRepo = repo, head, sha, tree, review, required, receipts, title, body}, api = github) {
   const repoName = /^[\w.-]+\/[\w.-]+$/;
   if (![repo, headRepo].every(name => typeof name === 'string' && repoName.test(name)) ||
-      !base || !head || !oid.test(sha) || !title || !body) {
+      !base || !head || !isOid(sha) || !title || !body) {
     throw new Error('Supply the target repo, base, head, full commit SHA, PR title and body.');
   }
-  const treeLines = review.split(/\r?\n/).filter(line => line.startsWith('Reviewed-tree: '));
-  const tree = treeLines[0]?.slice('Reviewed-tree: '.length).trimEnd();
-  if (treeLines.length !== 1 || !oid.test(tree) || review.trimEnd().split(/\r?\n/).at(-1) !== 'VERDICT: PASS') {
-    throw new Error('The final review must identify one Git tree and end with VERDICT: PASS.');
+  const acceptance = checkAcceptance({tree, review, required, receipts});
+  if (acceptance.verdict !== 'PASS') {
+    throw Object.assign(new Error(JSON.stringify(acceptance)), {code: acceptance.verdict});
   }
   const key = name => name?.toLowerCase();
   if (key(repo) === key(headRepo) && base === head) throw new Error('Use the unit’s own head branch.');
@@ -57,15 +93,38 @@ export function openReviewedPr({repo, base, headRepo = repo, head, sha, review, 
   return pr.html_url;
 }
 
+function readGateFile(file, format) {
+  if (!file) return;
+  try {
+    const contents = readFileSync(file, 'utf8');
+    return format === 'json' ? JSON.parse(contents) : contents;
+  } catch {
+    return undefined;
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
-    const keys = ['repo', 'base', 'head-repo', 'head', 'sha', 'review', 'title', 'body-file'];
-    const {values} = parseArgs({options: Object.fromEntries(keys.map(key => [key, {type: 'string'}]))});
-    const url = openReviewedPr({...values, headRepo: values['head-repo'],
-      review: readFileSync(values.review, 'utf8'), body: readFileSync(values['body-file'], 'utf8')});
-    console.log(url);
+    const keys = ['repo', 'base', 'head-repo', 'head', 'sha', 'tree', 'review', 'required-checks', 'receipts', 'title', 'body-file'];
+    const options = Object.fromEntries(keys.map(key => [key, {type: 'string'}]));
+    options['check-only'] = {type: 'boolean'};
+    const {values} = parseArgs({options});
+    const inputs = {
+      tree: values.tree, review: readGateFile(values.review),
+      required: readGateFile(values['required-checks'], 'json'),
+      receipts: readGateFile(values.receipts, 'json'),
+    };
+    if (values['check-only']) {
+      const result = checkAcceptance(inputs);
+      console.log(JSON.stringify(result));
+      process.exitCode = {PASS: 0, NEEDS_CHANGES: 1, INSUFFICIENT_EVIDENCE: 2}[result.verdict];
+    } else {
+      const url = openReviewedPr({...values, ...inputs, headRepo: values['head-repo'],
+        body: readFileSync(values['body-file'], 'utf8')});
+      console.log(url);
+    }
   } catch (error) {
     console.error(error.message);
-    process.exitCode = 1;
+    process.exitCode = error.code === 'INSUFFICIENT_EVIDENCE' ? 2 : 1;
   }
 }
