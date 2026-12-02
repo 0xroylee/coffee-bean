@@ -28,8 +28,10 @@ Read this once at the start of a run and again when a new unit is added.
 Launch only if no owner is recorded and the invoker cannot be reused. The example uses the default `--thinking high`. The invoker uses the selected effort if the user overrides it.
 
 ```text
-PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/coordinator/1" --provider claude --model claude-sonnet-5-5 --thinking high "<preflight prompt>"
+PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/coordinator/1" --provider claude --model claude-sonnet-5-5 --thinking high --mode auto "<preflight prompt>"
 ```
+
+Launch the coordinator in Paseo `auto` mode. In `default` mode, every first use of a tool sends a permission prompt to the person.
 
 1. The invoker saves the raw launch receipt and the known IDs: agent ID, attempt token, selected effort and requested route. The invoker records the Claude session ID from `runtimeInfo.sessionId` in `~/.paseo/agents/<slug>/<agent_id>.json`.
 2. The invoker verifies the exact `READY <token>` reply by the "Launch" row in `launch-gate.md`.
