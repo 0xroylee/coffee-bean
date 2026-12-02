@@ -27,6 +27,14 @@ Give the worker a brief with six sections:
 5. **Permissions.** Copy `safety-boundaries.md` §4 and list authorized commands. For visible UI use the same reviewer and `pr-review-with-screenshots`. Name required skills and their paths on the reviewer's host (`~/.codex/skills/<name>/SKILL.md` or the Claude equivalent). Record a missing skill as a limit.
 6. **Result.** Give the checkpoint and report paths. Record attempt token, start/end identities, findings by severity with `path:line`, commands, outcomes and limits. End with one verdict.
 
+### Visible UI captures
+
+Before the first freeze, the coordinator can run one capture pass on the built candidate and send the defects it finds to the implementer. This fix round does not count as a correction. After that pass, captures run in parallel with review, so review does not wait for them:
+
+- Freeze and dispatch the reviewer as soon as the coordinator's checks pass.
+- After a correction, recapture only the screens and states that the correction changed. Give these captures to the reviewer as evidence. A defect that a capture finds goes to the review as a finding, not to an extra fix round.
+- Keep one capture stack for the unit. A dev server that watches the worktree rewrites ignored generated output. Stop the server and remove that output before the coordinator runs its checks.
+
 ### Reviewing a correction
 
 Generate a short packet before dispatch (Node.js and Git). Run the [helper](../scripts/review-context.mjs) from the installed skill, using a fresh output directory outside the reviewed checkout:
