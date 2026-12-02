@@ -69,6 +69,10 @@ For CodeGraph and a project feature map, follow the [Workdesk installation promp
 <details>
 <summary>Benchmark examples, run records and other skills</summary>
 
+### Review a skill
+
+In Codex, run `$review-skill Review skills/intake-task for how it handles dependent questions.` In Claude Code use `/review-skill`. The [review guide](skills/review-skill/SKILL.md) separates confirmed problems from cases that still need a test.
+
 ### Try a workflow comparison
 
 Open `skill-mono` in Codex and paste this prompt. In Claude Code, use `/run-paseo-workflow`.
