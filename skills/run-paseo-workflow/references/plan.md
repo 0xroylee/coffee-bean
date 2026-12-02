@@ -19,9 +19,10 @@ For an interface change, give the planner the installed `codebase-design` skill 
 - **Modules** — each module the change creates or changes, with its interface: everything a caller must know (signature, invariants, ordering, error modes).
 - **Depth** — the deletion test for each new module: the complexity that would reappear across callers if it were deleted.
 - **Seams** — where each interface lives. A new seam names its two adapters (for example production and test); with one adapter, the plan places no seam.
+- **Lifecycle** — for a unit with a failure model, the states, transitions and invariants it keeps, drawn as a state model (pstack `statechart` when installed), and the identity that proves ownership across a crash (for example a run token stored with the resource, not a bare PID). Every supported failure maps to a transition.
 - **Reuse** — the existing modules and real toolchain the change builds on. A design that asks the real toolchain beats one that re-models it (a checker that asks the real resolvers beats one that models resolution; the latter never stops producing edge cases).
 
-Accept a plan only with the section or N/A line present and checked against the same vocabulary: a shallow module, a pass-through that fails the deletion test, a one-adapter seam, or an N/A that the planned files contradict is a material gap. Send a plan with a material gap to a fresh planner with the gap named.
+Accept a plan only with the section or N/A line present and checked against the same vocabulary: a shallow module, a pass-through that fails the deletion test, a one-adapter seam, an N/A that the planned files contradict, or a failure-model unit without its state model is a material gap. Send a plan with a material gap to a fresh planner with the gap named.
 
 ## Choose the planner
 
