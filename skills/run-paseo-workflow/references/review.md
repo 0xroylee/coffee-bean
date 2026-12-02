@@ -45,7 +45,11 @@ Use the target project's supported entry points, required checks and evidence fo
 
 On a nonzero exit, mismatched receipt, or unverified archive scope or file metadata, use the full review path. The helper compares regular-file untracked archives; their legacy digest does not prove permissions or symlink targets. The packet never supplies a verdict.
 
-Give the fresh reviewer the prior report, open blockers, correction diff and affected checks. Recheck each blocker on the current candidate. Follow changed contracts to callers and other affected workflows, even when those files are unchanged. For a service this might be a schema consumed by another process; for a CLI it might be a flag used in automation.
+For a verified packet, send the open blockers, correction diff and current check results. Link the full frozen diff and prior report for on-demand access. For historical criteria, identify the relevant file at the recorded baseline (`git show <base>:<path>`) or link a readable excerpt labeled with its revision and path.
+
+Include these instructions in the reviewer's **Scope** section.
+
+> Recheck each blocker on the current candidate. Inspect affected callers first, including unchanged consumers. If acceptance explicitly depends on documented baseline behavior, read the relevant baseline evidence and current callers together in the first batch. Open the full diff or prior report only for a specific acceptance question the correction and current evidence leave unresolved.
 
 The verdict covers the whole current unit. Cite prior verified evidence only where inputs, behavior and relevant dependencies still match. Run required current-candidate checks. If the prior freeze or evidence cannot be matched, or the effects cannot be bounded, review the full diff. On a worker replacement use the full coverage required by `recovery.md`.
 
