@@ -23,10 +23,11 @@ function regular(file) {
 function archiveFiles(root, dir = root) {
   if (!fs.lstatSync(dir).isDirectory()) throw new Error('Invalid archive directory: ' + dir);
   const files = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true, encoding: 'buffer' })) {
-    const name = utf8.decode(entry.name);
+  for (const bytes of fs.readdirSync(dir, { encoding: 'buffer' })) {
+    const name = utf8.decode(bytes);
     if (/[\r\n\\]/u.test(name) || name.toLowerCase() === '.git') throw new Error('Unsupported archive filename');
     const full = path.join(dir, name);
+    const entry = fs.lstatSync(full);
     if (entry.isDirectory()) files.push(...archiveFiles(root, full));
     else if (entry.isFile()) files.push(path.relative(root, full).split(path.sep).join('/'));
     else throw new Error('Unsupported archive file type: ' + full);

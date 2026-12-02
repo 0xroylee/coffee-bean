@@ -25,6 +25,8 @@ Read this once at the start of a run and again when a new unit is added.
 
 ### Launch and receipt
 
+If intake has claimed a managed coordinator, use the returned agent ID and token for the launch gate. Honor the handoff action before sending the initial packet.
+
 Launch only if no owner is recorded and the invoker cannot be reused. The example uses the default `--thinking high`. The invoker uses the selected effort if the user overrides it.
 
 ```text
@@ -89,5 +91,7 @@ Parallel work needs disjoint files, isolated worktrees from the same recorded ba
 ## Consume the confirmed intake
 
 Carry the source issue, confirmed outcome and scope, acceptance check, delivery route, and quoted authorization into the run record. Use the issue as the unit's parent. On resume, match the existing run before starting a worker. For a chat-only draft, keep its stable source reference and record any pending issue operation.
+
+For a Coffee Bean handoff, record the confirmed settings file alongside the baseline. Read its model and effort overrides before selecting each role. Apply the existing launch gate and record the observed route. Fixes reuse the original build route. On resume read the recorded settings file.
 
 Use role defaults unless overridden. Record known budgets, the exhaustion action, authorized checks and publication permissions. Ask only about unresolved decisions that block the selected route. A material change to the agreed brief goes back to the requester; preserve completed stages that still apply.

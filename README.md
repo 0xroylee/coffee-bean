@@ -2,7 +2,7 @@
 
 <img src="automation/coffee-bean/assets/coffee-bean-logo.png" alt="Coffee Bean mascot" width="220">
 
-Use `$intake-task` in your product repo to turn an idea or a GitHub issue into a reviewed pull request. First time here? [Install the skills](#install-on-a-paseo-host).
+Use `$intake-task` in your product repo to turn an idea or a GitHub issue into a reviewed pull request. First time here? [Start with the three-step Coffee Bean guide](automation/coffee-bean/README.md#start-a-task). [See the flow and its test coverage](automation/coffee-bean/README.md#how-it-works).
 
 ## Default delivery path
 
@@ -40,15 +40,27 @@ For **local delivery**, confirm with `I confirm this brief. Implement, test and 
 
 ## Install on a Paseo host
 
-In a terminal on the Paseo host, start in the directory where you keep your tools. If you already have this checkout, run just the installer from its root.
+On the computer that runs Paseo, install the skills for Codex and Claude Code. Keep the `skill-mono` folder here. Both apps use files from this folder.
+
+**First install** — run from any directory:
 
 ```sh
-git clone https://github.com/0xroylee/skill-mono.git
-cd skill-mono
-./scripts/install-skills.sh all
+git clone https://github.com/0xroylee/skill-mono.git "$HOME/Sites/skill-mono" &&
+  "$HOME/Sites/skill-mono/scripts/install-skills.sh" all
 ```
 
-The installer links skills and worker profiles for Codex and Claude Code. Keep the checkout in place and open a new chat in your product repo. For delivery, verify that `paseo agent ls` reaches the daemon, the required providers are signed in, and your account has GitHub access for the issue or PR. [Roles and providers](skills/run-paseo-workflow/SKILL.md#roles)
+The clone uses `main`. To try a change that is still in a PR, add `--branch BRANCH_NAME` to `git clone`, using the branch shown on that PR.
+
+**Update** — pull the latest changes on your installed branch and link any new skills:
+
+```sh
+git -C "$HOME/Sites/skill-mono" pull --ff-only &&
+  "$HOME/Sites/skill-mono/scripts/install-skills.sh" all
+```
+
+If you already keep this repo somewhere else, use that path in the update command. If the installer reports a conflict, it keeps your existing copy. To save a backup and use the repo version, run the installer with `all --backup-existing`.
+
+**Try it.** Open a new chat in your product repo. Type `$intake-task` in Codex or `/intake-task` in Claude Code, then paste an issue link. Running a task needs a working Paseo host, signed-in model providers and GitHub access. [Start your first task](automation/coffee-bean/README.md#start-a-task)
 
 ### Set up a product project
 

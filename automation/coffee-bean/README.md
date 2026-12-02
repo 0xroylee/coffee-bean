@@ -1,14 +1,51 @@
 # Coffee Bean
 
-Coffee Bean takes a task from a product repo’s GitHub Issues through clarification to a confirmed Paseo handoff.
-
-**GitHub issue → intake and grilling → confirmed scope → Paseo build and review → verified PR URL**
+Coffee Bean takes a GitHub issue, makes the change, tests it, and opens a pull request (PR) for you to review.
 
 ## Start a task
 
-Use an existing issue in the target product repo, or ask to file one there from chat. Ordinary issues work. For this repo, open the [delivery task form](https://github.com/0xroylee/skill-mono/issues/new?template=task.yml). To offer a structured intake form in another repo, copy [task.yml](issue-template/task.yml) into its `.github/ISSUE_TEMPLATE/` directory. When editing this template, also update [skill-mono’s GitHub copy](../../.github/ISSUE_TEMPLATE/task.yml).
+1. [Install the skills](../../README.md#install-on-a-paseo-host) once. Open Codex in the repo you want to change.
+2. Paste the prompt below and replace `<issue URL>` with your GitHub issue link. In Claude Code, use `/intake-task`.
 
-For example, in Codex enter `$intake-task Design the automation in issue #42. Return the design and dry-run scenarios.` In Claude Code use `/intake-task`.
+   ```text
+   $intake-task Help me with <issue URL>. Tell me what you’ll change and how you’ll test it.
+   ```
+
+3. Check the proposed change and tests. If they look right, reply **“Go ahead. Make the change, test it, get it reviewed, and open a PR.”** Coffee Bean sends you the PR link when it’s ready.
+
+If the reply gets lost, stay in the same chat and say **“Check the status of the same issue and continue the existing run.”** If you see `pending`, Coffee Bean hasn’t confirmed delivery yet.
+
+**Settings are optional.** Use the defaults to start. To set checks or models for your repo, see the [settings example](skills/intake-task/references/repo-config.md).
+
+## How it works
+
+```mermaid
+flowchart TD
+    issue["Share the issue"] --> brief["Check the proposed change and tests"]
+    brief --> confirm["You confirm"]
+    confirm --> run["Save the settings and start or reuse one run"]
+    run --> build["Plan, make the change, and test it"]
+    build --> review["An independent reviewer checks the same version"]
+    review -->|Review and required checks pass| pr["Open the PR and share the link"]
+    review -->|A fix is needed| fix["Fix and test again, up to twice"]
+    fix --> review
+    review -->|Still blocked after two fixes| child["Open a sub-issue and make a new plan"]
+```
+
+### What has been tested?
+
+| Path | Coverage |
+| --- | --- |
+| Issue to PR | A supervised live run went from [issue #17](https://github.com/0xroylee/skill-mono/issues/17) to [PR #21](https://github.com/0xroylee/skill-mono/pull/21). The PR contained the exact version the reviewer passed. The controller handled permissions, the commit, push and PR. |
+| Lost reply | Separate live Paseo tests recovered the original run after a lost launch reply and confirmed the original assignment after a lost send reply. Concurrent confirmations and missing evidence also have [automated tests with a simulated dispatcher](test/dispatch-once.test.mjs). |
+| Fix and review again | The live issue passed its first review. A live run that needs a fix, and one that reaches the two-fix limit and opens a sub-issue, are still untested. |
+
+The [benchmark](bench/initial-delivery.mjs) measures local handoff and retry time. A fully unattended issue-to-PR run is still unverified.
+
+<details>
+<summary>Issue forms and workflow steps</summary>
+
+You can also ask Coffee Bean to file an issue from chat. To offer a form, copy [task.yml](issue-template/task.yml) into the product repo’s `.github/ISSUE_TEMPLATE/` directory. When editing this repo’s template, also update [its GitHub copy](../../.github/ISSUE_TEMPLATE/task.yml).
 
 | Stage | Owner and handoff |
 | --- | --- |
@@ -17,9 +54,15 @@ For example, in Codex enter `$intake-task Design the automation in issue #42. Re
 | Confirmation | The requester confirms the outcome, scope, route, acceptance check and permitted actions. Intake-only ends with the brief. |
 | Delivery | [run-paseo-workflow](../../skills/run-paseo-workflow/SKILL.md#route-the-request) receives the confirmed brief once. Design returns a specification and dry-run scenarios. Review returns a verdict. For implementation, confirm commit, branch push and PR creation once. The coordinator [loops through independent review and opens the PR](skills/intake-task/references/review-to-pr.md), with [up to two fix rounds before a sub-issue and replan](../../skills/run-paseo-workflow/references/review.md#failed-unit-sub-issue-and-replan). |
 
+</details>
+
 ## Optional pstack skills
 
 Browse [pstack on GitHub](https://github.com/cursor/plugins/tree/main/pstack) for the latest skills and playbooks. Coffee Bean’s stage instructions link to the [tested pstack revision](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack). Follow the link for the decision at hand. Cursor users with pstack installed can open the corresponding skill or playbook. On a Codex, Claude or Pi host, read the file under the same `pstack/skills/` path in a checkout of that revision, or use the pinned source when network access is available. For `statechart`, the checkout also supplies its scripts. Use the existing project checks when an optional method or toolchain is unavailable.
+
+## Configure a product repo
+
+Commit an optional [`.coffee-bean/config.json`](skills/intake-task/references/repo-config.md) in the product repo to set required checks and role models or effort. Intake pins the effective settings at the confirmed baseline. Run the settings helper with Bun or Node.
 
 ## Check a handoff
 
@@ -27,11 +70,14 @@ Browse [pstack on GitHub](https://github.com/cursor/plugins/tree/main/pstack) fo
 | --- | --- |
 | A new issue without requester confirmation | Intake can prepare the brief. Zero Paseo runs. |
 | The requester confirms the design route | One design handoff for that repo, issue and scope revision. Zero builds or deployments. |
-| The same confirmation arrives twice | Both deliveries resolve to the same run. |
+| The same confirmation arrives twice | The [managed handoff](skills/intake-task/references/handoff.md) returns the same coordinator ID to both deliveries. One caller owns the initial assignment. |
+| The initial assignment reaches the coordinator but the send receipt is lost | Reconcile the exact user message from the recorded coordinator’s activity. Missing evidence leaves delivery pending. |
 | A launch succeeds but its receipt is lost | Reconcile with the existing worker before dispatching again. |
 | A confirmed implementation needs one correction, then passes | Fix and re-review automatically. Commit and push the reviewed tree, open one PR, and record its verified URL. |
 | PR creation succeeds but the worker loses the response | Resume from publication and verify the existing PR and head SHA. |
 | Two corrections leave blockers | Link one sub-issue and its new plan. End the unit without publishing a passing PR or dispatching the child. |
+
+Run `node automation/coffee-bean/bench/initial-delivery.mjs` from the repo root to [benchmark managed delivery](bench/initial-delivery.mjs) with Node and Bun on the same local mock transport. The benchmark checks send counts and message IDs before reporting latency.
 
 ## Worker context
 
