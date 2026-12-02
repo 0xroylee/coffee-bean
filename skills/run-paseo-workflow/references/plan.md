@@ -10,6 +10,18 @@ When a product map exists (usually `docs/feature-map.md`), name the affected fea
 
 The planner makes no repository edits. Its assignment includes the user's objective, scope, existing constraints, and a unique report path. Require a concrete plan with relevant files, assumptions, risks, acceptance criteria, any independent units with explicit ownership, and a `## Module design` section or the line `Module design: N/A — <reason>`. For each unit, name the implementation approach, its acceptance check and any open correctness question. Assess the report against the request and resolve material gaps before accepting the plan. Planner acceptance does not expand authorization.
 
+**Define success for the requested change before splitting it into tasks.** Name who it serves, what they should be able to do, and the rule or scope limit that matters. If the goal is a product outcome such as fewer abandoned bookings, record the agreed measure, target and time window. Use the agreed outcome to recommend a technical approach and explain how to verify it. If a technical constraint changes what the user gets, bring that product choice back to intake.
+
+For each relevant case, write **starting condition and user action → expected outcome → how to check it**. Cover success and expected refusals. For a refusal, name what the user sees and which effect must be prevented. State what observation would fail the check. Where a rule has a cutoff, check both sides. See pstack’s [behavior checks](https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/principle-test-behavior-not-implementation/SKILL.md).
+
+For example, suppose the requester chose a “sold out” message when the last seat is taken. The planner can propose making the seat claim and booking one atomic operation, then check the following outcomes.
+
+| Case | Expected outcome and check |
+| --- | --- |
+| A customer books one of two available seats | The customer sees one confirmed booking in their account. The event shows one seat left. |
+| A customer tries to book a sold-out event | The customer sees “sold out.” Check their account for zero new bookings. |
+| Two customers try to book the last seat | Exactly one customer gets a confirmed booking. The other sees “sold out.” Check both accounts and that the event shows zero seats left. |
+
 Use `--mode plan` for Claude. For Pi/Astra, send the same read-only assignment without Claude mode flags. If the planner cannot write the report path, request the report between `=====BEGIN <KIND> REPORT <token>=====` / `=====END <KIND> REPORT <token>=====` in the final message and save it from the session.
 
 ## Module design (every plan has the section or the N/A line)
