@@ -1,0 +1,6 @@
+interface:
+  display_name: "Review a skill"
+  short_description: "Check skill behavior against its intended outcome"
+  default_prompt: "Use $review-skill to review this skill against the intended outcome and show how to verify each finding."
+policy:
+  allow_implicit_invocation: false

@@ -17,6 +17,7 @@
         "create-product-feature-map": "skills/create-product-feature-map/SKILL.md",
         "design-automation-flow": "automation/coffee-bean/skills/design-automation-flow/SKILL.md",
         "pr-review-with-screenshots": "skills/pr-review-with-screenshots/SKILL.md",
+        "review-skill": "skills/review-skill/SKILL.md",
         "bug-faq": "skills/bug-faq/SKILL.md",
         "init-agents": "skills/init-agents/SKILL.md"
       }
@@ -60,6 +61,10 @@
     "pr-review-with-screenshots": {
       "roles": ["reviewer"],
       "when": "The candidate changes visible UI or the request is a visual prototype review."
+    },
+    "review-skill": {
+      "roles": ["reviewer"],
+      "when": "The requester explicitly asks to review an agent skill or compare skill revisions."
     },
     "bug-faq": {
       "roles": ["intake", "planner", "builder", "fixer", "reviewer"],
