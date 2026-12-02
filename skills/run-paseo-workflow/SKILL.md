@@ -46,7 +46,7 @@ Read the reference for the current stage. Resolve named skills on the worker's h
 | Worker launch | [Launch gate](references/launch-gate.md). Start a fresh worker per attempt. Verify the token and effective route before sending work. |
 | Plan | [Plan](references/plan.md). Use `codebase-design` for an interface change. Otherwise record the module-design N/A reason. |
 | Build | [Implement](references/implement.md) and boundaries §3. Parallel units need disjoint files and isolated worktrees. Serialize import codemods. |
-| Review or correct | [Review](references/review.md) and boundaries §4. A changed candidate needs a new verdict. After at most two fixes, hand unresolved blockers to a linked sub-issue and replan. |
+| Review or correct | [Review](references/review.md) and boundaries §4. A changed candidate needs a new verdict. After at most two fixes, hand unresolved blockers to a linked sub-issue and replan, then end the unit. Build the replan only on the requester's words. |
 | Timeout or failed attempt | [Recovery](references/recovery.md). Reconcile the existing worker before retrying. |
 | Finish or publish | [Finish](references/finish.md) and boundaries §7. Accept only the current attempt's evidence. |
 
