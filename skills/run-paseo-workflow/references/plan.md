@@ -10,9 +10,17 @@ When a product map exists (usually `docs/feature-map.md`), name the affected fea
 
 The planner makes no repository edits. Its assignment includes the user's objective, scope, existing constraints, and a unique report path. Require a concrete plan with relevant files, assumptions, risks, acceptance criteria, any independent units with explicit ownership, and a `## Module design` section or the line `Module design: N/A — <reason>`. For each unit, name the implementation approach, its acceptance check and any open correctness question. Assess the report against the request and resolve material gaps before accepting the plan. Planner acceptance does not expand authorization.
 
-**Write concrete acceptance cases.** Use one line per case: **starting condition and action → expected result → how to check it**. Start with a normal success. Add invalid input, repeated actions or partial failures when they change what the user should see. For each, name the result or error and any external effect that matters, including its count.
+**Define success for the requested change before splitting it into tasks.** Name who it serves, what they should be able to do, and the rule or scope limit that matters. If the goal is a product outcome such as fewer abandoned bookings, record the agreed measure, target and time window. Flag missing product decisions for intake.
 
-For example, a confirmed issue submitted once should start one run; check the returned ID against the dispatcher’s record. If the launch reply is lost and the same confirmation arrives again, it should return the original ID; the dispatcher should still show exactly one launch. A second launch fails the check even if the returned ID looks right. See pstack’s [behavior checks](https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/principle-test-behavior-not-implementation/SKILL.md) and [retry principle](https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/principle-make-operations-idempotent/SKILL.md).
+For each relevant case, write **starting condition and user action → expected outcome → how to check it**. Cover the normal path and what the user should see when the action cannot succeed. Where a rule has a cutoff, check both sides. See pstack’s [behavior checks](https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/principle-test-behavior-not-implementation/SKILL.md).
+
+For example, suppose customers can book a seat while seats are available.
+
+| Case | Expected outcome and check |
+| --- | --- |
+| A customer books one of two available seats | The customer sees one confirmed booking in their account. The event shows one seat left. |
+| A customer tries to book a sold-out event | The customer sees “sold out.” Check their account for zero new bookings. |
+| Two customers try to book the last seat | Exactly one customer gets a confirmed booking. The other sees “sold out.” Check both accounts and that the event shows zero seats left. |
 
 Use `--mode plan` for Claude. For Pi/Astra, send the same read-only assignment without Claude mode flags. If the planner cannot write the report path, request the report between `=====BEGIN <KIND> REPORT <token>=====` / `=====END <KIND> REPORT <token>=====` in the final message and save it from the session.
 
