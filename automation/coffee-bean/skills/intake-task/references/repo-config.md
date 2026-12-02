@@ -7,7 +7,7 @@ Commit `.coffee-bean/config.json` at the root of a product repo. The fixed Coffe
   "schemaVersion": 1,
   "requiredChecks": ["unit-tests", "cli-compatibility"],
   "models": {
-    "build": {"model": "gpt-6.1-terra", "effort": "medium"},
+    "build": {"model": "gpt-6.1-terra", "effort": "high"},
     "review": {"model": "openai-codex/gpt-6.2-sol", "effort": "high"}
   }
 }
