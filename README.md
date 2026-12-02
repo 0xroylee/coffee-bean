@@ -15,7 +15,7 @@ Open a new **Codex chat** in the repo where the change belongs. Pick one prompt.
 **New idea** — replace the refund example with your task.
 
 ```text
-$intake-task Create a GitHub issue in this repo for refunding orders cancelled before shipment. Grill me one decision at a time, then show me the brief for confirmation.
+$intake-task Create a GitHub issue in this repo for refunding orders cancelled before shipment. Ask up to three independent questions at once, then show me the brief for confirmation.
 ```
 
 **Existing issue** — paste its URL.
