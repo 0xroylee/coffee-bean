@@ -10,12 +10,23 @@ Generate the attempt token before the launch call (`<ROLE><n>-<8 hex>`), write i
 
 Every fresh role starts with a harmless preflight prompt: identify the role and the attempt token, require a brief `READY <token>` reply, and prohibit tools, repository work, implementation and delegation until the assignment arrives. This is an instruction, not enforced isolation. Launch in the background and save the returned agent ID immediately.
 
-Use these CLI examples for Pi and for Claude roles that need the host defaults. For a file-based Claude worker, use the [scoped launch](worker-context.md#apply-the-limit-at-launch).
+Use these CLI examples for a Claude planner and for Pi. Other Claude roles use `--mode auto`. For a file-based Claude worker, use the [scoped launch](worker-context.md#apply-the-limit-at-launch).
 
 ```text
 PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/<role>/<attempt>" --provider claude --model <selected-Claude-model> --thinking <effort> --mode plan "<preflight prompt>"
 PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/<role>/<attempt>" --provider pi --model <selected-Pi-model> --thinking <effort> "<preflight prompt>"
 ```
+
+Set the Paseo mode at every launch:
+
+| Role | Mode |
+| --- | --- |
+| Coordinator, Claude builder or fixer, other Claude worker | `auto` |
+| Claude planner | `plan` |
+| Codex | `auto-review` |
+| Pi | no mode flag |
+
+Do not launch a role in `default` mode. That mode sends every new tool's permission prompt to the person.
 
 Use the selected model from the role table. Do not give Pi Claude-specific modes. Preserve configured permissions. Save the launch receipt and extract the agent ID even when a workspace notice precedes the JSON. The coordinator launch in `kickoff.md` uses the same preflight and the same verification.
 
@@ -29,7 +40,7 @@ PASEO inspect <agent_id> --json
 PASEO logs <agent_id> --tail 20 --json
 ```
 
-Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact model and thinking. `inspect` exposes `Provider`, `Model`, `Thinking`, `Cwd`, `Status` (Paseo 0.10.3; use the current version's fields). Inspection alone can echo configured values, so add provider-session evidence:
+Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact model, thinking and mode. `inspect` exposes `Provider`, `Model`, `Thinking`, `Mode`, `Cwd`, `Status` (Paseo 0.15.2; use the current version's fields). Inspection alone can echo configured values, so add provider-session evidence:
 
 - Pi: `~/.pi/agent/sessions/--<cwd with / replaced by ->--/*.jsonl` has `model_change` (`provider`, `modelId`) and `thinking_level_change` lines; find the file by grepping for the token.
 - Codex: match the rollout `turn_context` model and effort to the worker. Match the daemon's turn-start `serviceTier` to the same agent/thread and turn. Require `priority` (or the provider's documented legacy `fast`) on a Fast assignment. Agent config and catalog availability alone do not prove that Fast ran. Rollouts live under `~/.codex/sessions/YYYY/MM/DD/` and move to `~/.codex/archived_sessions/` after archive.
@@ -81,5 +92,11 @@ Write the assignment to a UTF-8 file and use `PASEO send <agent_id> --prompt-fil
 ## Wait
 
 Prefer finish notifications. Otherwise poll with a background watcher that reads a `label<TAB>agent_id` list, inspects each agent every 30 s, and exits when any is idle, errored or has a pending permission; the harness re-invokes you when it exits. A wait timeout leaves the assignment active: keep the same agent and assignment, do not resend. A permission or question state needs an authorized response; never grant new permissions just to finish a stage.
+
+The parent answers its children's permission prompts in the same turn. After each launch and at each status check, run `PASEO permit ls --json` and answer the requests of the agents that you started:
+
+- Allow an input that the assignment or a standing rule authorizes.
+- Deny every other input with the reason, and tell the worker to report it as a blocker.
+- Do not leave a permission prompt for the person.
 
 Observed durations with fast mode on this Mac: bounded corrections 2–12 min, a 187-file codemod with build and tests about 25 min; Sol xhigh reviews 15–45 min.
