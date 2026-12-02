@@ -14,6 +14,8 @@ Codex implementers run in a workspace-write sandbox: no network, no local ports,
 - send checks that require permissions the worker lacks to the coordinator, using the project commands authorized at kickoff; continue the remaining checks and report the gap;
 - the coordinator commits.
 
+For `gpt-6.1-terra`, send one ordered step per message, each with its own check, from the first assignment. Given a whole multi-file unit in one message, it often ends after reading with a FAILURE report and no edits. Treat such a report with no blocker as an early stop and resend that step to the same worker.
+
 ## Correction assignment
 
 For a reported bug, check the target repo's troubleshooting guide for a matching trigger. When a confirmed incident has a reusable diagnosis, include its FAQ entry in the unit's ownership before freeze and use `bug-faq` to record the evidence, fix and prevention check. Review-only assignments report findings without editing the FAQ.
