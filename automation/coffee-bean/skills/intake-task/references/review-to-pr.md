@@ -13,6 +13,8 @@ At intake, confirm implementation, the checks, commit, push to the unit branch, 
 
 ### Verify required checks
 
+When intake pins a settings file, use that exact file as `--required-checks` for acceptance and publication, including on resume. For a handoff without pinned settings, follow the procedure below.
+
 At kickoff, save the confirmed check IDs and recorded baseline outside the candidate in `required-checks.json`. Keep that list independent of the results. Use an empty list only when the confirmed brief explicitly has no required checks.
 
 ```json

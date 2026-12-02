@@ -15,3 +15,7 @@
 At `da63738`, a matching reviewed tree and `VERDICT: PASS` allowed `paseo.publish-pr` to proceed with either a failed current receipt or a passing receipt from an older tree. The publisher checked the review identity but never read the project check results.
 
 Run the [acceptance check](../automation/coffee-bean/skills/intake-task/references/review-to-pr.md#verify-required-checks) before commit or push. Correct a confirmed failure and rerun stale checks on the frozen candidate. The [publication tests](../automation/coffee-bean/test/open-reviewed-pr.test.mjs) exercise both cases with a passing reviewer and a mock GitHub transport.
+
+## Why does review-context fail on Bun when a snapshot includes an untracked file?
+
+On Bun 1.4.4 at revision `9031dde`, the first case in `bun test ./tests/review-context.test.mjs` fails with `entry.isDirectory is not a function`. Reading raw filename bytes together with `withFileTypes` returned entries without directory methods. The [archive reader](../skills/run-paseo-workflow/scripts/review-context.mjs) now reads the raw names, checks UTF-8, and uses `lstatSync` to identify each file type. Run the [snapshot regression suite](../tests/review-context.test.mjs) under both Bun and Node.
