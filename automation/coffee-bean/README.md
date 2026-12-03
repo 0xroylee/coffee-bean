@@ -17,7 +17,7 @@ If the reply gets lost, stay in the same chat and say **“Check the status of t
 
 **Settings are optional.** Use the defaults to start. To set checks or models for your repo, see the [settings example](skills/intake-task/references/repo-config.md).
 
-**Start from Lark.** Mention Coffee Bean in your group, answer its question in the thread, and confirm the brief to receive a GitHub Issue link. [Set up the optional Lark connection](lark/README.md).
+**Start from Lark.** Mention Coffee Bean in your group, answer its question in the thread, and confirm the brief to receive a GitHub Issue link. On a host with delivery enabled, send **開始實作** in that thread to receive the reviewed PR. [Set up the optional Lark connection](lark/README.md).
 
 ## How it works
 
@@ -25,7 +25,7 @@ If the reply gets lost, stay in the same chat and say **“Check the status of t
 flowchart TD
     lark["Mention Coffee Bean in Lark"] --> thread["Answer in the thread and confirm filing"]
     thread --> link["Receive the GitHub Issue link"]
-    link -.->|Request delivery| issue
+    link -.->|Request delivery in Lark| run
     issue["Share the issue"] --> brief["Check the proposed change and tests"]
     brief --> confirm["You confirm"]
     confirm --> run["Save the settings and start or reuse one run"]

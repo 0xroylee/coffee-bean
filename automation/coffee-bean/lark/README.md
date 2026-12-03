@@ -28,6 +28,16 @@ To try the full conversation without filing on GitHub, mention the bot with `dem
 1. Sign in with `gh auth login` on the host using an account that can file issues in the target repository.
 2. In another terminal in this package, run `node --env-file=.env cli.mjs list`. Find your test request. Set `COFFEE_GITHUB_REQUESTER` in `.env` to its requester open ID (`ou_…`) and `COFFEE_GITHUB_REPO` to `owner/repo`. Restart the listener.
 3. Mention the bot in a **new** group message with the task you want to file. In the thread, describe an observable success condition. Check the target repository, request and acceptance condition in the bot's summary.
-4. In the same thread, mention the bot and reply **確認，只建 Issue**. The bot returns the GitHub Issue URL. If you quote a summary, quote the latest one. Repeating confirmation reuses that issue. Filing ends the Lark workflow. To start implementation, bring the issue to [Coffee Bean delivery](../README.md#start-a-task).
+4. In the same thread, mention the bot and reply **確認，只建 Issue**. The bot returns the GitHub Issue URL. If you quote a summary, quote the latest one. Repeating confirmation reuses that issue.
+
+## Take the issue to a reviewable PR
+
+On the listener host, sign in to the GitHub CLI and the model providers used by [Coffee Bean delivery](../README.md#start-a-task). Keep the local Paseo daemon running. Set `COFFEE_DELIVERY_STATE` to a private, absolute directory outside your checkout, then restart the listener.
+
+1. File the issue in Lark and read the link in the original thread.
+2. If you want it implemented, select the bot from the `@` menu in that thread and send **開始實作**. This authorizes a task branch, tests, independent review and opening a PR. Only the original Lark requester can start delivery from chat.
+3. Open the PR link the bot returns in that thread. Review the diff and decide whether to merge.
+
+The host keeps a checkout and run record per issue. Restart with the same state directories to resume. Failed reviews follow Coffee Bean's two-fix limit. From the package directory, `node --env-file=.env cli.mjs status ROOT_MESSAGE_ID` shows the issue, delivery state and verified PR URL. An operator who has received explicit implementation approval can run `node --env-file=.env cli.mjs deliver ROOT_MESSAGE_ID` for an already filed issue. Find the root ID with `list`.
 
 Run one listener per group and keep its state directory between restarts. If a GitHub create response goes missing, repeat the confirmation. Coffee Bean looks for the request's identifier in open and closed issues. An unresolved write stays pending for inspection. If a Lark reply receipt goes missing, check the original thread before resending anything.

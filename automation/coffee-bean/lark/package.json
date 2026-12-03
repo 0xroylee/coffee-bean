@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env cli.mjs listen",
-    "test": "node intake.test.mjs"
+    "test": "node intake.test.mjs && node delivery-queue.test.mjs && node paseo-delivery.test.mjs"
   },
   "overrides": {
     "@vercel/oidc": {

@@ -1,17 +1,19 @@
-import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { board } from '@vercel/board';
-import { local } from '@vercel/board/backend-local';
-import { Chat } from 'chat';
-import { createMemoryState } from '@chat-adapter/state-memory';
-import { createLarkAdapter } from '@larksuite/vercel-chat-adapter';
-import { createIntake } from './intake.mjs';
-import { createIssueFlow } from './github.mjs';
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { board } from "@vercel/board";
+import { local } from "@vercel/board/backend-local";
+import { Chat } from "chat";
+import { createMemoryState } from "@chat-adapter/state-memory";
+import { createLarkAdapter } from "@larksuite/vercel-chat-adapter";
+import { createIntake } from "./intake.mjs";
+import { createIssueFlow } from "./github.mjs";
+import { createDeliveryQueue } from "./delivery-queue.mjs";
+import { createPaseoDelivery } from "./paseo-delivery.mjs";
 
 const digest = (...fields) =>
-  createHash('sha256').update(JSON.stringify(fields)).digest('hex');
+  createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 export function openBridge(
   {
     appId,
@@ -22,43 +24,45 @@ export function openBridge(
     channelFactory,
     tracker,
     githubRequester,
+    deliveryStateDir,
+    deliveryBackend,
   },
 ) {
   if (
     ![appId, appSecret, chatId, stateDir].every((v) =>
-      typeof v === 'string' && v.trim()
+      typeof v === "string" && v.trim()
     )
-  ) throw new Error('Missing Lark pilot settings.');
+  ) throw new Error("Missing Lark pilot settings.");
   const dir = join(stateDir, digest(appId, chatId));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(join(dir, 'receipts.sqlite'));
+  const db = new DatabaseSync(join(dir, "receipts.sqlite"));
   db.exec(`PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS threads(root TEXT PRIMARY KEY, board_id TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY, body_hash TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, receipt TEXT);`);
   if (
-    !db.prepare('PRAGMA table_info(deliveries)').all().some((column) =>
-      column.name === 'sent_at'
+    !db.prepare("PRAGMA table_info(deliveries)").all().some((column) =>
+      column.name === "sent_at"
     )
   ) {
-    db.exec('ALTER TABLE deliveries ADD COLUMN sent_at INTEGER');
+    db.exec("ALTER TABLE deliveries ADD COLUMN sent_at INTEGER");
   }
-  const backend = local({ dir: join(dir, 'board') });
+  const backend = local({ dir: join(dir, "board") });
   const team = board({ backend });
   const adapter = createLarkAdapter({
     appId,
     appSecret,
-    domain: 'lark',
-    userName: 'CoffeeBean',
+    domain: "lark",
+    userName: "CoffeeBean",
     channelFactory,
   });
   const chat = new Chat({
-    userName: 'CoffeeBean',
+    userName: "CoffeeBean",
     adapters: { lark: adapter },
     state: createMemoryState(),
-    logger: 'error',
+    logger: "error",
   });
   const lookup = (root) =>
-    db.prepare('SELECT board_id FROM threads WHERE root=?').get(root)?.board_id;
+    db.prepare("SELECT board_id FROM threads WHERE root=?").get(root)?.board_id;
   const issues = createIssueFlow(
     db,
     status,
@@ -67,20 +71,49 @@ export function openBridge(
     digest(appId, chatId),
   );
   const intake = createIntake(db, status, issues);
+  const queue = deliveryStateDir
+    ? createDeliveryQueue({
+      db,
+      issues,
+      requester: githubRequester,
+      send: status,
+      stateDir: deliveryStateDir,
+      backend: deliveryBackend ??
+        {
+          ...createPaseoDelivery({
+            repo: tracker?.repo,
+            stateDir: deliveryStateDir,
+          }),
+          repo: tracker?.repo,
+        },
+    })
+    : null;
+  let timer;
+  function startReconciliation() {
+    if (!queue || timer) return;
+    const tick = () => {
+      queue.reconcile().catch((error) =>
+        console.error("Delivery tick failed:", error.message)
+      );
+    };
+    tick();
+    timer = setInterval(tick, 5000);
+    timer.unref();
+  }
   async function ingest(thread, msg) {
     const source = adapter.decodeThreadId(thread.id);
     if (
-      source.chatId !== chatId || msg.raw.chatType !== 'group' ||
-      msg.raw.rawContentType !== 'text' ||
+      source.chatId !== chatId || msg.raw.chatType !== "group" ||
+      msg.raw.rawContentType !== "text" ||
       msg.author.isMe || msg.raw.senderIsBot ||
-      (msg.raw.senderType && msg.raw.senderType !== 'user') || !msg.text.trim()
+      (msg.raw.senderType && msg.raw.senderType !== "user") || !msg.text.trim()
     ) return;
     const root = source.rootId;
-    const id = digest('message', appId, chatId, msg.id);
+    const id = digest("message", appId, chatId, msg.id);
     let saved;
     if (root === msg.id && msg.raw.mentionedBot) {
-      saved = await team.post('requests', { id, text: msg.text, noSync: true });
-      db.prepare('INSERT OR IGNORE INTO threads VALUES(?,?)').run(
+      saved = await team.post("requests", { id, text: msg.text, noSync: true });
+      db.prepare("INSERT OR IGNORE INTO threads VALUES(?,?)").run(
         root,
         saved.id,
       );
@@ -93,18 +126,26 @@ export function openBridge(
     }
     if (saved) {
       const receipt = await acknowledge(root, saved.id);
-      if (receipt.state === 'pending') {
+      if (receipt.state === "pending") {
         console.error(
-          'Lark acknowledgement has no delivery receipt for Board message',
+          "Lark acknowledgement has no delivery receipt for Board message",
           saved.id,
         );
       }
       if (root === msg.id) {
-        const kind = msg.text.trim().toLowerCase() === 'demo: readme install'
-          ? 'demo'
-          : (issues.enabledFor(msg.author.userId) ? 'github' : 'goal');
+        const kind = msg.text.trim().toLowerCase() === "demo: readme install"
+          ? "demo"
+          : (issues.enabledFor(msg.author.userId) ? "github" : "goal");
         await intake.ask(root, msg.author.userId, kind, msg.text.trim());
-      } else await intake.answer(root, msg);
+      } else {
+        if (queue?.fromMessage(root, msg)) void queue.reconcile();
+        else {
+          const result = await intake.answer(root, msg);
+          if (queue && result?.url && result.state === "sent") {
+            await queue.guidance(root);
+          }
+        }
+      }
     }
   }
   chat.onNewMention(ingest);
@@ -113,25 +154,25 @@ export function openBridge(
   function acknowledge(root, boardMessageId) {
     const boardRoot = lookup(root);
     if (!boardRoot || !boardMessageId) {
-      throw new Error('Unknown Board request or message.');
+      throw new Error("Unknown Board request or message.");
     }
     const text = boardMessageId === boardRoot
-      ? '已收到，已在 Board 建立這項需求。'
-      : '已收到，已把補充加進原本的需求。';
+      ? "已收到，已在 Board 建立這項需求。"
+      : "已收到，已把補充加進原本的需求。";
     return deliver(
       root,
-      digest('received', appId, chatId, root, boardMessageId),
+      digest("received", appId, chatId, root, boardMessageId),
       text,
       false,
     );
   }
   async function status(root, event, text) {
     if (!lookup(root) || !event?.trim() || !text?.trim()) {
-      throw new Error('Supply a known root, event key and status text.');
+      throw new Error("Supply a known root, event key and status text.");
     }
     return deliver(
       root,
-      digest('status', appId, chatId, root, event),
+      digest("status", appId, chatId, root, event),
       text,
       true,
     );
@@ -141,18 +182,18 @@ export function openBridge(
     const hash = digest(text);
     const read = () =>
       db.prepare(
-        'SELECT body_hash,claimed,receipt,sent_at FROM deliveries WHERE id=?',
+        "SELECT body_hash,claimed,receipt,sent_at FROM deliveries WHERE id=?",
       )
         .get(id);
     function result(row) {
       if (row.body_hash !== hash) {
-        throw new Error('This event key already has different text.');
+        throw new Error("This event key already has different text.");
       }
       return row.receipt
-        ? { state: 'sent', messageId: row.receipt, sentAt: row.sent_at }
-        : { state: 'pending' };
+        ? { state: "sent", messageId: row.receipt, sentAt: row.sent_at }
+        : { state: "pending" };
     }
-    db.prepare('INSERT OR IGNORE INTO deliveries(id,body_hash) VALUES(?,?)')
+    db.prepare("INSERT OR IGNORE INTO deliveries(id,body_hash) VALUES(?,?)")
       .run(id, hash);
     const existing = read();
     if (existing.body_hash !== hash || existing.claimed) {
@@ -160,11 +201,11 @@ export function openBridge(
     }
     const auth = await request(
       new Request(
-        'https://open.larksuite.com/open-apis/auth/v3/tenant_access_token/internal',
+        "https://open.larksuite.com/open-apis/auth/v3/tenant_access_token/internal",
         {
-          method: 'POST',
-          redirect: 'error',
-          headers: { 'Content-Type': 'application/json' },
+          method: "POST",
+          redirect: "error",
+          headers: { "Content-Type": "application/json" },
           signal: AbortSignal.timeout(10000),
           body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
         },
@@ -172,30 +213,30 @@ export function openBridge(
     );
     const data = await auth.json();
     if (!auth.ok || data.code !== 0 || !data.tenant_access_token) {
-      throw new Error('Lark tenant authentication failed.');
+      throw new Error("Lark tenant authentication failed.");
     }
     if (recordOnBoard) {
       await team.reply(lookup(root), { id, text, noSync: true });
     }
     if (
-      !db.prepare('UPDATE deliveries SET claimed=1 WHERE id=? AND claimed=0')
+      !db.prepare("UPDATE deliveries SET claimed=1 WHERE id=? AND claimed=0")
         .run(id).changes
     ) return result(read());
     try {
       const response = await request(
         new Request(
-          'https://open.larksuite.com/open-apis/im/v1/messages/' +
-            encodeURIComponent(root) + '/reply',
+          "https://open.larksuite.com/open-apis/im/v1/messages/" +
+            encodeURIComponent(root) + "/reply",
           {
-            method: 'POST',
-            redirect: 'error',
+            method: "POST",
+            redirect: "error",
             signal: AbortSignal.timeout(15000),
             headers: {
-              'Content-Type': 'application/json',
-              Authorization: 'Bearer ' + data.tenant_access_token,
+              "Content-Type": "application/json",
+              Authorization: "Bearer " + data.tenant_access_token,
             },
             body: JSON.stringify({
-              msg_type: 'text',
+              msg_type: "text",
               content: JSON.stringify({ text }),
               reply_in_thread: true,
             }),
@@ -209,7 +250,7 @@ export function openBridge(
           ack.data.create_time && Number.isSafeInteger(stamp) && stamp > 0
             ? stamp
             : null;
-        db.prepare('UPDATE deliveries SET receipt=?,sent_at=? WHERE id=?').run(
+        db.prepare("UPDATE deliveries SET receipt=?,sent_at=? WHERE id=?").run(
           ack.data.message_id,
           sentAt,
           id,
@@ -229,11 +270,23 @@ export function openBridge(
     acknowledge,
     ask: intake.ask,
     issueUrl: (root) => issues.row(root)?.url ?? null,
+    deliveryStatus: (root) => queue?.status(root) ?? null,
+    startDelivery: (root) => {
+      if (!queue) throw new Error("Delivery is not configured.");
+      return queue.enqueue(root);
+    },
+    reconcile: () => {
+      if (!queue) throw new Error("Delivery is not configured.");
+      return queue.reconcile();
+    },
+    startReconciliation,
     list: () =>
       db.prepare(
-        'SELECT threads.root,threads.board_id,intake_questions.requester FROM threads LEFT JOIN intake_questions USING(root) ORDER BY threads.rowid',
+        "SELECT threads.root,threads.board_id,intake_questions.requester FROM threads LEFT JOIN intake_questions USING(root) ORDER BY threads.rowid",
       ).all(),
     async close() {
+      if (timer) clearInterval(timer);
+      await queue?.close();
       await backend.close();
       db.close();
     },

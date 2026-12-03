@@ -1,0 +1,194 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { createDeliveryQueue } from "./delivery-queue.mjs";
+
+const dir = mkdtempSync(join(tmpdir(), "delivery-queue-test-"));
+const file = join(dir, "queue.sqlite");
+let db = new DatabaseSync(file);
+db.exec(
+  `CREATE TABLE intake_questions(root TEXT PRIMARY KEY, kind TEXT, requester TEXT);
+  INSERT INTO intake_questions VALUES('root','github','owner');`,
+);
+let issue = {
+  repo: "org/repo",
+  confirmed: 0,
+  accepted: "works",
+  request: "build it",
+  url: null,
+};
+const issues = { row: () => issue, enabledFor: (id) => id === "owner" };
+const messages = [];
+const receipts = new Map();
+let calls = 0;
+let failStart = true;
+let failFinal = true;
+let outcome = { state: "running", runId: "run-1" };
+const backend = {
+  repo: "org/repo",
+  async advance(job) {
+    calls++;
+    assert.ok(["root", "root2"].includes(job.root));
+    return outcome;
+  },
+};
+async function send(root, event, text) {
+  if (event === "implementation-start-v1" && failStart) {
+    failStart = false;
+    throw new Error("auth failed before sending");
+  }
+  if (event === "implementation-pr-v1" && failFinal) {
+    failFinal = false;
+    throw new Error("auth failed before sending");
+  }
+  const key = root + ":" + event;
+  if (!receipts.has(key)) {
+    messages.push({ root, event, text });
+    receipts.set(
+      key,
+      event === "implementation-pr-v1" && root === "root"
+        ? { state: "pending" }
+        : { state: "sent", sentAt: 100 },
+    );
+  }
+  return receipts.get(key);
+}
+const open = () =>
+  createDeliveryQueue({
+    db,
+    issues,
+    requester: "owner",
+    send,
+    stateDir: dir,
+    backend,
+  });
+let queue = open();
+const msg = (id, user = "owner", text = "開始實作", time = 101) => ({
+  id,
+  author: { userId: user },
+  text,
+  raw: { createTime: time },
+});
+assert.equal(queue.fromMessage("root", msg("early")), true);
+assert.throws(() => queue.enqueue("root"), /confirmed/);
+issue = {
+  ...issue,
+  confirmed: 1,
+  url: "https://github.com/org/repo/issues/42",
+};
+await queue.guidance("root");
+assert.equal(queue.fromMessage("root", msg("early")), true);
+assert.equal(queue.fromMessage("root", msg("other", "stranger")), true);
+assert.equal(
+  queue.fromMessage("root", msg("ambiguous", "owner", "開始實作嗎")),
+  false,
+);
+assert.equal(
+  queue.fromMessage("root", msg("before", "owner", "開始實作", 100)),
+  true,
+);
+for (const value of ["bad", Infinity, -1, 0]) {
+  queue.fromMessage(
+    "root",
+    msg("invalid-" + value, "owner", "開始實作", value),
+  );
+  assert.equal(queue.status("root"), null);
+}
+assert.equal(queue.fromMessage("root", msg("valid")), true);
+assert.equal(queue.fromMessage("root", msg("valid")), true);
+assert.equal(queue.fromMessage("root", msg("duplicate")), true);
+await queue.reconcile();
+assert.equal(calls, 1);
+assert.equal(queue.status("root").runId, "run-1");
+assert.equal(queue.status("root").startNotification, null);
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+db.prepare("UPDATE implementation_jobs SET next_at=0").run();
+await queue.reconcile();
+assert.equal(queue.status("root").startNotification, "sent");
+assert.equal(
+  messages.filter((m) => m.event === "implementation-start-v1").length,
+  1,
+);
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+db.prepare("UPDATE implementation_jobs SET next_at=0").run();
+outcome = {
+  state: "review-ready",
+  runId: "run-1",
+  prUrl: "https://github.com/org/repo/pull/7",
+};
+await queue.reconcile();
+assert.equal(queue.status("root").finalNotification, null);
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+db.prepare("UPDATE implementation_jobs SET next_at=0").run();
+await queue.reconcile();
+assert.equal(queue.status("root").finalNotification, "pending");
+assert.equal(queue.status("root").prUrl, "https://github.com/org/repo/pull/7");
+assert.equal(
+  messages.filter((m) => m.event === "implementation-pr-v1").length,
+  1,
+);
+db.prepare("UPDATE implementation_jobs SET next_at=0").run();
+await queue.reconcile();
+assert.equal(
+  messages.filter((m) => m.event === "implementation-pr-v1").length,
+  1,
+);
+assert.equal(messages.at(-1).root, "root");
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+await queue.reconcile();
+assert.equal(queue.status("root").finalNotification, "pending");
+assert.equal(
+  messages.filter((m) => m.event === "implementation-pr-v1").length,
+  1,
+);
+assert.equal(
+  messages.filter((m) => m.event === "implementation-start-v1").length,
+  1,
+);
+db.prepare("INSERT INTO intake_questions VALUES('root2','github','owner')")
+  .run();
+queue.enqueue("root2");
+await queue.reconcile();
+assert.equal(queue.status("root2").finalNotification, "sent");
+assert.equal(queue.status("root2").startNotification, null);
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root2" && m.event === "implementation-start-v1"
+  ).length,
+  0,
+);
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+await queue.reconcile();
+assert.equal(queue.status("root2").finalNotification, "sent");
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root2" && m.event === "implementation-pr-v1"
+  ).length,
+  1,
+);
+db.prepare("UPDATE intake_questions SET kind='install-demo' WHERE root='root'")
+  .run();
+assert.equal(queue.enqueue("root").issue_url, issue.url);
+issue = { ...issue, url: null };
+assert.throws(() => queue.enqueue("root"), /confirmed/);
+await queue.close();
+db.close();
+rmSync(dir, { recursive: true, force: true });
+console.log("delivery queue tests passed");
