@@ -1,6 +1,8 @@
 import { isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 
+const WORKSPACE_AMBIGUITY =
+  "Expected exactly one local Paseo workspace for the isolated checkout.";
 const GUIDANCE_EVENT = "implementation-guidance-v1";
 const GUIDANCE_TEXT = "如需我實作、驗證並建立 PR，請在此討論串回「開始實作」。";
 
@@ -45,6 +47,12 @@ export function createDeliveryQueue(
       "ALTER TABLE implementation_guidance ADD COLUMN state TEXT NOT NULL DEFAULT 'sent'",
     );
   }
+  // Older versions permanently stopped after sending this recoverable notice.
+  // Existing jobs are the durable authorization; keep their run and receipts.
+  db.prepare(`UPDATE implementation_jobs
+    SET state='running', reason=NULL, notified=0, final_notice=NULL, next_at=0
+    WHERE state='blocked' AND reason=? AND run_id IS NOT NULL AND trim(run_id)<>''
+      AND notified=1 AND final_notice='sent'`).run(WORKSPACE_AMBIGUITY);
   const row = (root) =>
     db.prepare("SELECT * FROM implementation_jobs WHERE root=?").get(root);
   const active = new Map();
@@ -125,9 +133,10 @@ export function createDeliveryQueue(
       .run(root, confirmed ? timestamp : null, confirmed ? "sent" : "pending");
   }
   async function loadGuide(root) {
-    const getGuide = () => db.prepare(
-      "SELECT sent_at,state FROM implementation_guidance WHERE root=?",
-    ).get(root);
+    const getGuide = () =>
+      db.prepare(
+        "SELECT sent_at,state FROM implementation_guidance WHERE root=?",
+      ).get(root);
     let guide = getGuide();
     if (!guide && receipt(root, GUIDANCE_EVENT)) {
       recordGuidance(root, await send(root, GUIDANCE_EVENT, GUIDANCE_TEXT));
@@ -184,7 +193,7 @@ export function createDeliveryQueue(
         finalNotification: job.final_notice,
       }
       : (guide?.state === "pending" ||
-        (!guide && receipt(root, GUIDANCE_EVENT) === "pending"))
+          (!guide && receipt(root, GUIDANCE_EVENT) === "pending"))
       ? {
         state: "guidance-pending",
         issueUrl: issues.row(root)?.url ?? null,
@@ -255,6 +264,7 @@ export function createDeliveryQueue(
         issueUrl: job.issue_url,
         request: job.request,
         accepted: job.accepted,
+        ...(job.run_id ? { expectedRunId: job.run_id } : {}),
       });
       if (
         !result ||
@@ -264,6 +274,9 @@ export function createDeliveryQueue(
         result.runId != null &&
         (typeof result.runId !== "string" || !result.runId.trim())
       ) throw new Error("Invalid run ID.");
+      if (job.run_id && result.runId != null && result.runId !== job.run_id) {
+        throw new Error("Delivery backend returned a different run ID.");
+      }
       if (result.state === "review-ready") {
         let url;
         try {

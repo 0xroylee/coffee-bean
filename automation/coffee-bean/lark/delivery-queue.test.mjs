@@ -30,7 +30,8 @@ const backend = {
   repo: "org/repo",
   async advance(job) {
     calls++;
-    assert.ok(["root", "root2", "root3"].includes(job.root));
+    if (job.root === "root8") assert.equal(job.expectedRunId, "run-8");
+    assert.ok(["root", "root2", "root3", "root6", "root8"].includes(job.root));
     return outcome;
   },
 };
@@ -301,6 +302,93 @@ await queue.fromMessage("root7", msg("sent-no-time"));
 assert.equal(queue.status("root7").state, "guidance-pending");
 assert.throws(() => queue.resume("root7"), /previously authorized/);
 assert.equal(messages.filter((m) => m.root === "root7" && m.event === "implementation-guidance-pending-v1").length, 1);
+// A sent legacy workspace ambiguity notice must not strand its authorized run.
+db.prepare("INSERT INTO intake_questions VALUES('root8','github','owner')")
+  .run();
+await queue.guidance("root8");
+await queue.fromMessage("root8", msg("workspace-authorized"));
+const workspaceReason =
+  "Expected exactly one local Paseo workspace for the isolated checkout.";
+db.prepare(
+  "UPDATE implementation_jobs SET state='blocked',run_id='run-8',reason=?,notified=1,start_notice='sent',final_notice='sent' WHERE root='root8'",
+).run(workspaceReason);
+messages.push({
+  root: "root8",
+  event: "implementation-start-v1",
+  text: "already sent",
+});
+messages.push({ root: "root8", event: "legacy-blocked", text: "already sent" });
+// Do not revive unrelated failures, absent run IDs, or uncertain receipts.
+for (
+  const [root, reason, runId, finalNotice] of [
+    ["terminal", "Review attempts exhausted.", "terminal-run", "sent"],
+    ["no-run", workspaceReason, null, "sent"],
+    ["pending-block", workspaceReason, "pending-run", "pending"],
+  ]
+) {
+  db.prepare(
+    "INSERT INTO implementation_jobs(root,issue_url,request,accepted,state,run_id,reason,notified,start_notice,final_notice) VALUES(?,?,?,?,?,?,?,?,?,?)",
+  )
+    .run(
+      root,
+      issue.url,
+      issue.request,
+      issue.accepted,
+      "blocked",
+      runId,
+      reason,
+      1,
+      "sent",
+      finalNotice,
+    );
+}
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+for (const root of ["terminal", "no-run", "pending-block"]) {
+  assert.equal(queue.status(root).state, "blocked");
+}
+assert.equal(queue.status("root8").issueUrl, issue.url);
+assert.equal(queue.status("root8").startNotification, "sent");
+outcome = { state: "running", runId: "different-run" };
+await queue.reconcile();
+assert.equal(queue.status("root8").runId, "run-8");
+assert.equal(queue.status("root8").state, "running");
+db.prepare("UPDATE implementation_jobs SET next_at=0 WHERE root='root8'").run();
+outcome = {
+  state: "review-ready",
+  runId: "run-8",
+  prUrl: "https://github.com/org/repo/pull/8",
+};
+await queue.reconcile();
+assert.equal(queue.status("root8").state, "review-ready");
+assert.equal(queue.status("root8").runId, "run-8");
+assert.equal(queue.status("root8").finalNotification, "sent");
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root8" && m.event === "implementation-start-v1"
+  ).length,
+  1,
+);
+assert.equal(
+  messages.filter((m) => m.root === "root8" && m.event === "legacy-blocked")
+    .length,
+  1,
+);
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root8" && m.event === "implementation-pr-v1"
+  ).length,
+  1,
+);
+await queue.reconcile();
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root8" && m.event === "implementation-pr-v1"
+  ).length,
+  1,
+);
 await queue.close();
 db.close();
 rmSync(dir, { recursive: true, force: true });

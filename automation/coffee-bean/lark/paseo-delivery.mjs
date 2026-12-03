@@ -178,6 +178,49 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
       const dir = resolve(stateDir, owner, name, number),
         checkout = join(dir, "checkout"),
         branch = "codex/coffee-bean-issue-" + number;
+      const revision = createHash("sha256").update(
+        JSON.stringify([job.root, job.request, job.accepted]),
+      ).digest("hex");
+      const key = [repo.toLowerCase(), number, revision, route];
+      const hash = createHash("sha256").update(JSON.stringify(key)).digest(
+        "hex",
+      );
+      const claimFile = join(dir, "handoffs", hash + ".json");
+      const receiptFile = join(dir, "handoffs", hash + ".receipt.json");
+      function existingRunValid() {
+        if (job.expectedRunId === undefined) return true;
+        try {
+          const pinned = parse(claimFile), receipt = parse(receiptFile);
+          return typeof job.expectedRunId === "string" &&
+            !!job.expectedRunId.trim() &&
+            job.expectedRunId === job.expectedRunId.trim() &&
+            pinned && JSON.stringify(pinned.key) === JSON.stringify(key) &&
+            typeof pinned.workspace === "string" && !!pinned.workspace.trim() &&
+            pinned.workspace === pinned.workspace.trim() &&
+            pinned.host === (process.env.PASEO_HOST || null) &&
+            typeof pinned.model === "string" && !!pinned.model.trim() &&
+            typeof pinned.effort === "string" && !!pinned.effort.trim() &&
+            typeof pinned.attempt === "string" &&
+            /^[0-9a-f-]{36}$/.test(pinned.attempt) &&
+            receipt && receipt.attempt === pinned.attempt &&
+            receipt.runId === job.expectedRunId;
+        } catch {
+          return false;
+        }
+      }
+      if (!existingRunValid()) {
+        return {
+          state: "blocked",
+          reason:
+            "Existing coordinator claim or receipt is unavailable or mismatched.",
+        };
+      }
+      if (job.expectedRunId !== undefined && !existsSync(checkout)) {
+        return {
+          state: "blocked",
+          reason: "Existing coordinator checkout is unavailable.",
+        };
+      }
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       const jobFile = join(dir, "job.json");
       const base = existsSync(jobFile)
@@ -245,9 +288,6 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
         ["rev-parse", "refs/remotes/origin/" + base],
         checkout,
       );
-      const revision = createHash("sha256").update(
-        JSON.stringify([job.root, job.request, job.accepted]),
-      ).digest("hex");
       const config = { repo, number, revision, base, baseline, branch };
       once(join(dir, "job.json"), JSON.stringify(config) + "\n");
       const settings = resolveConfig(checkout, baseline, {
@@ -301,7 +341,33 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
             "The configured coordinator model is unavailable on this route.",
         };
       }
-      function matchingWorkspaces() {
+      // dispatch-once owns the claim format. Its key is stable across workspace
+      // aliases, so inspect that exact claim before provisioning anything.
+      const pinned = existsSync(claimFile) ? parse(claimFile) : undefined;
+      if (existsSync(claimFile)) {
+        const expected = {
+          key,
+          host: process.env.PASEO_HOST || null,
+          model,
+          effort,
+        };
+        if (
+          !pinned || typeof pinned !== "object" ||
+          !Object.entries(expected).every(([k, value]) =>
+            JSON.stringify(pinned[k]) === JSON.stringify(value)
+          ) || typeof pinned.workspace !== "string" ||
+          !pinned.workspace.trim() ||
+          pinned.workspace !== pinned.workspace.trim() ||
+          typeof pinned.attempt !== "string" ||
+          !/^[0-9a-f-]{36}$/.test(pinned.attempt)
+        ) {
+          return {
+            state: "blocked",
+            reason: "Invalid or mismatched coordinator claim.",
+          };
+        }
+      }
+      function workspaceList() {
         const workspaces = json("paseo", [
           "workspace",
           "ls",
@@ -310,40 +376,63 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
         ]);
         const list = Array.isArray(workspaces)
           ? workspaces
-          : workspaces.workspaces;
+          : workspaces?.workspaces;
         if (!Array.isArray(list)) throw new Error("Workspace list unavailable");
-        return list.filter((w) =>
-          w.cwd && resolve(w.cwd) === checkout && w.isolation === "local"
+        return list;
+      }
+      const isLocalCheckout = (w) =>
+        w && typeof w === "object" && typeof w.cwd === "string" &&
+        resolve(w.cwd) === checkout && w.isolation === "local";
+      let list = workspaceList();
+      let workspace;
+      if (pinned) {
+        const records = list.filter((w) =>
+          w && w.workspaceId === pinned.workspace
         );
-      }
-      let matches = matchingWorkspaces();
-      if (matches.length === 0) {
-        const owner = claim(join(dir, "workspace.claim"));
-        if (owner) {
-          try {
-            json("paseo", [
-              "workspace",
-              "create",
-              "--isolation",
-              "local",
-              "--path",
-              checkout,
-              "--background",
-              "--json",
-            ]);
-          } catch {}
+        if (!records.length) return { state: "running" };
+        if (records.length !== 1 || !isLocalCheckout(records[0])) {
+          return {
+            state: "blocked",
+            reason:
+              "Pinned Paseo workspace does not match the isolated checkout.",
+          };
         }
-        matches = matchingWorkspaces();
-        if (matches.length === 0) return { state: "running" };
+        workspace = pinned.workspace;
+      } else {
+        let matches = list.filter(isLocalCheckout);
+        if (matches.length === 0) {
+          const owner = claim(join(dir, "workspace.claim"));
+          if (owner) {
+            try {
+              json("paseo", [
+                "workspace",
+                "create",
+                "--isolation",
+                "local",
+                "--path",
+                checkout,
+                "--background",
+                "--json",
+              ]);
+            } catch {}
+          }
+          list = workspaceList();
+          matches = list.filter(isLocalCheckout);
+          if (matches.length === 0) return { state: "running" };
+        }
+        if (
+          matches.length !== 1 || typeof matches[0].workspaceId !== "string" ||
+          !matches[0].workspaceId.trim() ||
+          matches[0].workspaceId !== matches[0].workspaceId.trim()
+        ) {
+          return {
+            state: "blocked",
+            reason:
+              "Expected exactly one local Paseo workspace for the isolated checkout.",
+          };
+        }
+        workspace = matches[0].workspaceId;
       }
-      if (matches.length !== 1 || !matches[0].workspaceId) {
-        return {
-          state: "blocked",
-          reason:
-            "Expected exactly one local Paseo workspace for the isolated checkout.",
-        };
-      }
-      const workspace = matches[0].workspaceId;
       const args = [
         helper,
         "--repo",
@@ -365,6 +454,13 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
         "--wait-ms",
         "0",
       ];
+      if (!existingRunValid()) {
+        return {
+          state: "blocked",
+          reason:
+            "Existing coordinator claim or receipt is unavailable or mismatched.",
+        };
+      }
       const dispatch = () => json("node", args);
       let handoff = dispatch();
       const runId = handoff.runId;
