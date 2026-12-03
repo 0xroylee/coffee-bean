@@ -47,12 +47,11 @@ export function createDeliveryQueue(
       "ALTER TABLE implementation_guidance ADD COLUMN state TEXT NOT NULL DEFAULT 'sent'",
     );
   }
-  // Older versions permanently stopped after sending this recoverable notice.
-  // Existing jobs are the durable authorization; keep their run and receipts.
+  // Recover this workspace error whether its blocked notice was sent or not.
+  // The old notice has its own receipt; preserve the authorized run and start receipt.
   db.prepare(`UPDATE implementation_jobs
     SET state='running', reason=NULL, notified=0, final_notice=NULL, next_at=0
-    WHERE state='blocked' AND reason=? AND run_id IS NOT NULL AND trim(run_id)<>''
-      AND notified=1 AND final_notice='sent'`).run(WORKSPACE_AMBIGUITY);
+    WHERE state='blocked' AND reason=? AND run_id IS NOT NULL AND trim(run_id)<>''`).run(WORKSPACE_AMBIGUITY);
   const row = (root) =>
     db.prepare("SELECT * FROM implementation_jobs WHERE root=?").get(root);
   const active = new Map();

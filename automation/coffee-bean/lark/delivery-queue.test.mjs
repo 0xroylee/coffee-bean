@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -31,6 +32,11 @@ const backend = {
   async advance(job) {
     calls++;
     if (job.root === "root8") assert.equal(job.expectedRunId, "run-8");
+    if (["pending-block", "pre-notice"].includes(job.root)) {
+      const runId = job.root + "-run";
+      assert.equal(job.expectedRunId, runId);
+      return { state: "review-ready", runId, prUrl: "https://github.com/org/repo/pull/9" };
+    }
     assert.ok(["root", "root2", "root3", "root6", "root8"].includes(job.root));
     return outcome;
   },
@@ -318,12 +324,13 @@ messages.push({
   text: "already sent",
 });
 messages.push({ root: "root8", event: "legacy-blocked", text: "already sent" });
-// Do not revive unrelated failures, absent run IDs, or uncertain receipts.
+// Only this workspace error with a stored run may recover.
 for (
   const [root, reason, runId, finalNotice] of [
     ["terminal", "Review attempts exhausted.", "terminal-run", "sent"],
     ["no-run", workspaceReason, null, "sent"],
-    ["pending-block", workspaceReason, "pending-run", "pending"],
+    ["pending-block", workspaceReason, "pending-block-run", "pending"],
+    ["pre-notice", workspaceReason, "pre-notice-run", null],
   ]
 ) {
   db.prepare(
@@ -337,18 +344,30 @@ for (
       "blocked",
       runId,
       reason,
-      1,
+      root === "pre-notice" ? 0 : 1,
       "sent",
       finalNotice,
     );
 }
+const blockedEvent = "implementation-blocked-" + createHash("sha256")
+  .update(workspaceReason).digest("hex").slice(0, 16);
+for (const root of ["pending-block", "pre-notice"]) {
+  messages.push({ root, event: "implementation-start-v1", text: "already sent" });
+  receipts.set(root + ":implementation-start-v1", { state: "sent", sentAt: 100 });
+}
+messages.push({ root: "pending-block", event: blockedEvent, text: "pending" });
+receipts.set("pending-block:" + blockedEvent, { state: "pending" });
 await queue.close();
 db.close();
 db = new DatabaseSync(file);
 queue = open();
-for (const root of ["terminal", "no-run", "pending-block"]) {
+for (const root of ["terminal", "no-run"]) {
   assert.equal(queue.status(root).state, "blocked");
 }
+for (const root of ["pending-block", "pre-notice"]) {
+  assert.equal(queue.status(root).state, "running");
+}
+db.prepare("UPDATE implementation_jobs SET next_at=? WHERE root IN ('pending-block','pre-notice')").run(Date.now() + 60000);
 assert.equal(queue.status("root8").issueUrl, issue.url);
 assert.equal(queue.status("root8").startNotification, "sent");
 outcome = { state: "running", runId: "different-run" };
@@ -389,6 +408,21 @@ assert.equal(
   ).length,
   1,
 );
+db.prepare("UPDATE implementation_jobs SET next_at=0 WHERE root IN ('pending-block','pre-notice')").run();
+await queue.reconcile();
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+await queue.reconcile();
+for (const root of ["pending-block", "pre-notice"]) {
+  assert.equal(queue.status(root).state, "review-ready");
+  assert.equal(queue.status(root).runId, root + "-run");
+  assert.equal(queue.status(root).finalNotification, "sent");
+  assert.equal(messages.filter((m) => m.root === root && m.event === "implementation-start-v1").length, 1);
+  assert.equal(messages.filter((m) => m.root === root && m.event === blockedEvent).length, root === "pending-block" ? 1 : 0);
+  assert.equal(messages.filter((m) => m.root === root && m.event === "implementation-pr-v1").length, 1);
+}
 await queue.close();
 db.close();
 rmSync(dir, { recursive: true, force: true });
