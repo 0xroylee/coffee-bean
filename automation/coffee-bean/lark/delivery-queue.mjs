@@ -1,6 +1,9 @@
 import { isAbsolute } from "node:path";
 import { createHash } from "node:crypto";
 
+const GUIDANCE_EVENT = "implementation-guidance-v1";
+const GUIDANCE_TEXT = "如需我實作、驗證並建立 PR，請在此討論串回「開始實作」。";
+
 // The delivery backend is responsible for reconciling its own durable external work.
 export function createDeliveryQueue(
   { db, issues, requester, send, receipt, stateDir, backend },
@@ -107,11 +110,9 @@ export function createDeliveryQueue(
     } catch {
       return;
     }
-    const receipt = await send(
-      root,
-      "implementation-guidance-v1",
-      "如需我實作、驗證並建立 PR，請在此討論串回「開始實作」。",
-    );
+    recordGuidance(root, await send(root, GUIDANCE_EVENT, GUIDANCE_TEXT));
+  }
+  function recordGuidance(root, receipt) {
     const timestamp = Number(receipt.sentAt);
     const confirmed = receipt.state === "sent" && Number.isFinite(timestamp) &&
       timestamp > 0;
@@ -123,6 +124,17 @@ export function createDeliveryQueue(
     )
       .run(root, confirmed ? timestamp : null, confirmed ? "sent" : "pending");
   }
+  async function loadGuide(root) {
+    const getGuide = () => db.prepare(
+      "SELECT sent_at,state FROM implementation_guidance WHERE root=?",
+    ).get(root);
+    let guide = getGuide();
+    if (!guide && receipt(root, GUIDANCE_EVENT)) {
+      recordGuidance(root, await send(root, GUIDANCE_EVENT, GUIDANCE_TEXT));
+      guide = getGuide();
+    }
+    return guide;
+  }
   async function fromMessage(root, msg) {
     if (msg.text.trim().normalize("NFKC") !== "開始實作") return false;
     // Record rejected and early events too, so a replay cannot acquire authority later.
@@ -131,14 +143,12 @@ export function createDeliveryQueue(
         msg.id,
       ).changes
     ) return true;
-    const guide = db.prepare(
-      "SELECT sent_at,state FROM implementation_guidance WHERE root=?",
-    ).get(root);
     const timestamp = Number(msg.raw.createTime);
     if (
       msg.author.userId !== requester ||
       !Number.isFinite(timestamp) || timestamp <= 0
     ) return true;
+    const guide = await loadGuide(root);
     if (!guide) {
       // For older filed issues, ask for a fresh deliberate command after guidance.
       await guidance(root);
@@ -160,6 +170,9 @@ export function createDeliveryQueue(
   }
   function status(root) {
     const job = row(root);
+    const guide = job ? null : db.prepare(
+      "SELECT state FROM implementation_guidance WHERE root=?",
+    ).get(root);
     return job
       ? {
         state: job.state,
@@ -170,8 +183,8 @@ export function createDeliveryQueue(
         startNotification: job.start_notice,
         finalNotification: job.final_notice,
       }
-      : db.prepare("SELECT state FROM implementation_guidance WHERE root=?")
-          .get(root)?.state === "pending"
+      : (guide?.state === "pending" ||
+        (!guide && receipt(root, GUIDANCE_EVENT) === "pending"))
       ? {
         state: "guidance-pending",
         issueUrl: issues.row(root)?.url ?? null,

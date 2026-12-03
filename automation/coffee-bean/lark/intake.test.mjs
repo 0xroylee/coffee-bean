@@ -26,6 +26,7 @@ oldDb.close();
 const remote = []; // Synthetic Lark Reply API. Never performs a network request.
 const seen = [];
 let loseReply = false;
+let loseGuidance = false;
 let timestamp = Date.now();
 async function start(github) {
   const handlers = new Map(), pending = [];
@@ -56,8 +57,9 @@ async function start(github) {
       }
       assert.equal(req.headers.get("authorization"), "Bearer fixture-token");
       remote.push({ path: url.pathname, body });
-      if (loseReply) {
+      if (loseReply || (loseGuidance && JSON.parse(body.content).text.startsWith("如需我實作"))) {
         loseReply = false;
+        loseGuidance = false;
         throw new Error("connection dropped after remote acceptance");
       }
       return Response.json({
@@ -537,7 +539,7 @@ const deliveryConfig = {
     repo: tracker.repo,
     async advance(job) {
       deliveryCalls++;
-      assert.equal(job.root, "om_delivery");
+      assert.ok(["om_delivery", "om_recovery_sent"].includes(job.root));
       return {
         state: "review-ready",
         runId: "fixture-run",
@@ -600,6 +602,63 @@ assert.equal(deliveryCalls, 1);
 seen.push(
   "only the original requester can start delivery in its confirmed thread; replay survives restart",
 );
+// Reproduce a crash after the bridge claim and before the queue row is saved.
+await b.emit("om_recovery", { content: "Implement another feature" });
+await b.emit("om_recovery_goal", { rootId: "om_recovery", content: "The second feature works" });
+loseGuidance = true;
+await b.emit("om_recovery_confirm", { rootId: "om_recovery", content: "確認，只建 Issue" });
+await b.close();
+const recoveryDb = new DatabaseSync(join(tmp, hash, "receipts.sqlite"));
+assert.equal(recoveryDb.prepare("DELETE FROM implementation_guidance WHERE root=?").run("om_recovery").changes, 1);
+recoveryDb.close();
+b = await start(deliveryConfig);
+const recoveryReplies = () => remote.filter((r) => r.path.endsWith("/om_recovery/reply"));
+const guidanceReplies = () => recoveryReplies().filter((r) => JSON.parse(r.body.content).text.startsWith("如需我實作"));
+const pendingReplies = () => recoveryReplies().filter((r) => JSON.parse(r.body.content).text.includes("發送狀態待核對"));
+assert.equal(b.deliveryStatus("om_recovery")?.state, "guidance-pending");
+const recoveryCalls = deliveryCalls;
+await b.emit("om_recovery_go", { rootId: "om_recovery", content: "開始實作" });
+assert.equal(pendingReplies().length, 1);
+assert.equal(guidanceReplies().length, 1);
+assert.equal(deliveryCalls, recoveryCalls);
+assert.throws(() => b.startDelivery("om_recovery"), /previously authorized/);
+const recoveryCount = remote.length;
+await b.close();
+b = await start(deliveryConfig);
+await b.emit("om_recovery_go", { rootId: "om_recovery", content: "開始實作" });
+assert.equal(remote.length, recoveryCount);
+await b.emit("om_recovery_again", { rootId: "om_recovery", content: "開始實作" });
+assert.equal(pendingReplies().length, 1);
+assert.equal(guidanceReplies().length, 1);
+assert.equal(deliveryCalls, recoveryCalls);
+assert.equal(b.deliveryStatus("om_recovery").state, "guidance-pending");
+seen.push("claimed guidance recovers as pending on the first fresh command across restart");
+// A saved bridge receipt with its timestamp restores normal ordering after a crash.
+await b.emit("om_recovery_sent", { content: "Implement a third feature" });
+await b.emit("om_recovery_sent_goal", { rootId: "om_recovery_sent", content: "The third feature works" });
+await b.emit("om_recovery_sent_confirm", { rootId: "om_recovery_sent", content: "確認，只建 Issue" });
+const sentGuidanceTime = timestamp;
+await b.close();
+const sentRecoveryDb = new DatabaseSync(join(tmp, hash, "receipts.sqlite"));
+assert.equal(sentRecoveryDb.prepare("DELETE FROM implementation_guidance WHERE root=?").run("om_recovery_sent").changes, 1);
+sentRecoveryDb.close();
+b = await start(deliveryConfig);
+const sentRecoveryGuidance = () => remote.filter((r) => r.path.endsWith("/om_recovery_sent/reply") && JSON.parse(r.body.content).text.startsWith("如需我實作"));
+const callsBeforeSentRecovery = deliveryCalls;
+await b.emit("om_recovery_sent_stale", { rootId: "om_recovery_sent", content: "開始實作", createTime: sentGuidanceTime });
+assert.equal(deliveryCalls, callsBeforeSentRecovery);
+assert.throws(() => b.startDelivery("om_recovery_sent"), /previously authorized/);
+await b.emit("om_recovery_sent_fresh", { rootId: "om_recovery_sent", content: "開始實作", createTime: sentGuidanceTime + 1 });
+await b.reconcile();
+assert.equal(deliveryCalls, callsBeforeSentRecovery + 1);
+assert.equal(sentRecoveryGuidance().length, 1);
+await b.close();
+b = await start(deliveryConfig);
+await b.emit("om_recovery_sent_fresh", { rootId: "om_recovery_sent", content: "開始實作", createTime: sentGuidanceTime + 1 });
+await b.reconcile();
+assert.equal(deliveryCalls, callsBeforeSentRecovery + 1);
+assert.equal(sentRecoveryGuidance().length, 1);
+
 const boardRoots = await rootCount();
 await b.close();
 console.log(

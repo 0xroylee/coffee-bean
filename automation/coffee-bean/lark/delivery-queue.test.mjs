@@ -261,6 +261,46 @@ assert.equal(
   ).length,
   1,
 );
+// A claimed guidance send can outlive the derived guidance row across a crash.
+for (const root of ["root5", "root6", "root7"]) {
+  db.prepare("INSERT INTO intake_questions VALUES(?,'github','owner')").run(root);
+  messages.push({ root, event: "implementation-guidance-v1", text: "already accepted" });
+}
+receipts.set("root5:implementation-guidance-v1", { state: "pending" });
+receipts.set("root6:implementation-guidance-v1", { state: "sent", sentAt: 100 });
+receipts.set("root7:implementation-guidance-v1", { state: "sent" });
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+const beforeRecoveryCalls = calls;
+assert.equal(queue.status("root5")?.state, "guidance-pending");
+assert.equal(db.prepare("SELECT count(*) AS n FROM implementation_guidance WHERE root='root5'").get().n, 0);
+await queue.fromMessage("root5", msg("recovery-wrong", "stranger"));
+await queue.fromMessage("root5", msg("recovery-invalid", "owner", "開始實作", 0));
+assert.equal(db.prepare("SELECT count(*) AS n FROM implementation_guidance WHERE root='root5'").get().n, 0);
+await queue.fromMessage("root5", msg("recovery-first"));
+assert.equal(messages.filter((m) => m.root === "root5" && m.event === "implementation-guidance-pending-v1").length, 1);
+assert.throws(() => queue.resume("root5"), /previously authorized/);
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+await queue.fromMessage("root5", msg("recovery-first"));
+await queue.fromMessage("root5", msg("recovery-again"));
+assert.equal(queue.status("root5").state, "guidance-pending");
+assert.equal(messages.filter((m) => m.root === "root5" && m.event === "implementation-guidance-pending-v1").length, 1);
+assert.equal(messages.filter((m) => m.root === "root5" && m.event === "implementation-guidance-v1").length, 1);
+assert.equal(calls, beforeRecoveryCalls);
+await queue.fromMessage("root6", msg("sent-too-early", "owner", "開始實作", 100));
+assert.throws(() => queue.resume("root6"), /previously authorized/);
+await queue.fromMessage("root6", msg("sent-fresh"));
+assert.equal(queue.resume("root6").state, "queued");
+assert.equal(messages.filter((m) => m.root === "root6" && m.event === "implementation-guidance-v1").length, 1);
+await queue.fromMessage("root7", msg("sent-no-time"));
+assert.equal(queue.status("root7").state, "guidance-pending");
+assert.throws(() => queue.resume("root7"), /previously authorized/);
+assert.equal(messages.filter((m) => m.root === "root7" && m.event === "implementation-guidance-pending-v1").length, 1);
 await queue.close();
 db.close();
 rmSync(dir, { recursive: true, force: true });
