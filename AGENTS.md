@@ -6,6 +6,8 @@ Use the [feature map](docs/feature-map.md) to find an outcome, entry point or ev
 
 For new delivery work, use the [default delivery path](README.md#default-delivery-path). Bring the same confirmed issue brief into Paseo kickoff.
 
+When publishing a PR to skill-mono, use [label-pr-by-area](skills/label-pr-by-area/SKILL.md). Use `module:skills` for the bundled skill collection and `module:coffee-bean` for the automation package when each is affected. Use `feature:<id>` for a changed capability in the feature map. Create missing labels in these namespaces as needed for the PR.
+
 ## Make the change
 
 - Derive setup, acceptance checks and evidence from the target project. Keep stack-specific helpers conditional. Verify reusable workflow changes against a different kind of project before treating them as general defaults.

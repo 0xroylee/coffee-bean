@@ -1,0 +1,4 @@
+interface:
+  display_name: "Label a PR by area"
+  short_description: "Label a pull request by affected modules and features"
+  default_prompt: "Use $label-pr-by-area to label this PR by its changed modules and features and show the evidence for each label."
