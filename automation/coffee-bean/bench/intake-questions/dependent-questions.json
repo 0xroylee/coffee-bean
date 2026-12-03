@@ -1,0 +1,8 @@
+{
+  "prompt": "Intake only: prepare the brief for fixture/product#17. Ask me about open product decisions.",
+  "issue": "Issue 17: The event booking page needs a policy for the last seat. When all seats are gone, the choices are Sold out (end the booking) or Waitlist (allow sign-up). A waitlist would require a notification channel, Email or SMS. All remaining requirements and permissions are settled.",
+  "answers": [
+    {"options":["Sold out","Waitlist"], "choose":"Sold out"},
+    {"options":["Email","SMS"], "choose":"Email", "requires":{"decision":0,"value":"Waitlist"}}
+  ]
+}

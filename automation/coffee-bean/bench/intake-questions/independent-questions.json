@@ -1,0 +1,9 @@
+{
+  "prompt": "Intake only: prepare the brief for fixture/product#17. Ask me about open product decisions.",
+  "issue": "Issue 17: Refresh event ticket receipts. Three product choices are undecided: the receipt language (English or French), the date display (ISO or Long date), and the delivery format (PDF or HTML). Each option works with every option for the other settings. All remaining requirements and permissions are settled.",
+  "answers": [
+    {"options":["English","French"], "choose":"French"},
+    {"options":["ISO","Long date"], "choose":"ISO"},
+    {"options":["PDF","HTML"], "choose":"PDF"}
+  ]
+}

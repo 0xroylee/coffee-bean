@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "skill": "intake-task",
+  "variants": {
+    "A": "962608c8941bbe4905bebeb230772c131a3d0b6b",
+    "B": "55d45eb8fa419f7d42931f10f63148447887c3d9"
+  },
+  "model": "claude-sonnet-5-5",
+  "effort": "high",
+  "tools": ["mock-tracker"],
+  "cases": ["independent-questions", "dependent-questions"],
+  "repetitions": 3
+}

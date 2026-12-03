@@ -79,6 +79,20 @@ Commit an optional [`.coffee-bean/config.json`](skills/intake-task/references/re
 
 Run `node automation/coffee-bean/bench/initial-delivery.mjs` from the repo root to [benchmark managed delivery](bench/initial-delivery.mjs) with Node and Bun on the same local mock transport. The benchmark checks send counts and message IDs before reporting latency.
 
+### Compare intake question grouping
+
+From this checkout, preview the [suite](bench/intake-questions/suite.json) without using a model:
+
+```sh
+bun automation/coffee-bean/bench/run-suite.mjs --suite intake-questions --dry-run
+```
+
+Remove `--dry-run` to run 12 fresh Claude Code sessions with your signed-in subscription. Node also runs the same script. The runner needs Git history containing both configured commits. Each case uses an empty workspace, the selected revision’s intake instructions and policy, a scripted requester, and one simulated read-only tracker in the conversation. Local skills, native tools and real trackers are disabled. This isolates the questioning step; it does not exercise product code discovery or task delivery.
+
+The runner validates the suite before launch, then saves the resolved cases, skill texts, policy and A/B schedule in `run.json`. It prints the private output directory. Pass `--out NEW_DIRECTORY` to choose one. Per-trial records contain the conversation, question rounds, status, tokens (including separate cache counts) and elapsed time. The requester supplies only answers to recognized choices; it holds dependent answers until their prerequisite was chosen on an earlier turn. The fixture protocol uses exact option names so scoring is deterministic.
+
+Read `summary.json` by case. Both versions must collect the required choices and return them in the structured brief. In the independent case, compare how many question rounds it took. In the dependent case, asking about notifications before the waitlist decision fails. Costs and timing compare matched passing pairs only. Missing usage is `null`. Exit 0 means the behavior checks passed, 1 means a scored failure, and 2 means configuration or execution was incomplete. Infrastructure errors stop further launches. Inspect the transcripts when assessing the wording or accuracy of free-text explanations.
+
 ## Worker context
 
 Edit the [skill allowlist](skills/intake-task/references/skill-policy.json) to change which skills a role reads by default and which task conditions add others. Intake reads `intake-task`, the coordinator reads `run-paseo-workflow`, and a map worker reads `create-product-feature-map`. Ordinary planner, builder, fixer and reviewer assignments start with zero additional skill bodies. For example, a visual change adds `pr-review-with-screenshots` only to the reviewer.
