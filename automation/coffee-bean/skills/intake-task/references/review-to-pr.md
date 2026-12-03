@@ -39,6 +39,8 @@ node "$intake_skill/scripts/open-reviewed-pr.mjs" --check-only \
 
 Check that the authorized commit contains the exact reviewed tree on the recorded baseline. Push that commit to the unit's recorded branch. Use a normal push and reconcile any conflicting or uncertain remote result. Retain the current review report and full commit SHA in the run record.
 
+Prepare the PR body under the delivery PR body rule in `finish.md` of `run-paseo-workflow`.
+
 From the coordinator host, use the installed intake skill and an authenticated GitHub CLI. Supply the real base branch, the unit branch, and the English PR body with the review and check results. For a fork, add `--head-repo OWNER/REPO`.
 
 ```sh
