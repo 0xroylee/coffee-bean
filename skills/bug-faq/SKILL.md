@@ -1,17 +1,17 @@
 ---
 name: bug-faq
-description: Find or record a known bug by symptom, with a verified fix, reproduction and prevention check. Use when investigating a recurrence or preserving what a confirmed incident taught the team.
+description: Look up a recurring symptom in the bug FAQ or record a confirmed incident and its prevention check.
 ---
 
 # Bug FAQ
 
-**Look up** when diagnosing a familiar symptom. Search the repo's troubleshooting guide by symptom, error text and affected feature ID. Check the entry's trigger and affected versions against the current checkout before recommending its fix. Report differences.
+**Look up** a familiar symptom by searching the troubleshooting guide for its error text, trigger or feature ID. Compare affected versions and conditions with this checkout. Report the matching fix or the difference that needs investigation. Lookup and diagnosis are read-only.
 
-**Record** a confirmed incident in the existing troubleshooting guide, or create `docs/bug-faq.md`. Use one searchable question per failure mechanism. Give enough detail for another agent to distinguish it from a similar symptom.
+**Record** an incident when requested or assigned. Update the existing troubleshooting guide, or create `docs/bug-faq.md`. Match by cause and trigger. Keep distinct causes under separate searchable questions, even when the error text matches.
 
 - **What fails?** State the user action, affected feature or version, trigger, expected result and observed result.
 - **How do we confirm it?** Give the smallest safe reproduction or existing evidence on the affected surface. Quote only the decisive output. Remove credentials and personal data.
 - **Why, and what fixed it?** State the evidence that isolates the cause. Link the owning change or code path, and the original check on the fixed revision. Distinguish a temporary workaround from a verified fix.
 - **How do we prevent a repeat?** Prefer an existing regression test, invariant, validation rule or reproducible check. Link it and state what failure it detects. Label a proposed guard as proposed until it exists.
 
-When reproduction, cause or fix remains unverified, mark that field **unconfirmed**, give the next discriminating check, and keep any workaround qualified. Update the same entry as evidence arrives. Match entries by cause and trigger, preserve different causes that share an error string, and leave an accurate entry byte-identical. Validate links and redact raw logs. Keep lookup and diagnosis read-only. Write entries when recording is requested or included in the unit's ownership. Product fixes and new guards follow the task's scope.
+Mark an unverified reproduction, cause or fix **unconfirmed** and give the next check that could settle it. Update the entry as evidence arrives. Leave an accurate entry byte-identical. Validate links and redact raw logs. Product fixes and new guards follow the task's scope.

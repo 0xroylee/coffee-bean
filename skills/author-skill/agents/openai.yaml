@@ -1,0 +1,4 @@
+interface:
+  display_name: "Author a skill"
+  short_description: "Create or improve a skill and check when it applies"
+  default_prompt: "Use $author-skill to create or revise this agent skill and verify its trigger and outcome."

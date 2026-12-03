@@ -11,6 +11,8 @@ The command blocks until the pass ends. Exit 0 means the pass ran, even if it re
 
 ## Manifest
 
+List the screens, roles and viewports for this review. On repeat passes, change the manifest and use `--only` for affected screens. Keep one command across passes. If a flow needs actions the manifest cannot express, keep its separate script with the run.
+
 ```json
 {
   "baseUrl": "http://127.0.0.1:3000",
@@ -40,6 +42,8 @@ The command blocks until the pass ends. Exit 0 means the pass ran, even if it re
 - `viewports` limits a screen to the named viewports. `fullPage` defaults to `true`.
 
 ## Output in `--out`
+
+Read `summary.md` first. Inspect all listed PNGs on the first pass. On repeat passes open the new, changed or flagged shots it lists. Confirm each reported layout defect against its screenshot.
 
 - `results.json` records the following for each shot: `id`, `viewport`, `width`, `height`, `deviceScaleFactor`, `url`, `file`, `sha256`, the HTTP `status`, `consoleErrors`, `findings`, `error`, `change` (`new`, `changed`, `same` or `error`), `changed` and `carried`.
 - `summary.md` shows counts, the PNGs to open and findings grouped by shot.

@@ -1,6 +1,8 @@
 # Working in skill-mono
 
-Start with the matching row in the [feature map](docs/feature-map.md). Follow its entry point and evidence link. Use the [README](README.md) for installation and invocation.
+When creating or changing any bundled skill, follow [author-skill](skills/author-skill/SKILL.md). This includes the Coffee Bean skills.
+
+Use the [feature map](docs/feature-map.md) to find an outcome, entry point or evidence. Use the [README](README.md) for installation and invocation.
 
 For new delivery work, use the [default delivery path](README.md#default-delivery-path). Bring the same confirmed issue brief into Paseo kickoff.
 
@@ -10,7 +12,7 @@ For new delivery work, use the [default delivery path](README.md#default-deliver
 
 - State the observable outcome. Edit the skill or stage reference that owns the decision. Keep the entry point short and link shared rules from their owner.
 - Check the callers before changing a skill name, feature ID, verdict or worker contract. For worker changes, check both the [Codex profile](agents/codex/feature-map-sync.toml) and [Claude Code profile](agents/claude/feature-map-sync.md). For invocation changes, check the skill's metadata and [Claude settings](.claude/settings.json).
-- Simplify one instruction at a time. Keep a removal when the required behavior still holds. When a mapped outcome, entry point, check or relationship changes, follow the [map sync procedure](skills/run-paseo-workflow/references/implement.md#sync-an-existing-product-map) before freezing the candidate. Map review is read-only. An explicit sync owns only the assigned map pages.
+- When a mapped outcome, entry point, check or relationship changes, follow the [map sync procedure](skills/run-paseo-workflow/references/implement.md#sync-an-existing-product-map) before freezing the candidate. Map review is read-only. An explicit sync owns only the assigned map pages.
 
 ## Verify the decision
 

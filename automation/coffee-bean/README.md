@@ -85,7 +85,7 @@ Edit the [skill allowlist](skills/intake-task/references/skill-policy.json) to c
 
 | Allowlisted source | Entries |
 | --- | --- |
-| This repo and its installed skills | `intake-task`, `run-paseo-workflow`, `create-product-feature-map`, `design-automation-flow`, `pr-review-with-screenshots`, `bug-faq`, `review-skill` (explicit skill review), `init-agents` (explicit setup) |
+| This repo and its installed skills | `intake-task`, `run-paseo-workflow`, `create-product-feature-map`, `design-automation-flow`, `pr-review-with-screenshots`, `bug-faq`, `author-skill` (skill creation or edits), `review-skill` (explicit skill review), `init-agents` (explicit setup) |
 | [Matt Pocock’s skills](https://github.com/mattpocock/skills/tree/fe3b143d813e0d9f0b22531e4e4c5f239745d643/skills), trusted local copies or pinned upstream | `grilling`, `codebase-design` |
 | [Cursor pstack](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack), pinned checkout or remote file | `pstack-never-block-on-the-human`, `pstack-idempotency`, `pstack-prototype` (playbook), `pstack-statechart`, `pstack-blast-radius`, `pstack-benchmark-checklist` (explicit comparison) |
 

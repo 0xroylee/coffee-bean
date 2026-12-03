@@ -66,6 +66,10 @@ If you already keep this repo somewhere else, use that path in the update comman
 
 For CodeGraph and a project feature map, follow the [Workdesk installation prompt](https://github.com/0xroylee/skill-mono/blob/main/docs/install-workdesk.md). It runs the [project setup script](scripts/setup-project.mjs) from the product checkout and verifies the resulting map.
 
+## Create or improve a skill
+
+Every new or revised bundled skill follows the [authoring guideline](skills/author-skill/SKILL.md). In Codex, try `$author-skill Improve intake-task so a status question stays in chat.` In Claude Code use `/author-skill`. Check the intended request alongside one that should take a different route.
+
 <details>
 <summary>Benchmark examples, run records and other skills</summary>
 

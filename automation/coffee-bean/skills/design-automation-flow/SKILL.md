@@ -1,13 +1,11 @@
 ---
 name: design-automation-flow
-description: Design an event-driven, scheduled or manually triggered automation with explicit ownership, failure handling and a dry-run acceptance scenario. Use during intake or planning when the deliverable is an automation flow.
+description: Design an automation’s triggers, effects, recovery and dry-run checks during intake or planning.
 ---
 
 # Design an automation flow
 
-Start with the user's outcome and the system that owns the result. Inspect the target project's existing triggers, queues, checks and records. Reuse them. Ask only about choices whose answers change the behavior.
-
-Specify only what the target project needs to run and inspect the flow.
+Name the requested outcome and the system that owns it. Reuse the project's triggers, queues and records. Resolve open choices with the requester when they change the behavior.
 
 - **Trigger.** Name the event or schedule, eligible inputs, source of truth and stable input ID. For schedules include timezone and missed runs.
 - **Steps.** For each step give its ID, relevant parameters, observable result and next step for each outcome. Identify the owner, destination and authorization of each external effect. Include any human decision and resume event.
