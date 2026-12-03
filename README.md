@@ -42,12 +42,36 @@ For **local delivery**, confirm with `I confirm this brief. Implement, test and 
 
 On the computer that runs Paseo, install the skills for Codex and Claude Code. Keep the `skill-mono` folder here. Both apps use files from this folder.
 
-**First install** — run from any directory:
+**1. Check prerequisites.** You need `git` and Codex, Claude Code or both on this computer.
+
+**2. Install** — run from any directory:
 
 ```sh
 git clone https://github.com/0xroylee/skill-mono.git "$HOME/Sites/skill-mono" &&
   "$HOME/Sites/skill-mono/scripts/install-skills.sh" all
 ```
+
+**3. Check the install** — confirm both apps can see every skill:
+
+```sh
+for pair in "Codex:${CODEX_HOME:-$HOME/.codex}" "Claude Code:${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; do
+  missing=
+  for skill in "$HOME"/Sites/skill-mono/skills/*/SKILL.md; do
+    name=${skill%/SKILL.md}; name=${name##*/}
+    [ -f "${pair#*:}/skills/$name/SKILL.md" ] || missing="$missing $name"
+  done
+  if [ -z "$missing" ]; then echo "${pair%%:*}: all skill-mono skills available"; else echo "${pair%%:*}: missing$missing"; fi
+done
+```
+
+The install worked when you see:
+
+```text
+Codex: all skill-mono skills available
+Claude Code: all skill-mono skills available
+```
+
+If a line says `missing`, run the installer again and read any `Conflict` lines. See **Update** below for `--backup-existing`.
 
 The clone uses `main`. To try a change that is still in a PR, add `--branch BRANCH_NAME` to `git clone`, using the branch shown on that PR.
 
