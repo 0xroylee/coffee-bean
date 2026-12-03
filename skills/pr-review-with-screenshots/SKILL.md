@@ -1,6 +1,6 @@
 ---
 name: pr-review-with-screenshots
-description: Review a UI change or design prototype using screenshots tied to the candidate, affected user flows and target platforms. Includes Paseo Electron capture guidance.
+description: Review a visible UI change or design prototype using screenshots of the affected user flows.
 ---
 
 # Review visible behavior
@@ -19,13 +19,13 @@ Start with the affected action and the viewport or state most likely to fail. Ad
 
 For regressions, match baseline and candidate route, data, viewport, theme, scroll, fonts and motion state. Use an existing baseline or an authorized separate copy. Record intentional differences and missing baselines. For new screens, compare against acceptance criteria.
 
-Inspect every screenshot from the running app. Keep full originals and label crops. For clipping, wrapping, contrast or target-size defects, pair the screenshot with a measurement and the design rule. Verify the fixture can produce the reported state. Exercise the action when reachability, focus or motion matters. Use the project's required before/after measurements for performance claims.
+Inspect the running app’s screenshots for the selected states. With the capture tool, use its pass summary to select images. Keep full originals and label crops. For clipping, wrapping, contrast or target-size defects, pair the screenshot with a measurement and the design rule. Verify the fixture can produce the reported state. Exercise the action when reachability, focus or motion matters. Use the project's required before/after measurements for performance claims.
 
 Only for the Paseo application itself, consult `docs/qa.md`, `docs/design.md`, `docs/browser-capture-harness.md` and the theme tokens in `packages/app/src/styles/theme.ts`. Guest compositor and keyboard boundaries require real Electron evidence. Use the capture harness in an authorized external copy, preserving parking geometry and focus behavior.
 
 ## Capture with the tool
 
-For a web UI with Playwright in the target project, list screens, roles and viewports in a JSON manifest. Then run the [capture tool](references/capture-tool.md) with one blocking command. Do not write per-pass capture or comparison scripts. On later passes, change only the manifest and use `--only` for the affected screens. Read `summary.md` first. It lists every shot on the first pass and only changed or flagged shots after that. Open only the listed PNGs and confirm each layout finding against its screenshot. Its `<id>__<viewport>.png` names and `results.json` replace the file naming below. Script a flow the manifest cannot express separately and keep it with the run.
+For a web UI with Playwright in the target project, use the [manifest and capture command](references/capture-tool.md). Follow the summary on each pass and keep the tool’s filenames and results. For manual captures use the naming below.
 
 ## Report
 

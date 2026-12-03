@@ -66,6 +66,14 @@ If you already keep this repo somewhere else, use that path in the update comman
 
 For CodeGraph and a project feature map, follow the [Workdesk installation prompt](https://github.com/0xroylee/skill-mono/blob/main/docs/install-workdesk.md). It runs the [project setup script](scripts/setup-project.mjs) from the product checkout and verifies the resulting map.
 
+## Create or improve a skill
+
+Every new or revised bundled skill follows the [authoring guideline](skills/author-skill/SKILL.md). In Codex, try `$author-skill Improve intake-task so a status question stays in chat.` In Claude Code use `/author-skill`. Check the intended request alongside one that should take a different route.
+
+## Label a pull request
+
+Run `$label-pr-by-area Label <PR URL> by affected modules and features` in Codex, or `/label-pr-by-area` in Claude Code. Use “suggest labels” for a read-only preview. The [labeling guide](skills/label-pr-by-area/SKILL.md) traces labels to the diff and preserves existing labels.
+
 <details>
 <summary>Benchmark examples, run records and other skills</summary>
 

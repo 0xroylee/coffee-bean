@@ -37,6 +37,17 @@ test('late UI evidence adds one skill to this reviewer and stays local to its co
   assert.deepEqual(selected(...need), [skill.name]);
 });
 
+test('skill edits select author-skill for writers while explicit reviews select review-skill', () => {
+  for (const role of ['builder', 'fixer']) {
+    const [guide] = selected(role, '--need', 'author-skill', '--from', repoSkills);
+    assert.equal(guide.name, 'author-skill');
+    assert.ok(guide.instructions.includes('name: author-skill'));
+    assert.deepEqual(selected(role, '--loaded', 'author-skill', '--need', 'author-skill'), []);
+  }
+  assert.deepEqual(selected('reviewer', '--need', 'review-skill'), ['review-skill']);
+  assert.notEqual(run('reviewer', '--need', 'author-skill').status, 0);
+});
+
 test('external on-demand skills resolve in host root order; missing skills emit no partial packet', t => {
   const root = mkdtempSync(join(tmpdir(), 'coffee-skills-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));

@@ -1,6 +1,6 @@
 ---
 name: review-skill
-description: Review an existing agent skill or compare two revisions when the requester explicitly asks. Identify behavior that breaks its intended outcome and a case that can verify it.
+description: Give a read-only assessment of an agent skill or compare two revisions on explicit request.
 ---
 
 # Review a skill
@@ -11,4 +11,4 @@ Check a realistic request through the usual entry point. Include a nearby case w
 
 For each finding, give the triggering request, expected behavior, actual evidence and the smallest check that would reproduce it. Cite the instruction, output or run that shows the mismatch. A broken reference or a contradictory instruction can be confirmed from the files. A prediction about how an agent might respond is an **untested risk** until a run demonstrates it. If the evidence meets the requirement, say so. Group findings with the same cause.
 
-Suggest a narrow fix for confirmed findings. When edits are requested, use the host's skill-authoring workflow and recheck the original case. For a comparison, apply the [run comparison procedure](../run-paseo-workflow/references/compare-runs.md) to both versions. Score behavior first; compare tokens and time across passing runs.
+Suggest a narrow fix for confirmed findings. If the requester also wants edits, use [author-skill](../author-skill/SKILL.md) for that work and recheck the original case. For a revision comparison, use the [run comparison procedure](../run-paseo-workflow/references/compare-runs.md). Compare cost and time only for runs that meet the behavioral requirements.

@@ -1,6 +1,6 @@
 ---
 name: init-agents
-description: Initialize or refresh a repository's AGENTS.md with its actual delivery, reuse, regression, invariant and CodeGraph practices. Use when explicitly asked to set up repository instructions.
+description: Initialize or refresh a repository’s AGENTS.md and CodeGraph index on explicit request.
 ---
 
 # Initialize repository instructions
@@ -9,7 +9,7 @@ Create or refresh the target repo's root `AGENTS.md` and initialize its local Co
 
 ## Ground the guide
 
-Inspect the working diff, existing root and nested guides, contributor/design docs, manifests, CI, one production path with its tests, and one historical fix. Use the repo's names, entry points and commands. Extend the section that owns a rule or link its canonical source. Preserve the author's wording and stricter local policy. Resolve material conflicts before weakening a constraint.
+Start with the existing instructions and working diff. Verify claims about commands against the manifest or CI, and claims about behavior against the relevant production path, test or historical fix. Use the repo's terms. Extend the section that owns a rule or link its canonical source. Preserve the author's wording and resolve conflicts with stricter local policy.
 
 ## Set up CodeGraph
 

@@ -12,6 +12,8 @@
     "skill-mono": {
       "installed": true,
       "files": {
+        "author-skill": "skills/author-skill/SKILL.md",
+        "label-pr-by-area": "skills/label-pr-by-area/SKILL.md",
         "intake-task": "automation/coffee-bean/skills/intake-task/SKILL.md",
         "run-paseo-workflow": "skills/run-paseo-workflow/SKILL.md",
         "create-product-feature-map": "skills/create-product-feature-map/SKILL.md",
@@ -46,6 +48,14 @@
     }
   },
   "onDemand": {
+    "label-pr-by-area": {
+      "roles": ["coordinator"],
+      "when": "A request or the base repository calls for suggesting or applying PR labels by changed module or feature."
+    },
+    "author-skill": {
+      "roles": ["builder", "fixer"],
+      "when": "The assignment creates a bundled agent skill or changes its triggers, instructions or resources."
+    },
     "grilling": {
       "roles": ["intake"],
       "when": "An unanswered requester decision changes scope, acceptance or permission."

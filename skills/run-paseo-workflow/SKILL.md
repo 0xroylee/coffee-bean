@@ -1,6 +1,6 @@
 ---
 name: run-paseo-workflow
-description: Deliver a confirmed task through Paseo with a design-only, implementation or independent review route, including replanning for unresolved fixes.
+description: Run or resume confirmed design, implementation or independent review in Paseo, or compare workflow runs.
 ---
 
 # Run Paseo workflow
@@ -9,17 +9,15 @@ Invoke `/run-paseo-workflow` in Claude Code, `$run-paseo-workflow` in Codex, or 
 
 ## Route the request
 
-For a new delivery task, start at the target repo's GitHub issue and use the [intake procedure](../intake-task/SKILL.md) through confirmation. If invoked here directly, perform that intake in place and continue here once confirmed. Reuse a previously confirmed brief and its authorization. General questions and status checks go directly to the coordinator.
+Start a new delivery with the target repo's issue. If invoked directly, use [intake](../intake-task/SKILL.md) in place, then continue on confirmation. Reuse the same confirmed brief and permissions. Record the request class at kickoff and use the target project's entry points and checks.
 
-Use the target project's language, setup, supported entry points and checks. Select evidence for the actual change (for example, an API response, CLI exit status, data invariant, document link or UI screenshot).
-
-Record the request class at kickoff. For a question, the coordinator answers directly. For a review, freeze the named candidate, dispatch one independent reviewer and report findings. For implementation, plan → build → freeze and review → correct or replan → finish.
-
-When the implementation brief includes a PR, follow the [Coffee Bean loop](../intake-task/references/review-to-pr.md) from the first freeze through publication. Resume at the recorded stage.
-
-For an explicit workflow comparison, read [Compare runs](references/compare-runs.md) before the first trial. A question about an existing comparison can be answered from its recorded evidence.
-
-For **design only**, dispatch the plan role with the confirmed brief, validate its design and acceptance scenarios, and finish. For an automation, supply [design-automation-flow](../design-automation-flow/SKILL.md) to the planner. Build, deploy, schedule or enable a live trigger only when authorized for that action.
+| Request | Completion |
+| --- | --- |
+| Question or status | The coordinator answers from the available evidence. |
+| Design only | Dispatch the planner. Return its validated design and acceptance scenarios. For automation design, supply [design-automation-flow](../design-automation-flow/SKILL.md). |
+| Review only | Freeze the named candidate. Return one independent reviewer's findings and verdict. |
+| Implementation | Plan, build, freeze, review and correct or replan. Deliver the reviewed result. For an authorized PR, follow the [Coffee Bean loop](../intake-task/references/review-to-pr.md) from first freeze through publication. |
+| Workflow comparison | Use [Compare runs](references/compare-runs.md) before the first trial. |
 
 ## Roles
 
@@ -38,19 +36,19 @@ Keep one coordinator per run. Return to the recorded owner on resume. The coordi
 
 ## Stage references
 
-Read the reference for the current stage. Resolve named skills on the worker's host and give Pi a readable path. For optional pstack methods, read only the linked upstream file from a matching checkout or the pinned source. Give offline workers a readable file or the scoped instructions. If unavailable, use the stage's local procedure and report any evidence gap. Paseo owns the selected roles, budget, permissions and verdict.
+Read the reference for the active stage. At launch, use [worker context](references/worker-context.md) to resolve required skills and optional methods on the worker’s host. Paseo owns roles, budgets, permissions and verdicts.
 
 | When | Read and act |
 | --- | --- |
 | Kickoff or resume | [Kickoff](references/kickoff.md) and [boundaries](references/safety-boundaries.md) §§1–2. Record the owner, authorization, workspace, budgets and coordinator checks. |
 | Worker launch | [Launch gate](references/launch-gate.md). Start a fresh worker per attempt. Verify the token and effective route before sending work. |
-| Plan | [Plan](references/plan.md). Use `codebase-design` for an interface change. Otherwise record the module-design N/A reason. |
+| Plan | [Plan](references/plan.md). Select the planner and validate the plan. |
 | Build | [Implement](references/implement.md) and boundaries §3. Parallel units need disjoint files and isolated worktrees. Serialize import codemods. |
-| Review or correct | [Review](references/review.md) and boundaries §4. A changed candidate needs a new verdict. After at most two fixes, hand unresolved blockers to a linked sub-issue and replan, then end the unit. Build the replan only on the requester's words. |
+| Review or correct | [Review](references/review.md) and boundaries §4. Freeze the candidate and apply the verdict, correction limit and sub-issue handoff. |
 | Timeout or failed attempt | [Recovery](references/recovery.md). Reconcile the existing worker before retrying. |
 | Finish or publish | [Finish](references/finish.md) and boundaries §7. Accept only the current attempt's evidence. |
 
-Copy the applicable boundary sections into assignments. Record coordinator edits permitted by §2 and disclose them to the reviewer. Commits, pushes and PRs require user authorization. Shared-branch merges, deployment and live-system calls each require separate explicit authorization. Use [STE rules](references/ste-rules.md) when editing boundary text.
+Copy the applicable boundary sections into assignments. Record coordinator edits permitted by §2 and disclose them to the reviewer. Commits, pushes and PRs require user authorization. Shared-branch merges, deployment and live-system calls each require separate explicit authorization. A design-only run ends before building, scheduling or enabling a trigger. Use [STE rules](references/ste-rules.md) when editing boundary text.
 
 Run records live under `~/.local/state/paseo-plan-build-review/<run>/`. `PASEO` means the CLI resolved at kickoff.
 
