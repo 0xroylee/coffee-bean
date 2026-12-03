@@ -110,6 +110,13 @@ export function createIssueFlow(db, send, tracker, requester, namespace) {
   ) {
     db.exec('ALTER TABLE github_intake ADD COLUMN summary_sent_at INTEGER');
   }
+  if (
+    !db.prepare('PRAGMA table_info(github_intake)').all().some((column) =>
+      column.name === 'summary_message_id'
+    )
+  ) {
+    db.exec('ALTER TABLE github_intake ADD COLUMN summary_message_id TEXT');
+  }
   const row = (root) =>
     db.prepare('SELECT * FROM github_intake WHERE root=?').get(root);
   const enabledFor = (user) =>
@@ -201,6 +208,30 @@ export function createIssueFlow(db, send, tracker, requester, namespace) {
           '請先告訴我你希望看到什麼結果，再核對我貼出的 GitHub Issue 摘要。',
         );
       }
+      if (!task.confirmed && !task.summary_message_id) {
+        db.prepare(
+          'INSERT OR IGNORE INTO github_early_confirmations VALUES(?,?)',
+        ).run(root, msg.id);
+        return send(
+          root,
+          'github-summary-id-missing-' + msg.id,
+          '無法核對先前摘要的訊息。請重新回覆驗收條件，收到新的摘要後再確認。',
+        );
+      }
+      const parent = msg.raw.replyToMessageId;
+      if (
+        !task.confirmed && parent && parent !== root &&
+        parent !== task.summary_message_id
+      ) {
+        db.prepare(
+          'INSERT OR IGNORE INTO github_early_confirmations VALUES(?,?)',
+        ).run(root, msg.id);
+        return send(
+          root,
+          'github-wrong-parent-' + msg.id,
+          '這則確認引用的不是最新摘要。請直接回覆最新摘要，或在原討論串不引用其他訊息回「確認，只建 Issue」。',
+        );
+      }
       db.prepare('UPDATE github_intake SET confirmed=1 WHERE root=?').run(root);
       let result;
       try {
@@ -227,7 +258,7 @@ export function createIssueFlow(db, send, tracker, requester, namespace) {
     const stamp = Number(msg.raw.createTime);
     if (!Number.isFinite(stamp)) return;
     db.prepare(
-      'UPDATE github_intake SET accepted=?,accepted_at=?,summary_key=?,summary_sent=0,summary_sent_at=NULL WHERE root=? AND confirmed=0 AND (summary_key IS NULL OR accepted_at<? OR (accepted_at=? AND summary_key<?))',
+      'UPDATE github_intake SET accepted=?,accepted_at=?,summary_key=?,summary_sent=0,summary_sent_at=NULL,summary_message_id=NULL WHERE root=? AND confirmed=0 AND (summary_key IS NULL OR accepted_at<? OR (accepted_at=? AND summary_key<?))',
     ).run(text, stamp, key, root, stamp, stamp, key);
     if (row(root).summary_key !== key) return;
     const receipt = await send(
@@ -239,8 +270,8 @@ export function createIssueFlow(db, send, tracker, requester, namespace) {
     );
     if (receipt.state === 'sent') {
       db.prepare(
-        'UPDATE github_intake SET summary_sent=1,summary_sent_at=? WHERE root=? AND summary_key=? AND confirmed=0',
-      ).run(receipt.sentAt, root, key);
+        'UPDATE github_intake SET summary_sent=1,summary_sent_at=?,summary_message_id=? WHERE root=? AND summary_key=? AND confirmed=0',
+      ).run(receipt.sentAt, receipt.messageId, root, key);
     }
   }
   return { begin, answer, row, enabledFor };

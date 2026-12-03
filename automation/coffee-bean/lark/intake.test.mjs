@@ -86,12 +86,14 @@ async function start(github) {
       content = 'Prepare a README change',
       createTime = ++timestamp,
       senderType,
+      replyToMessageId,
     } = {},
   ) {
     await handlers.get('message')({
       chatId,
       messageId,
       rootId,
+      replyToMessageId,
       senderId,
       content,
       chatType: 'group',
@@ -472,6 +474,58 @@ await b.emit('om_upgrade_new_confirm', {
 assert.equal(created.length, countBeforeUpgrade + 1);
 seen.push(
   'unconfirmed legacy summaries without a timestamp require a fresh summary',
+);
+// A confirmation quoting an obsolete summary cannot approve its replacement.
+await b.emit('om_parent', { content: 'Export a report' });
+await b.emit('om_parent_csv', { rootId: 'om_parent', content: 'Export CSV' });
+const oldSummaryId = 'om_fixture_ack_' + remote.length;
+await b.emit('om_parent_json', { rootId: 'om_parent', content: 'Export JSON' });
+const newSummaryId = 'om_fixture_ack_' + remote.length;
+await b.close();
+b = await start(config);
+const countBeforeParent = created.length;
+await b.emit('om_parent_stale', {
+  rootId: 'om_parent',
+  content: '確認，只建 Issue',
+  replyToMessageId: oldSummaryId,
+});
+assert.equal(
+  created.length,
+  countBeforeParent,
+  'quoting the old summary must not authorize the new brief',
+);
+assert.match(lastText(), /不是最新摘要/);
+await b.emit('om_parent_unknown', {
+  rootId: 'om_parent',
+  content: '確認，只建 Issue',
+  replyToMessageId: 'om_unknown',
+});
+assert.equal(
+  created.length,
+  countBeforeParent,
+  'unknown quoted messages must not authorize the brief',
+);
+await b.emit('om_parent_valid', {
+  rootId: 'om_parent',
+  content: '確認，只建 Issue',
+  replyToMessageId: newSummaryId,
+});
+assert.equal(created.length, countBeforeParent + 1);
+assert.match(created.at(-1).body, /Export JSON/);
+await b.close();
+b = await start(config);
+await b.emit('om_parent_valid', {
+  rootId: 'om_parent',
+  content: '確認，只建 Issue',
+  replyToMessageId: newSummaryId,
+});
+assert.equal(
+  created.length,
+  countBeforeParent + 1,
+  'replaying the valid confirmation never creates a duplicate',
+);
+seen.push(
+  'quoted approvals must target the latest summary across restart and replay',
 );
 const boardRoots = await rootCount();
 await b.close();
