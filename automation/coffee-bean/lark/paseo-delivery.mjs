@@ -577,13 +577,7 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
           if (
             item.type !== "assistant_message" || typeof item.text !== "string"
           ) return false;
-          const treeLines = [
-            ...item.text.matchAll(/^Reviewed-tree:\s*(\S+)\s*$/gm),
-          ].map((match) => match[1]);
-          const hasVerdict = /^VERDICT:/m.test(item.text);
-          return treeLines.includes(release.tree) ||
-            (treeLines.length === 0 &&
-              (hasVerdict || /^Reviewed-tree:/m.test(item.text)));
+          return /^VERDICT:/m.test(item.text);
         })
         : [];
       const latest = relevant.at(-1)?.text;

@@ -48,7 +48,8 @@ async function send(root, event, text) {
     messages.push({ root, event, text });
     receipts.set(
       key,
-      event === "implementation-pr-v1" && root === "root"
+      ((event === "implementation-pr-v1" && root === "root") ||
+          (event === "implementation-guidance-v1" && root === "root4"))
         ? { state: "pending" }
         : { state: "sent", sentAt: 100 },
     );
@@ -224,6 +225,41 @@ assert.equal(
     m.root === "root3" && m.event === "implementation-pr-v1"
   ).length,
   0,
+);
+db.prepare("INSERT INTO intake_questions VALUES('root4','github','owner')")
+  .run();
+const callsBeforePending = calls;
+await queue.fromMessage("root4", msg("pending-first"));
+assert.equal(queue.status("root4").state, "guidance-pending");
+assert.equal(queue.status("root4").guidanceNotification, "pending");
+await queue.fromMessage("root4", msg("pending-second"));
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root4" && m.event === "implementation-guidance-pending-v1"
+  ).length,
+  1,
+);
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+await queue.fromMessage("root4", msg("pending-second"));
+await queue.fromMessage("root4", msg("pending-third"));
+await queue.reconcile();
+assert.equal(queue.status("root4").state, "guidance-pending");
+assert.equal(calls, callsBeforePending);
+assert.throws(() => queue.resume("root4"), /previously authorized/);
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root4" && m.event === "implementation-guidance-v1"
+  ).length,
+  1,
+);
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root4" && m.event === "implementation-guidance-pending-v1"
+  ).length,
+  1,
 );
 await queue.close();
 db.close();

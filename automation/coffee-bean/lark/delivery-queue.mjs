@@ -33,6 +33,15 @@ export function createDeliveryQueue(
       "ALTER TABLE implementation_jobs ADD COLUMN final_notice TEXT; UPDATE implementation_jobs SET final_notice='pending' WHERE notified=1",
     );
   }
+  if (
+    !db.prepare("PRAGMA table_info(implementation_guidance)").all().some((c) =>
+      c.name === "state"
+    )
+  ) {
+    db.exec(
+      "ALTER TABLE implementation_guidance ADD COLUMN state TEXT NOT NULL DEFAULT 'sent'",
+    );
+  }
   const row = (root) =>
     db.prepare("SELECT * FROM implementation_jobs WHERE root=?").get(root);
   const active = new Map();
@@ -103,10 +112,16 @@ export function createDeliveryQueue(
       "implementation-guidance-v1",
       "如需我實作、驗證並建立 PR，請在此討論串回「開始實作」。",
     );
-    if (receipt.state === "sent" && receipt.sentAt) {
-      db.prepare("INSERT OR IGNORE INTO implementation_guidance VALUES(?,?)")
-        .run(root, receipt.sentAt);
+    const timestamp = Number(receipt.sentAt);
+    const confirmed = receipt.state === "sent" && Number.isFinite(timestamp) &&
+      timestamp > 0;
+    if (!["sent", "pending"].includes(receipt.state)) {
+      throw new Error("Invalid guidance receipt.");
     }
+    db.prepare(
+      "INSERT OR IGNORE INTO implementation_guidance(root,sent_at,state) VALUES(?,?,?)",
+    )
+      .run(root, confirmed ? timestamp : null, confirmed ? "sent" : "pending");
   }
   async function fromMessage(root, msg) {
     if (msg.text.trim().normalize("NFKC") !== "開始實作") return false;
@@ -117,7 +132,7 @@ export function createDeliveryQueue(
       ).changes
     ) return true;
     const guide = db.prepare(
-      "SELECT sent_at FROM implementation_guidance WHERE root=?",
+      "SELECT sent_at,state FROM implementation_guidance WHERE root=?",
     ).get(root);
     const timestamp = Number(msg.raw.createTime);
     if (
@@ -127,6 +142,14 @@ export function createDeliveryQueue(
     if (!guide) {
       // For older filed issues, ask for a fresh deliberate command after guidance.
       await guidance(root);
+      return true;
+    }
+    if (guide.state === "pending") {
+      await send(
+        root,
+        "implementation-guidance-pending-v1",
+        "先前的實作指引訊息發送狀態待核對，目前尚未開始實作。請聯絡主機管理者人工核對 Lark 訊息紀錄；核對前不會啟動工作。",
+      );
       return true;
     }
     if (timestamp <= guide.sent_at) return true;
@@ -146,6 +169,13 @@ export function createDeliveryQueue(
         reason: job.reason,
         startNotification: job.start_notice,
         finalNotification: job.final_notice,
+      }
+      : db.prepare("SELECT state FROM implementation_guidance WHERE root=?")
+          .get(root)?.state === "pending"
+      ? {
+        state: "guidance-pending",
+        issueUrl: issues.row(root)?.url ?? null,
+        guidanceNotification: "pending",
       }
       : null;
   }
