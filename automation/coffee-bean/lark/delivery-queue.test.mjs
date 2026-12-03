@@ -30,7 +30,7 @@ const backend = {
   repo: "org/repo",
   async advance(job) {
     calls++;
-    assert.ok(["root", "root2"].includes(job.root));
+    assert.ok(["root", "root2", "root3"].includes(job.root));
     return outcome;
   },
 };
@@ -61,6 +61,7 @@ const open = () =>
     issues,
     requester: "owner",
     send,
+    receipt: (root, event) => receipts.get(root + ":" + event)?.state ?? null,
     stateDir: dir,
     backend,
   });
@@ -71,34 +72,34 @@ const msg = (id, user = "owner", text = "開始實作", time = 101) => ({
   text,
   raw: { createTime: time },
 });
-assert.equal(queue.fromMessage("root", msg("early")), true);
-assert.throws(() => queue.enqueue("root"), /confirmed/);
+assert.equal(await queue.fromMessage("root", msg("early")), true);
+assert.throws(() => queue.resume("root"), /previously authorized/);
 issue = {
   ...issue,
   confirmed: 1,
   url: "https://github.com/org/repo/issues/42",
 };
 await queue.guidance("root");
-assert.equal(queue.fromMessage("root", msg("early")), true);
-assert.equal(queue.fromMessage("root", msg("other", "stranger")), true);
+assert.equal(await queue.fromMessage("root", msg("early")), true);
+assert.equal(await queue.fromMessage("root", msg("other", "stranger")), true);
 assert.equal(
-  queue.fromMessage("root", msg("ambiguous", "owner", "開始實作嗎")),
+  await queue.fromMessage("root", msg("ambiguous", "owner", "開始實作嗎")),
   false,
 );
 assert.equal(
-  queue.fromMessage("root", msg("before", "owner", "開始實作", 100)),
+  await queue.fromMessage("root", msg("before", "owner", "開始實作", 100)),
   true,
 );
 for (const value of ["bad", Infinity, -1, 0]) {
-  queue.fromMessage(
+  await queue.fromMessage(
     "root",
     msg("invalid-" + value, "owner", "開始實作", value),
   );
   assert.equal(queue.status("root"), null);
 }
-assert.equal(queue.fromMessage("root", msg("valid")), true);
-assert.equal(queue.fromMessage("root", msg("valid")), true);
-assert.equal(queue.fromMessage("root", msg("duplicate")), true);
+assert.equal(await queue.fromMessage("root", msg("valid")), true);
+assert.equal(await queue.fromMessage("root", msg("valid")), true);
+assert.equal(await queue.fromMessage("root", msg("duplicate")), true);
 await queue.reconcile();
 assert.equal(calls, 1);
 assert.equal(queue.status("root").runId, "run-1");
@@ -151,6 +152,15 @@ db = new DatabaseSync(file);
 queue = open();
 await queue.reconcile();
 assert.equal(queue.status("root").finalNotification, "pending");
+// A crash after the Lark claim but before updating the queue must reuse the
+// receipt without rechecking or sending a second message.
+db.prepare(
+  "UPDATE implementation_jobs SET notified=0,final_notice=NULL,next_at=0 WHERE root='root'",
+).run();
+const callsBeforeReceiptRecovery = calls;
+await queue.reconcile();
+assert.equal(calls, callsBeforeReceiptRecovery);
+assert.equal(queue.status("root").finalNotification, "pending");
 assert.equal(
   messages.filter((m) => m.event === "implementation-pr-v1").length,
   1,
@@ -161,7 +171,13 @@ assert.equal(
 );
 db.prepare("INSERT INTO intake_questions VALUES('root2','github','owner')")
   .run();
-queue.enqueue("root2");
+// A previously filed issue without guidance consumes the first command and
+// asks for a fresh deliberate command instead of silently dropping it.
+await queue.fromMessage("root2", msg("old-filed-command"));
+assert.equal(queue.status("root2"), null);
+await queue.fromMessage("root2", msg("old-filed-command"));
+assert.equal(queue.status("root2"), null);
+await queue.fromMessage("root2", msg("fresh-filed-command"));
 await queue.reconcile();
 assert.equal(queue.status("root2").finalNotification, "sent");
 assert.equal(queue.status("root2").startNotification, null);
@@ -185,9 +201,30 @@ assert.equal(
 );
 db.prepare("UPDATE intake_questions SET kind='install-demo' WHERE root='root'")
   .run();
-assert.equal(queue.enqueue("root").issue_url, issue.url);
-issue = { ...issue, url: null };
-assert.throws(() => queue.enqueue("root"), /confirmed/);
+assert.equal(queue.resume("root").issue_url, issue.url);
+// Before the first PR reply is claimed, a restart must revalidate the PR.
+db.prepare("INSERT INTO intake_questions VALUES('root3','github','owner')")
+  .run();
+await queue.guidance("root3");
+await queue.fromMessage("root3", msg("closed-pr-command"));
+failFinal = true;
+await queue.reconcile();
+assert.equal(queue.status("root3").state, "review-ready");
+assert.equal(queue.status("root3").finalNotification, null);
+await queue.close();
+db.close();
+db = new DatabaseSync(file);
+queue = open();
+db.prepare("UPDATE implementation_jobs SET next_at=0 WHERE root='root3'").run();
+outcome = { state: "blocked", reason: "The PR is closed." };
+await queue.reconcile();
+assert.equal(queue.status("root3").state, "blocked");
+assert.equal(
+  messages.filter((m) =>
+    m.root === "root3" && m.event === "implementation-pr-v1"
+  ).length,
+  0,
+);
 await queue.close();
 db.close();
 rmSync(dir, { recursive: true, force: true });

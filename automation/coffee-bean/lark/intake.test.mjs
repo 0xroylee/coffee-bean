@@ -547,6 +547,7 @@ const deliveryConfig = {
   },
 };
 b = await start(deliveryConfig);
+assert.throws(() => b.startDelivery("om_parent"), /previously authorized/);
 await b.emit("om_delivery", { content: "Implement a feature" });
 await b.emit("om_delivery_early", {
   rootId: "om_delivery",

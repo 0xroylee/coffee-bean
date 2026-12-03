@@ -41,6 +41,7 @@ flowchart TD
 
 | Path | Coverage |
 | --- | --- |
+| Lark request to reviewed PR | A live request created [issue #34](https://github.com/0xroylee/skill-mono/issues/34). After the requester authorized delivery, the host passed the confirmed brief to Paseo. The reviewed [PR #38](https://github.com/0xroylee/skill-mono/pull/38) was verified on GitHub and its link was read back from the original Lark thread. The Lark start command and restart cases also have [automated coverage](lark/intake.test.mjs). |
 | Issue to PR | A supervised live run went from [issue #17](https://github.com/0xroylee/skill-mono/issues/17) to [PR #21](https://github.com/0xroylee/skill-mono/pull/21). The PR contained the exact version the reviewer passed. The controller handled permissions, the commit, push and PR. |
 | Lost reply | Separate live Paseo tests recovered the original run after a lost launch reply and confirmed the original assignment after a lost send reply. Concurrent confirmations and missing evidence also have [automated tests with a simulated dispatcher](test/dispatch-once.test.mjs). |
 | Fix and review again | The live issue passed its first review. A live run that needs a fix, and one that reaches the two-fix limit and opens a sub-issue, are still untested. |

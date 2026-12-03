@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 // The delivery backend is responsible for reconciling its own durable external work.
 export function createDeliveryQueue(
-  { db, issues, requester, send, stateDir, backend },
+  { db, issues, requester, send, receipt, stateDir, backend },
 ) {
   if (!stateDir) return null;
   if (!isAbsolute(stateDir)) {
@@ -80,6 +80,18 @@ export function createDeliveryQueue(
       .run(root, task.url, task.request, task.accepted);
     return row(root);
   }
+  function resume(root) {
+    const job = row(root);
+    if (!job) {
+      throw new Error("No previously authorized delivery for this root.");
+    }
+    if (!job.notified) {
+      db.prepare("UPDATE implementation_jobs SET next_at=0 WHERE root=?").run(
+        root,
+      );
+    }
+    return row(root);
+  }
   async function guidance(root) {
     try {
       eligible(root);
@@ -96,7 +108,7 @@ export function createDeliveryQueue(
         .run(root, receipt.sentAt);
     }
   }
-  function fromMessage(root, msg) {
+  async function fromMessage(root, msg) {
     if (msg.text.trim().normalize("NFKC") !== "開始實作") return false;
     // Record rejected and early events too, so a replay cannot acquire authority later.
     if (
@@ -109,10 +121,15 @@ export function createDeliveryQueue(
     ).get(root);
     const timestamp = Number(msg.raw.createTime);
     if (
-      msg.author.userId !== requester || !guide ||
-      !Number.isFinite(timestamp) || timestamp <= 0 ||
-      timestamp <= guide.sent_at
+      msg.author.userId !== requester ||
+      !Number.isFinite(timestamp) || timestamp <= 0
     ) return true;
+    if (!guide) {
+      // For older filed issues, ask for a fresh deliberate command after guidance.
+      await guidance(root);
+      return true;
+    }
+    if (timestamp <= guide.sent_at) return true;
     try {
       enqueue(root);
     } catch { /* A reserved command cannot change the brief. */ }
@@ -153,11 +170,21 @@ export function createDeliveryQueue(
       "UPDATE implementation_jobs SET notified=1,final_notice=? WHERE root=?",
     ).run(receipt.state, root);
   }
-  async function advance(root) {
+  async function advance(root, verified = false) {
     let job = row(root);
     if (!job || closed) return;
     try {
-      if (job.state === "review-ready") {
+      if (job.state === "review-ready" && !verified) {
+        // A previous send may have landed before our queue row was updated.
+        const existing = receipt(root, "implementation-pr-v1");
+        if (existing) {
+          db.prepare(
+            "UPDATE implementation_jobs SET notified=1,final_notice=? WHERE root=?",
+          ).run(existing, root);
+          return;
+        }
+        // A definitely-unsent message needs fresh PR and reviewed-head evidence.
+      } else if (job.state === "review-ready") {
         await finalNotice(
           root,
           "implementation-pr-v1",
@@ -224,8 +251,11 @@ export function createDeliveryQueue(
           Date.now() + 5000,
           root,
         );
-      if (result.state !== "running") await advance(root);
-      else if (result.runId && !row(root).start_notice) await startNotice(root);
+      if (result.state !== "running") {
+        await advance(root, result.state === "review-ready");
+      } else if (result.runId && !row(root).start_notice) {
+        await startNotice(root);
+      }
     } catch (error) {
       job = row(root);
       const attempts = job.attempts + 1;
@@ -257,5 +287,5 @@ export function createDeliveryQueue(
     closed = true;
     await Promise.allSettled(active.values());
   }
-  return { enqueue, fromMessage, guidance, reconcile, status, close };
+  return { resume, fromMessage, guidance, reconcile, status, close };
 }

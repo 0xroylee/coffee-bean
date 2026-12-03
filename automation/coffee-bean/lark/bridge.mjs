@@ -77,6 +77,14 @@ export function openBridge(
       issues,
       requester: githubRequester,
       send: status,
+      receipt: (root, event) => {
+        const saved = db.prepare(
+          "SELECT claimed,receipt FROM deliveries WHERE id=?",
+        ).get(
+          digest("status", appId, chatId, root, event),
+        );
+        return saved?.claimed ? (saved.receipt ? "sent" : "pending") : null;
+      },
       stateDir: deliveryStateDir,
       backend: deliveryBackend ??
         {
@@ -138,7 +146,7 @@ export function openBridge(
           : (issues.enabledFor(msg.author.userId) ? "github" : "goal");
         await intake.ask(root, msg.author.userId, kind, msg.text.trim());
       } else {
-        if (queue?.fromMessage(root, msg)) void queue.reconcile();
+        if (await queue?.fromMessage(root, msg)) void queue.reconcile();
         else {
           const result = await intake.answer(root, msg);
           if (queue && result?.url && result.state === "sent") {
@@ -273,7 +281,7 @@ export function openBridge(
     deliveryStatus: (root) => queue?.status(root) ?? null,
     startDelivery: (root) => {
       if (!queue) throw new Error("Delivery is not configured.");
-      return queue.enqueue(root);
+      return queue.resume(root);
     },
     reconcile: () => {
       if (!queue) throw new Error("Delivery is not configured.");

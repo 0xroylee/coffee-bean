@@ -549,7 +549,7 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
         const actualId = actor.Id ?? actor.id ?? actor.agentId;
         const roleSettings = settings.models[role] ?? {};
         if (
-          (actualId && actualId !== id) ||
+          actualId !== id ||
           resolve(actor.Cwd ?? actor.cwd ?? "") !== checkout ||
           !namePattern.test(title) ||
           (roleSettings.model &&
@@ -572,12 +572,37 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
         "100",
         "--json",
       ]);
+      const relevant = Array.isArray(reviewLog.items)
+        ? reviewLog.items.filter((item) => {
+          if (
+            item.type !== "assistant_message" || typeof item.text !== "string"
+          ) return false;
+          const treeLines = [
+            ...item.text.matchAll(/^Reviewed-tree:\s*(\S+)\s*$/gm),
+          ].map((match) => match[1]);
+          const hasVerdict = /^VERDICT:/m.test(item.text);
+          return treeLines.includes(release.tree) ||
+            (treeLines.length === 0 &&
+              (hasVerdict || /^Reviewed-tree:/m.test(item.text)));
+        })
+        : [];
+      const latest = relevant.at(-1)?.text;
+      const verdicts = typeof latest === "string"
+        ? [...latest.matchAll(/^VERDICT:\s*(\S+)\s*$/gm)].map((match) =>
+          match[1]
+        )
+        : [];
+      const trees = typeof latest === "string"
+        ? [...latest.matchAll(/^Reviewed-tree:\s*(\S+)\s*$/gm)].map((match) =>
+          match[1]
+        )
+        : [];
       if (
         (reviewLog.agentId && reviewLog.agentId !== release.reviewerRunId) ||
-        !reviewLog.items?.some((x) =>
-          x.type === "assistant_message" && typeof x.text === "string" &&
-          ("\n" + x.text.trim() + "\n").includes("\n" + review.trim() + "\n")
-        )
+        typeof latest !== "string" || trees.length !== 1 ||
+        trees[0] !== release.tree ||
+        verdicts.length !== 1 || verdicts[0] !== "PASS" ||
+        !("\n" + latest.trim() + "\n").includes("\n" + review.trim() + "\n")
       ) {
         return {
           state: "blocked",
