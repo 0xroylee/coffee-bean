@@ -21,8 +21,14 @@ This file is the single source for every boundary statement in this workflow. Co
 1. The user's words set what the coordinator can do. The run record quotes those words.
 2. The coordinator can implement, commit, push and open a pull request only if the user named that action.
 3. WARNING: Do not merge into a shared branch. Do not deploy. Do not call a live system. These actions need the user's separate and explicit words, each time. "ok" is not such a word.
+   Exception (the owner's decision of 2026-12-03): the coordinator can merge a pull request into the integration branch without the user's words if all these conditions are true:
+   - The pull request is not a draft, has no conflict and has no `hold` label.
+   - The required checks of the head are green.
+   - The repository's review bot reviewed the current head: the review is complete, has no P0 or P1 finding, and gives a confidence of 4 out of 5 or more.
+   - The priority label is P1 or P2. The pull request has no P0 label and no `risk/` label (money, stock, email, access, deletion, migration or workflow).
+   Merge with `gh pr merge --match-head-commit <head sha>`. Do not use `--admin` or `--auto`. Record the conditions, the head and the merge commit in the run record. Every other merge, a promotion, a deployment and a live system call still need the user's words.
 4. The coordinator can create and link the failure sub-issue and record its replan. Honor the user's restrictions on tracker writes. Other issue or pull request writes require the user's authorization.
-5. A plan that the planner accepted does not add authorization. A review that passed does not add authorization.
+5. A plan that the planner accepted does not add authorization. A review that passed does not add authorization, except as the exception in item 3 states.
 
 ## 2. The coordinator
 
