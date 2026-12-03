@@ -42,7 +42,7 @@ This file is the single source for every boundary statement in this workflow. Co
 4. The coordinator runs outside the sandbox only the commands listed at kickoff. If a new command is needed, ask the user first.
 5. CAUTION: Do not send an assignment to a worker before its route is verified. Do not send a second assignment to a worker that has not finished.
 6. Do not read a file that matches `.env*`, except `.env.sample`. Do not print a secret.
-7. Do not grant a new permission to a worker to finish a stage. Report the permission request to the user.
+7. The coordinator answers the permission prompts of the workers that it started. Follow "Wait" in `launch-gate.md`. Allow an input only if the assignment or a standing rule authorizes the input. Deny every other input. Do not leave a permission prompt for the user.
 8. Stop only the agents and servers that this run started. Do not delete a workspace, an unrelated agent, or the daemon.
 
 ## 3. The implementer
