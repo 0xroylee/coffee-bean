@@ -12,6 +12,8 @@ The planner makes no repository edits. Its assignment includes the user's object
 
 **Define success for the requested change before splitting it into tasks.** Name who it serves, what they should be able to do, and the rule or scope limit that matters. If the goal is a product outcome such as fewer abandoned bookings, record the agreed measure, target and time window. Use the agreed outcome to recommend a technical approach and explain how to verify it. If a technical constraint changes what the user gets, bring that product choice back to intake.
 
+Split a unit into stacked units if its diff exceeds about 800 changed runtime lines or spans more than one business module. Exclude generated files, lockfiles and tests from the runtime line count. Give each stacked unit its own PR, review and budget. Name the split, its order and the interfaces between units. For example, split a parser and an import into separate units.
+
 For each relevant case, write **starting condition and user action → expected outcome → how to check it**. Cover success and expected refusals. For a refusal, name what the user sees and which effect must be prevented. State what observation would fail the check. Where a rule has a cutoff, check both sides. See pstack’s [behavior checks](https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/principle-test-behavior-not-implementation/SKILL.md).
 
 For example, suppose the requester chose a “sold out” message when the last seat is taken. The planner can propose making the seat claim and booking one atomic operation, then check the following outcomes.

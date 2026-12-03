@@ -12,6 +12,12 @@ For a confirmed Coffee Bean implementation-to-PR run, follow the [reviewed PR ha
 
 For CI failures, inspect the affected job's steps, logs, annotations and documented timeout. Record the observed cause or mark it unknown. Retry a confirmed transient failure only within the run's existing authorization and retry limit.
 
+### Delivery PR body
+
+The delivery PR body must include the acceptance case table: condition and action → outcome → check, with each result. It must describe supported failures and what each leaves behind. It must include a `## Accepted limits` section. Copy the verified accepted limits from the review brief. Write `None.` if no limit is accepted.
+
+Each accepted limit must name the finding, who accepted it, when, and the reason. The owner or the repo maintainer accepts a limit. A P0 or P1 limit requires the repo maintainer. The coordinator does not accept limits.
+
 ## Token accounting
 
 Report usage by role and by unit from the provider session files; subscription routes have no invoice, so give tokens, not money (Pi's `cost` field is an estimate at API list prices).
