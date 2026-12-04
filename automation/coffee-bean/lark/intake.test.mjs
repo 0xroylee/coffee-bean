@@ -796,6 +796,54 @@ assert.equal(created.length, initialIssues + 2);
 assert.equal(deliveryCalls, initialDispatches);
 seen.push("a teammate clarifies and confirms a Board brief; neither sender can file or dispatch from that thread");
 
+// A requester can send a correction while the model is preparing the first
+// brief. Both messages must reach intake through the real Chat SDK.
+await b.close();
+const modelStarted = Promise.withResolvers();
+const releaseModel = Promise.withResolvers();
+const overlappingAnswers = [];
+b = await start({
+  ...deliveryConfig,
+  async grill({ answer }) {
+    if (answer === null) return refundQuestions;
+    overlappingAnswers.push(answer);
+    if (answer === refundAnswer) {
+      modelStarted.resolve();
+      await releaseModel.promise;
+      return { brief: firstBrief };
+    }
+    assert.equal(answer, revision);
+    return { brief: finalBrief };
+  },
+});
+const overlapRoot = "om_grill_overlap";
+await b.emit(overlapRoot, { content: refundRequest });
+const firstAnswer = reply(overlapRoot, "om_overlap_first", refundAnswer);
+await modelStarted.promise;
+const correction = reply(overlapRoot, "om_overlap_revision", revision);
+const bothAnswers = Promise.allSettled([firstAnswer, correction]);
+// Let the adapter route the second message while the first still owns the thread.
+await new Promise(setImmediate);
+releaseModel.resolve();
+const results = await bothAnswers;
+assert.deepEqual(overlappingAnswers, [refundAnswer, revision], "a busy thread must retain the next requester correction");
+for (const result of results) assert.equal(result.status, "fulfilled");
+const summaryId = (brief) => {
+  const index = remote.findIndex((r) =>
+    r.path.endsWith("/" + overlapRoot + "/reply") && JSON.parse(r.body.content).text.includes(brief)
+  );
+  assert.ok(index >= 0, "the original thread must receive the brief");
+  return "om_fixture_ack_" + (index + 1);
+};
+const issuesBeforeOverlap = created.length;
+await reply(overlapRoot, "om_overlap_old_approval", confirm, { replyToMessageId: summaryId(firstBrief) });
+assert.equal(created.length, issuesBeforeOverlap, "the first brief cannot be filed after a newer answer");
+await reply(overlapRoot, "om_overlap_current_approval", confirm, { replyToMessageId: summaryId(finalBrief) });
+assert.equal(created.length, issuesBeforeOverlap + 1);
+assert.ok(created.at(-1).body.includes(finalBrief));
+assert.ok(!created.at(-1).body.includes(firstBrief));
+seen.push("a revision sent while the model is busy supersedes the first brief and only the latest approval files it");
+
 const boardRoots = await rootCount();
 await b.close();
 console.log(
