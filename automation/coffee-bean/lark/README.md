@@ -145,7 +145,7 @@ npm ci
 npm test
 ```
 
-A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning.
+A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning. By default, short runs use Sonnet 5.5 and long runs use Opus 5.5 as coordinator.
 
 The tests simulate Lark, GitHub, and Paseo using temporary files. No bot credentials are needed. For a change to the conversation, start with [intake](intake.mjs). For retries or PR notifications, start with the [delivery queue](delivery-queue.mjs). The [Paseo worker](paseo-delivery.mjs) starts or resumes an implementation run.
 
