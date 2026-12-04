@@ -24,6 +24,7 @@ export function openBridge(
     channelFactory,
     tracker,
     githubRequester,
+    grill,
     deliveryStateDir,
     deliveryBackend,
   },
@@ -70,7 +71,7 @@ export function openBridge(
     githubRequester,
     digest(appId, chatId),
   );
-  const intake = createIntake(db, status, issues);
+  const intake = createIntake(db, status, issues, grill);
   const queue = deliveryStateDir
     ? createDeliveryQueue({
       db,
@@ -108,7 +109,8 @@ export function openBridge(
     timer = setInterval(tick, 5000);
     timer.unref();
   }
-  async function ingest(thread, msg) {
+  const pending = new Map();
+  function ingest(thread, msg) {
     const source = adapter.decodeThreadId(thread.id);
     if (
       source.chatId !== chatId || msg.raw.chatType !== "group" ||
@@ -117,6 +119,15 @@ export function openBridge(
       (msg.raw.senderType && msg.raw.senderType !== "user") || !msg.text.trim()
     ) return;
     const root = source.rootId;
+    // Keep a reply behind its root or preceding revision, including their Lark receipts.
+    const previous = pending.get(root) ?? Promise.resolve();
+    const next = previous.catch(() => {}).then(() => saveMessage(root, msg));
+    pending.set(root, next);
+    return next.finally(() => {
+      if (pending.get(root) === next) pending.delete(root);
+    });
+  }
+  async function saveMessage(root, msg) {
     const id = digest("message", appId, chatId, msg.id);
     let saved;
     if (root === msg.id && msg.raw.mentionedBot) {
@@ -144,7 +155,7 @@ export function openBridge(
         const kind = msg.text.trim().toLowerCase() === "demo: readme install"
           ? "demo"
           : (issues.enabledFor(msg.author.userId) ? "github" : "goal");
-        await intake.ask(root, msg.author.userId, kind, msg.text.trim());
+        await intake.ask(root, msg.author.userId, kind, msg.text.trim(), msg);
       } else {
         if (await queue?.fromMessage(root, msg)) void queue.reconcile();
         else {
@@ -294,6 +305,7 @@ export function openBridge(
       ).all(),
     async close() {
       if (timer) clearInterval(timer);
+      await Promise.allSettled(pending.values());
       await queue?.close();
       await backend.close();
       db.close();
