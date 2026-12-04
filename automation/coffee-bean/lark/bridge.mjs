@@ -58,6 +58,8 @@ export function openBridge(
   });
   const chat = new Chat({
     userName: "CoffeeBean",
+    // Queue every requester edit in ingest, including those sent while Pi is answering.
+    concurrency: "concurrent",
     adapters: { lark: adapter },
     state: createMemoryState(),
     logger: "error",
