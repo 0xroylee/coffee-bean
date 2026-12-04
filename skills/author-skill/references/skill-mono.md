@@ -6,7 +6,7 @@ Use YAML front matter with `name` matching the directory and a `description` tha
 
 Register the canonical file in `automation/coffee-bean/skills/intake-task/references/skill-policy.json`. Give an on-demand skill the roles that need it and a specific selection condition. A default adds its body to every assignment for that role. Document the user-facing entry point and evidence in `docs/feature-map.md`.
 
-From the checkout, run `node --test automation/coffee-bean/test/skill-scope.test.mjs`. For an on-demand addition, also exercise the selector through the role that needs it. For example, a builder editing a skill should receive the authoring instructions:
+From `automation/coffee-bean`, run `bun test test/skill-scope.test.ts`. For an on-demand addition, also exercise the selector through the role that needs it. For example, a builder editing a skill should receive the authoring instructions from the checkout root:
 
 ```sh
 node skills/intake-task/scripts/skill-scope.mjs builder --need author-skill --from skills

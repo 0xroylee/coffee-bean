@@ -1,0 +1,35 @@
+# Child-process failure coverage
+
+The CLI cells name baseline-recorded scenarios. Library cells name cases in the indicated test.
+`N/A — masked` means Pi returns the same refusal; `G:nonzero` verifies that refusal and state.
+
+| Site | Silent | Stderr NL | Stderr no NL | stdout cap | stderr cap | Missing | Signal | Timeout |
+|---|---|---|---|---|---|---|---|---|
+| Dispatch Paseo | D:s | D:n | D:u | D:o | D:e | D:m | D:k | D:t |
+| Publisher gh | P:s | P:n | P:u | P:o | P:e | P:m | P:k | P:t |
+| Repo-config Git | R:s | R:n | R:u | R:o | R:e | R:m | R:k | N/A — no timeout |
+| Scope Git | S:s | S:n | S:u | S:o | S:e | S:m | S:k | N/A — no timeout |
+| Grill selector | N/A — reports stderr | G:n | G:u | G:o | G:e | G:m | G:k | G:t |
+|Pi|G:nonzero|N/A — masked|N/A — masked|N/A — masked|N/A — masked|G:missing|N/A — masked|G:timeout|
+| Tracker gh | L:T/s | L:T/n | L:T/u | L:T/o | L:T/e | L:T/m | L:T/k | L:T/t |
+| Delivery | L:D/s | L:D/n | L:D/u | L:D/o | L:D/e | L:D/m | L:D/k | L:D/t |
+
+Scenario names use the prefixes below. `s`, `n`, `u`, `o`, `e`, `m`, `k`, and `t` map in
+column order, except where the suffixes are listed explicitly.
+
+- `D`: `dispatch-`; `silent-failure`, `stderr-failure`, `stderr-no-newline-failure`,
+  `enobufs-stdout`, `enobufs-stderr`, `missing-binary`, `signal-failure`, `timeout`.
+- `P`: `publish-`; `silent-failure`, `stderr-failure`, `stderr-no-newline-failure`,
+  `enobufs`, `stderr-enobufs`, `missing-gh`, `signal-failure`, `timeout`.
+- `R`: `repo-config-`; `silent-failure`, `stderr-failure`, `stderr-no-newline-failure`,
+  `stdout-enobufs`, `stderr-enobufs`, `missing-git`, `signal-failure`.
+- `S`: `scope-checkout-`; `nonzero`, `stderr-failure`, `stderr-no-newline-failure`,
+  `stdout-enobufs`, `stderr-enobufs`, `missing-git`, `signal-failure`.
+  The stderr-with-newline scenario is `scope-checkout-stderr-failure`.
+- `G`: the named case in `test/lark/grill-failure-parity.test.ts`; selector suffixes for
+  `n`, `u`, `o`, `e`, `m`, `k`, `t` are `selector`, `selector-stderr-no-newline`,
+  `selector-buffer`, `selector-stderr-buffer`, `selector-missing`, `selector-signal`,
+  `selector-timeout`. The missing case injects a missing absolute executable.
+- `L`: cases in `test/lark/process-parity.test.ts`. `T` is tracker; `D` is delivery for all
+  three of Paseo, Git and gh. Suffixes are `silent`, `newline`, `stderr`, `stdout`,
+  `stderrOverflow`, `missing`, `signal`, `timeout`, respectively. Both Node and Bun run them.

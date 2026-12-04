@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "fatal: cannot change to '/missing-checkout': No such file or directory\nCommand failed: git --no-replace-objects -C /missing-checkout cat-file blob eb55343ae3a4756eb49fee9367d1e870992414b4:pstack/skills/poteto-mode/playbooks/prototype.md\nfatal: cannot change to '/missing-checkout': No such file or directory\n\n"
+}

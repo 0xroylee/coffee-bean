@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "file://<ROOT>/lark/bridge.mjs:36\n  ) throw new Error(\"Missing Lark pilot settings.\");\n          ^\n\nError: Missing Lark pilot settings.\n    at openBridge (file://<ROOT>/lark/bridge.mjs:36:11)\n    at file://<ROOT>/lark/cli.mjs:24:16\n\nNode.js v24.7.0\n"
+}

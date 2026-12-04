@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env cli.mjs listen",
-    "test": "node --test grill-model.test.mjs && node intake.test.mjs && node delivery-queue.test.mjs && node paseo-delivery.test.mjs"
+    "test": "node ../test/parity/check.ts"
   },
   "overrides": {
     "@vercel/oidc": {

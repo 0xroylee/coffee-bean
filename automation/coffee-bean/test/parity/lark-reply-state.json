@@ -1,0 +1,461 @@
+[
+  {
+    "name": "receipts.sqlite",
+    "schema": [
+      {
+        "type": "table",
+        "name": "deliveries",
+        "sql": "CREATE TABLE deliveries(id TEXT PRIMARY KEY, body_hash TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, receipt TEXT, sent_at INTEGER)"
+      },
+      {
+        "type": "table",
+        "name": "github_early_confirmations",
+        "sql": "CREATE TABLE github_early_confirmations (\n    root TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY(root,message_id))"
+      },
+      {
+        "type": "table",
+        "name": "github_intake",
+        "sql": "CREATE TABLE github_intake (\n    root TEXT PRIMARY KEY, repo TEXT NOT NULL, title TEXT NOT NULL, request TEXT NOT NULL,\n    accepted TEXT, accepted_at INTEGER NOT NULL DEFAULT 0, summary_key TEXT, summary_sent INTEGER NOT NULL DEFAULT 0,\n    confirmed INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0, url TEXT, summary_sent_at INTEGER, summary_message_id TEXT)"
+      },
+      {
+        "type": "table",
+        "name": "grill_board_confirmations",
+        "sql": "CREATE TABLE grill_board_confirmations(\n      root TEXT NOT NULL, event TEXT NOT NULL, turn_id TEXT, PRIMARY KEY(root,event))"
+      },
+      {
+        "type": "table",
+        "name": "grill_threads",
+        "sql": "CREATE TABLE grill_threads(root TEXT PRIMARY KEY, request TEXT NOT NULL)"
+      },
+      {
+        "type": "table",
+        "name": "grill_turns",
+        "sql": "CREATE TABLE grill_turns(\n      root TEXT NOT NULL, id TEXT NOT NULL, stamp INTEGER NOT NULL, answer TEXT,\n      decision TEXT, failed INTEGER NOT NULL DEFAULT 0, sent_at INTEGER, receipt TEXT,\n      PRIMARY KEY(root,id))"
+      },
+      {
+        "type": "table",
+        "name": "intake_answers",
+        "sql": "CREATE TABLE intake_answers (\n    root TEXT NOT NULL, message_id TEXT NOT NULL, choice TEXT NOT NULL, PRIMARY KEY(root,message_id))"
+      },
+      {
+        "type": "table",
+        "name": "intake_mock_issues",
+        "sql": "CREATE TABLE intake_mock_issues (\n    id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, choice TEXT NOT NULL)"
+      },
+      {
+        "type": "table",
+        "name": "intake_questions",
+        "sql": "CREATE TABLE intake_questions (\n    root TEXT PRIMARY KEY, kind TEXT NOT NULL, requester TEXT NOT NULL)"
+      },
+      {
+        "type": "table",
+        "name": "threads",
+        "sql": "CREATE TABLE threads(root TEXT PRIMARY KEY, board_id TEXT NOT NULL)"
+      },
+      {
+        "type": "index",
+        "name": "grill_turn_order",
+        "sql": "CREATE INDEX grill_turn_order ON grill_turns(root,stamp,id)"
+      }
+    ],
+    "tables": [
+      {
+        "name": "deliveries",
+        "rows": []
+      },
+      {
+        "name": "github_early_confirmations",
+        "rows": []
+      },
+      {
+        "name": "github_intake",
+        "rows": []
+      },
+      {
+        "name": "grill_board_confirmations",
+        "rows": []
+      },
+      {
+        "name": "grill_threads",
+        "rows": []
+      },
+      {
+        "name": "grill_turns",
+        "rows": []
+      },
+      {
+        "name": "intake_answers",
+        "rows": []
+      },
+      {
+        "name": "intake_mock_issues",
+        "rows": []
+      },
+      {
+        "name": "intake_questions",
+        "rows": []
+      },
+      {
+        "name": "threads",
+        "rows": [
+          {
+            "root": "ROOT",
+            "board_id": "2"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "board/local.db",
+    "schema": [
+      {
+        "type": "table",
+        "name": "a2_clears",
+        "sql": "CREATE TABLE a2_clears (\n  session_id  text    not null primary key,\n  clear_index integer not null\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "a2_cursors",
+        "sql": "CREATE TABLE a2_cursors (\n  session_id   text    not null,\n  consumer     text    not null,\n  cursor_key   text    not null,\n  lane         text,\n  kind         text    not null,\n  position     integer not null,\n  head         integer,\n  types        text,\n  attempt_count integer not null default 0,\n  first_claimed_at integer,\n  last_claimed_at integer,\n  claim_holder text,\n  claim_expires_at integer,\n  failure_count integer not null default 0,\n  last_failed_at integer,\n  last_failed_attempt integer,\n  last_error   text,\n  failed_at    integer,\n  completed_idx integer,\n  completed_attempt integer,\n  returned_event_ids text,\n  primary key (session_id, consumer, cursor_key)\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "a2_events",
+        "sql": "CREATE TABLE a2_events (\n  session_id   text    not null,\n  idx          integer not null,\n  event_type   text    not null,\n  payload      text    not null,\n  event_id     text    not null,\n  created_at   integer not null,\n  cause        text,\n  primary key (session_id, idx)\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "a2_lane_events",
+        "sql": "CREATE TABLE a2_lane_events (\n  session_id   text    not null,\n  consumer     text    not null,\n  lane         text    not null,\n  idx          integer not null,\n  done         integer not null default 0,\n  completed_attempt integer,\n  returned_event_ids text,\n  primary key (session_id, consumer, lane, idx)\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "a2_meta",
+        "sql": "CREATE TABLE a2_meta (\n  key   text not null primary key,\n  value text not null\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "a2_presence",
+        "sql": "CREATE TABLE a2_presence (\n  ns          text    not null,\n  participant text    not null,\n  field       text    not null,\n  value       text    not null,\n  seen        integer not null,\n  at          integer not null,\n  expires_at  integer not null,\n  primary key (ns, participant, field)\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "a2_snapshot_history",
+        "sql": "CREATE TABLE a2_snapshot_history (\n  session_id   text    not null,\n  reducer_name text    not null,\n  up_to_index  integer not null,\n  state        text    not null,\n  updated_at   integer not null,\n  primary key (session_id, reducer_name, up_to_index)\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "a2_snapshot_pins",
+        "sql": "CREATE TABLE a2_snapshot_pins (\n  session_id   text    not null,\n  consumer     text    not null,\n  cursor_key   text    not null,\n  event_index  integer not null,\n  reducer_name text    not null,\n  up_to_index  integer not null,\n  primary key (session_id, consumer, cursor_key, event_index, reducer_name, up_to_index)\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "a2_snapshots",
+        "sql": "CREATE TABLE a2_snapshots (\n  session_id   text    not null,\n  reducer_name text    not null,\n  up_to_index  integer not null,\n  state        text    not null,\n  updated_at   integer not null,\n  primary key (session_id, reducer_name)\n) strict"
+      },
+      {
+        "type": "table",
+        "name": "board_copies",
+        "sql": "CREATE TABLE board_copies (\n  message_id integer not null,\n  target text not null,\n  data text not null,\n  primary key (message_id, target)\n)"
+      },
+      {
+        "type": "table",
+        "name": "board_external_messages",
+        "sql": "CREATE TABLE board_external_messages (\n  key text primary key,\n  message_id integer not null\n)"
+      },
+      {
+        "type": "table",
+        "name": "board_external_threads",
+        "sql": "CREATE TABLE board_external_threads (\n  external text primary key,\n  thread text not null\n)"
+      },
+      {
+        "type": "table",
+        "name": "board_messages",
+        "sql": "CREATE TABLE board_messages (\n  id integer primary key,\n  event_id text not null unique,\n  channel text not null,\n  re integer,\n  by_actor text not null,\n  by_principal text not null,\n  by_profile text,\n  from_key text,\n  no_sync integer not null,\n  text_lower text not null,\n  deleted integer not null,\n  created_at integer not null,\n  replies integer not null default 0,\n  at integer,\n  data text not null\n)"
+      },
+      {
+        "type": "table",
+        "name": "board_meta",
+        "sql": "CREATE TABLE board_meta (\n  key text primary key,\n  value text not null\n)"
+      },
+      {
+        "type": "table",
+        "name": "board_positions",
+        "sql": "CREATE TABLE board_positions (\n  consumer text primary key,\n  log_index integer not null\n)"
+      },
+      {
+        "type": "table",
+        "name": "board_sync_threads",
+        "sql": "CREATE TABLE board_sync_threads (\n  thread text primary key,\n  data text not null\n)"
+      },
+      {
+        "type": "table",
+        "name": "board_terms",
+        "sql": "CREATE TABLE board_terms (\n  message_id integer not null,\n  term text not null,\n  value text not null,\n  primary key (message_id, term, value)\n)"
+      },
+      {
+        "type": "table",
+        "name": "board_versions",
+        "sql": "CREATE TABLE board_versions (\n  log_index integer primary key,\n  message_id integer not null,\n  data text not null\n)"
+      },
+      {
+        "type": "index",
+        "name": "a2_cursors_heads",
+        "sql": "CREATE INDEX a2_cursors_heads\n  on a2_cursors (session_id, head) where head is not null"
+      },
+      {
+        "type": "index",
+        "name": "a2_events_session_event_id",
+        "sql": "CREATE UNIQUE INDEX a2_events_session_event_id\n  on a2_events (session_id, event_id)"
+      },
+      {
+        "type": "index",
+        "name": "a2_events_types",
+        "sql": "CREATE INDEX a2_events_types on a2_events (session_id, event_type, idx)"
+      },
+      {
+        "type": "index",
+        "name": "a2_snapshot_pins_checkpoint",
+        "sql": "CREATE INDEX a2_snapshot_pins_checkpoint\n  on a2_snapshot_pins (session_id, reducer_name, up_to_index)"
+      },
+      {
+        "type": "index",
+        "name": "board_messages_by_actor",
+        "sql": "CREATE INDEX board_messages_by_actor on board_messages (by_actor, id)"
+      },
+      {
+        "type": "index",
+        "name": "board_messages_by_principal",
+        "sql": "CREATE INDEX board_messages_by_principal on board_messages (by_principal, id)"
+      },
+      {
+        "type": "index",
+        "name": "board_messages_channel",
+        "sql": "CREATE INDEX board_messages_channel on board_messages (channel, id)"
+      },
+      {
+        "type": "index",
+        "name": "board_messages_re",
+        "sql": "CREATE INDEX board_messages_re on board_messages (re, id)"
+      },
+      {
+        "type": "index",
+        "name": "board_terms_term",
+        "sql": "CREATE INDEX board_terms_term on board_terms (term, value, message_id)"
+      },
+      {
+        "type": "index",
+        "name": "board_threads_at",
+        "sql": "CREATE INDEX board_threads_at on board_messages (at) where re is null"
+      },
+      {
+        "type": "index",
+        "name": "board_threads_channel",
+        "sql": "CREATE INDEX board_threads_channel on board_messages (channel, at) where re is null"
+      },
+      {
+        "type": "index",
+        "name": "board_versions_message",
+        "sql": "CREATE INDEX board_versions_message on board_versions (message_id, log_index)"
+      }
+    ],
+    "tables": [
+      {
+        "name": "a2_clears",
+        "rows": []
+      },
+      {
+        "name": "a2_cursors",
+        "rows": [
+          {
+            "session_id": "board\u001fboard",
+            "consumer": "board-watchers",
+            "cursor_key": "Lthread:b9b63261-372a-8531-840d-a90da3f21c57",
+            "lane": "thread:b9b63261-372a-8531-840d-a90da3f21c57",
+            "kind": "lane",
+            "position": 2,
+            "head": null,
+            "types": null,
+            "attempt_count": 0,
+            "first_claimed_at": null,
+            "last_claimed_at": null,
+            "claim_holder": null,
+            "claim_expires_at": null,
+            "failure_count": 0,
+            "last_failed_at": null,
+            "last_failed_attempt": null,
+            "last_error": null,
+            "failed_at": null,
+            "completed_idx": null,
+            "completed_attempt": null,
+            "returned_event_ids": null
+          },
+          {
+            "session_id": "board\u001fboard",
+            "consumer": "board-tables",
+            "cursor_key": "Ltables",
+            "lane": "tables",
+            "kind": "log",
+            "position": 2,
+            "head": null,
+            "types": null,
+            "attempt_count": 0,
+            "first_claimed_at": null,
+            "last_claimed_at": null,
+            "claim_holder": null,
+            "claim_expires_at": null,
+            "failure_count": 0,
+            "last_failed_at": null,
+            "last_failed_attempt": null,
+            "last_error": null,
+            "failed_at": null,
+            "completed_idx": 2,
+            "completed_attempt": 1,
+            "returned_event_ids": "[]"
+          }
+        ]
+      },
+      {
+        "name": "a2_events",
+        "rows": [
+          {
+            "session_id": "board\u001fboard",
+            "idx": 1,
+            "event_type": "actor.seen",
+            "payload": "{\"actor\":\"board:client\",\"kind\":\"deployment\",\"handle\":\"client\",\"name\":\"client\",\"avatar\":null}",
+            "event_id": "c9606182-db22-4d4e-9c92-c85bf555b10e",
+            "created_at": 1796371620656,
+            "cause": null
+          },
+          {
+            "session_id": "board\u001fboard",
+            "idx": 2,
+            "event_type": "message.posted",
+            "payload": "{\"channel\":\"requests\",\"text\":\"request\",\"re\":null,\"replyTo\":null,\"thread\":\"b9b63261-372a-8531-840d-a90da3f21c57\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+            "event_id": "b9b63261-372a-8531-840d-a90da3f21c57",
+            "created_at": 1796371620656,
+            "cause": null
+          }
+        ]
+      },
+      {
+        "name": "a2_lane_events",
+        "rows": [
+          {
+            "session_id": "board\u001fboard",
+            "consumer": "board-watchers",
+            "lane": "thread:b9b63261-372a-8531-840d-a90da3f21c57",
+            "idx": 2,
+            "done": 1,
+            "completed_attempt": 1,
+            "returned_event_ids": "[]"
+          }
+        ]
+      },
+      {
+        "name": "a2_meta",
+        "rows": [
+          {
+            "key": "layout",
+            "value": "cursors-1"
+          }
+        ]
+      },
+      {
+        "name": "a2_presence",
+        "rows": []
+      },
+      {
+        "name": "a2_snapshot_history",
+        "rows": []
+      },
+      {
+        "name": "a2_snapshot_pins",
+        "rows": []
+      },
+      {
+        "name": "a2_snapshots",
+        "rows": [
+          {
+            "session_id": "board\u001fboard",
+            "reducer_name": "board.actors.v2",
+            "up_to_index": 1,
+            "state": "{\"byId\":{\"board:client\":{\"id\":\"board:client\",\"kind\":\"deployment\",\"handle\":\"client\",\"name\":\"client\",\"avatar\":null}},\"byHandle\":{\"client\":[\"board:client\"]}}",
+            "updated_at": 1796371620660
+          }
+        ]
+      },
+      {
+        "name": "board_copies",
+        "rows": []
+      },
+      {
+        "name": "board_external_messages",
+        "rows": []
+      },
+      {
+        "name": "board_external_threads",
+        "rows": []
+      },
+      {
+        "name": "board_messages",
+        "rows": [
+          {
+            "id": 2,
+            "event_id": "b9b63261-372a-8531-840d-a90da3f21c57",
+            "channel": "requests",
+            "re": null,
+            "by_actor": "board:client",
+            "by_principal": "board:client",
+            "by_profile": null,
+            "from_key": null,
+            "no_sync": 1,
+            "text_lower": "request",
+            "deleted": 0,
+            "created_at": 1796371620656,
+            "replies": 0,
+            "at": 2,
+            "data": "{\"id\":2,\"channel\":\"requests\",\"text\":\"request\",\"re\":null,\"replyTo\":null,\"thread\":\"b9b63261-372a-8531-840d-a90da3f21c57\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:07:00.656Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":2,\"revision\":2}"
+          }
+        ]
+      },
+      {
+        "name": "board_meta",
+        "rows": []
+      },
+      {
+        "name": "board_positions",
+        "rows": [
+          {
+            "consumer": "board-tables",
+            "log_index": 2
+          }
+        ]
+      },
+      {
+        "name": "board_sync_threads",
+        "rows": [
+          {
+            "thread": "b9b63261-372a-8531-840d-a90da3f21c57",
+            "data": "{\"root\":2,\"channel\":\"requests\",\"targets\":[],\"external\":{}}"
+          }
+        ]
+      },
+      {
+        "name": "board_terms",
+        "rows": []
+      },
+      {
+        "name": "board_versions",
+        "rows": [
+          {
+            "log_index": 2,
+            "message_id": 2,
+            "data": "{\"id\":2,\"channel\":\"requests\",\"text\":\"request\",\"re\":null,\"replyTo\":null,\"thread\":\"b9b63261-372a-8531-840d-a90da3f21c57\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:07:00.656Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":2,\"revision\":2}"
+          }
+        ]
+      }
+    ]
+  }
+]

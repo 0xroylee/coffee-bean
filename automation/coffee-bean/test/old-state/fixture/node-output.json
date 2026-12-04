@@ -1,0 +1,14 @@
+{
+  "list": {
+    "stdout": "[\n  {\n    \"root\": \"old-running\",\n    \"board_id\": \"2\",\n    \"requester\": \"old-state-requester\"\n  },\n  {\n    \"root\": \"old-ready\",\n    \"board_id\": \"4\",\n    \"requester\": \"old-state-requester\"\n  }\n]\n",
+    "exitCode": 0
+  },
+  "status old-running": {
+    "stdout": "{\"url\":\"https://github.com/fixture/product/issues/17\",\"delivery\":{\"state\":\"running\",\"issueUrl\":\"https://github.com/fixture/product/issues/17\",\"runId\":\"fixture-agent\",\"prUrl\":null,\"reason\":null,\"startNotification\":null,\"finalNotification\":null}}\n",
+    "exitCode": 0
+  },
+  "status old-ready": {
+    "stdout": "{\"url\":\"https://github.com/fixture/product/issues/18\",\"delivery\":{\"state\":\"review-ready\",\"issueUrl\":\"https://github.com/fixture/product/issues/18\",\"runId\":\"ready-run\",\"prUrl\":\"https://github.com/fixture/product/pull/18\",\"reason\":null,\"startNotification\":null,\"finalNotification\":null}}\n",
+    "exitCode": 0
+  }
+}

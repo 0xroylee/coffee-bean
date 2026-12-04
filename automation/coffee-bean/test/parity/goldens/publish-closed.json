@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "Could not verify an open PR at the reviewed head. Keep publication pending.\n"
+}

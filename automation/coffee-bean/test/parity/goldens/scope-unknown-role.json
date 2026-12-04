@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "Unknown role: unknown. Choose one of intake, coordinator, planner, builder, fixer, reviewer, map-worker.\n"
+}

@@ -1,0 +1,435 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createPaseoDelivery } from "../../src/lark/paseo-delivery.ts";
+
+test("rejects untrusted issue URLs before accessing the host", async () => {
+  const d = createPaseoDelivery({ repo: "owner/repo", stateDir: tmpdir() });
+  for (
+    const issueUrl of [
+      "https://github.com/evil/repo/issues/1",
+      "https://github.com/owner/repo/issues/1?x=1",
+      "https://github.com/owner/repo/issues/01",
+      "https://github.com.evil/owner/repo/issues/1",
+    ]
+  ) {
+    await assert.rejects(
+      d.advance({ root: "r", issueUrl, request: "r", accepted: "a" }),
+    );
+  }
+});
+
+test("mismatched checkout cannot reach Paseo", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "delivery-")),
+    bin = join(dir, "bin"),
+    checkout = join(dir, "owner", "repo", "9", "checkout");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(checkout, { recursive: true });
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/bin/sh\necho '{"default_branch":"main"}'\n`,
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh\nif [ "$2" = "--show-toplevel" ]; then pwd; else echo https://github.com/evil/repo.git; fi\n`,
+    { mode: 0o755 },
+  );
+  const old = process.env.PATH;
+  process.env.PATH = bin + ":" + old;
+  try {
+    const d = createPaseoDelivery({ repo: "owner/repo", stateDir: dir });
+    const result = await d.advance({
+      root: "r",
+      issueUrl: "https://github.com/owner/repo/issues/9",
+      request: "r",
+      accepted: "a",
+    });
+    assert.equal(result.state, "blocked");
+    assert.match(result.reason, /Checkout/);
+  } finally {
+    process.env.PATH = old;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("preflight and delivery resume once without leaking Lark secrets", { timeout: 30000 }, async () => {
+  const { createHash } = await import("node:crypto");
+  const dir = mkdtempSync(join(tmpdir(), "delivery-integration-")),
+    home = join(dir, "home"),
+    bin = join(dir, "bin"),
+    checkout = join(dir, "state", "owner", "repo", "9", "checkout"),
+    handoffs = join(dir, "state", "owner", "repo", "9", "handoffs");
+  for (
+    const path of [
+      home,
+      bin,
+      checkout,
+      handoffs,
+      join(home, ".paseo", "agents", "p"),
+      join(home, ".claude", "projects", "p"),
+    ]
+  ) mkdirSync(path, { recursive: true });
+  const attempt = "11111111-1111-4111-8111-111111111111",
+    runId = "agent-1",
+    token = "COORD1-" + attempt,
+    revision = createHash("sha256").update(
+      JSON.stringify(["root", "request", "accept"]),
+    ).digest("hex");
+  const hash = createHash("sha256").update(
+    JSON.stringify(["owner/repo", "9", revision, "paseo-review-ready-pr-v1"]),
+  ).digest("hex");
+  writeFileSync(
+    join(handoffs, hash + ".json"),
+    JSON.stringify({
+      key: ["owner/repo", "9", revision, "paseo-review-ready-pr-v1"],
+      workspace: "workspace-1",
+      host: null,
+      model: "claude-sonnet-5-5",
+      effort: "high",
+      attempt,
+    }),
+  );
+  writeFileSync(
+    join(handoffs, hash + ".receipt.json"),
+    JSON.stringify({ attempt, runId }),
+  );
+  writeFileSync(
+    join(home, ".paseo", "agents", "p", runId + ".json"),
+    JSON.stringify({ runtimeInfo: { sessionId: "session-1" } }),
+  );
+  writeFileSync(
+    join(home, ".claude", "projects", "p", "session-1.jsonl"),
+    [
+      {
+        type: "api-request",
+        id: "req",
+        params: { output_config: { effort: "high" } },
+      },
+      {
+        type: "assistant",
+        requestRef: "req",
+        message: {
+          model: "claude-sonnet-5-5",
+          content: [{ type: "text", text: "READY " + token }],
+        },
+      },
+    ].map((value) => JSON.stringify(value)).join("\n"),
+  );
+  const fake =
+    `#!/usr/bin/env node\nconst fs=require('fs'); const a=process.argv.slice(2), name=require('path').basename(process.argv[1]); const c=${
+      JSON.stringify(checkout)
+    }, h=${JSON.stringify(home)}, token=${
+      JSON.stringify(token)
+    }; let out;\nif(process.env.LARK_SECRET) throw Error('secret leaked');\nif(name==='git') { if(a[0]==='-C' && a[2]==='cat-file') out='commit'; else if(a[0]==='-C' && a[2]==='ls-tree') out=''; else if(a[0]==='remote') out='https://github.com/owner/repo.git'; else if(a[0]==='branch') out='codex/coffee-bean-issue-9'; else if(a[1]==='--show-toplevel') out=c; else out='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; }\nelse if(name==='gh') { const route=a[1]; if(route==='repos/owner/repo') out=JSON.stringify({default_branch:'main'}); else if(route.includes('/compare/')) out=JSON.stringify({status:'ahead'}); else if(route.includes('/pulls/')) out=JSON.stringify({state:'open',draft:false,html_url:'https://github.com/owner/repo/pull/12',base:{ref:'main',repo:{full_name:'owner/repo'}},head:{ref:'codex/coffee-bean-issue-9',repo:{full_name:'owner/repo'},sha:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}}); else out=JSON.stringify({commit:{sha:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',commit:{tree:{sha:'cccccccccccccccccccccccccccccccccccccccc'}}}}); }\nelse if(name==='paseo') { if(a[0]==='workspace') { let entries=[{workspaceId:'workspace-1',cwd:c,isolation:'local'}]; if(fs.existsSync(h+'/alias')) entries.push({workspaceId:'alias',cwd:c,isolation:'local'}); if(fs.existsSync(h+'/missing')) entries=entries.filter(x=>x.workspaceId!=='workspace-1'); if(fs.existsSync(h+'/foreign')) entries[0]={workspaceId:'workspace-1',cwd:c+'/foreign',isolation:'local'}; out=JSON.stringify(entries); } else if(a[0]==='inspect') out=JSON.stringify({Id:a[1],Name:a[1]==='reviewer'?(fs.existsSync(h+'/wrong-role')?'job/builder/1':'job/reviewer/1'):a[1]==='builder'?'job/builder/1':'job/coordinator/1',Cwd:c,Provider:'claude',Model:'claude-sonnet-5-5',Thinking:'high',Mode:'auto'}); else if(a[0]==='send') { fs.copyFileSync(a[a.indexOf('--prompt-file')+1],h+'/sent'); fs.appendFileSync(h+'/count','x'); out='{}'; } else if(a[0]==='logs' && a[1]==='reviewer') { const items=[{type:'assistant_message',text:'Review complete:\\nReviewed-tree: cccccccccccccccccccccccccccccccccccccccc\\nVERDICT: PASS\\nEnd report'}]; if(fs.existsSync(h+'/later-rejection')) items.push({type:'assistant_message',text:'Updated review:\\nReviewed-tree: cccccccccccccccccccccccccccccccccccccccc\\nVERDICT: NEEDS_CHANGES'}); if(fs.existsSync(h+'/later-uncertain')) items.push({type:'assistant_message',text:'VERDICT: INSUFFICIENT_EVIDENCE'}); if(fs.existsSync(h+'/other-tree')) items.push({type:'assistant_message',text:'Reviewed-tree: dddddddddddddddddddddddddddddddddddddddd\\nVERDICT: INSUFFICIENT_EVIDENCE'}); if(fs.existsSync(h+'/other-tree-pass')) items.push({type:'assistant_message',text:'Reviewed-tree: dddddddddddddddddddddddddddddddddddddddd\\nVERDICT: PASS'}); if(fs.existsSync(h+'/later-comment')) items.push({type:'assistant_message',text:'Review finished.'}); out=JSON.stringify({agentId:'reviewer',items}); } else if(a[0]==='logs') { const items=[{type:'assistant_message',text:'READY '+token}]; if(fs.existsSync(h+'/sent')) items.push({type:'user_message',text:fs.readFileSync(h+'/sent','utf8'),messageId:'m1'}); out=JSON.stringify({agentId:'agent-1',items}); } else throw Error(a); }\nconsole.log(out);`;
+  for (const name of ["git", "gh", "paseo"]) {
+    writeFileSync(join(bin, name), fake, { mode: 0o755 });
+  }
+  const saved = {
+    PATH: process.env.PATH,
+    HOME: process.env.HOME,
+    LARK_SECRET: process.env.LARK_SECRET,
+  };
+  Object.assign(process.env, {
+    PATH: bin + ":" + saved.PATH,
+    HOME: home,
+    LARK_SECRET: "do-not-forward",
+  });
+  try {
+    const d = createPaseoDelivery({
+        repo: "owner/repo",
+        stateDir: join(dir, "state"),
+      }),
+      job: { root: string; issueUrl: string; request: string; accepted: string; expectedRunId?: string } = {
+        root: "root",
+        issueUrl: "https://github.com/owner/repo/issues/9",
+        request: "request",
+        accepted: "accept",
+      };
+    const legacyDir = join(dir, "state", "owner", "repo", "9");
+    writeFileSync(
+      join(legacyDir, "assignment.md"),
+      "legacy assignment bytes\n",
+    );
+    writeFileSync(
+      join(legacyDir, "required-checks.json"),
+      JSON.stringify({
+        baseline_commit: "a".repeat(40),
+        required_checks: ["confirmed-acceptance"],
+      }) + "\n",
+    );
+    assert.deepEqual(await d.advance(job), { state: "running", runId });
+    writeFileSync(join(home, "alias"), "x");
+    job.expectedRunId = runId;
+    const restarted = createPaseoDelivery({
+      repo: "owner/repo",
+      stateDir: join(dir, "state"),
+    });
+    assert.deepEqual(await restarted.advance(job), { state: "running", runId });
+    writeFileSync(join(home, "missing"), "x");
+    assert.equal((await restarted.advance(job)).state, "running");
+    rmSync(join(home, "missing"));
+    writeFileSync(join(home, "foreign"), "x");
+    assert.equal((await restarted.advance(job)).state, "blocked");
+    rmSync(join(home, "foreign"));
+    const claimPath = join(handoffs, hash + ".json");
+    const originalClaim = readFileSync(claimPath, "utf8");
+    const wrongClaim = JSON.parse(originalClaim);
+    wrongClaim.host = "foreign";
+    writeFileSync(claimPath, JSON.stringify(wrongClaim));
+    assert.equal((await restarted.advance(job)).state, "blocked");
+    writeFileSync(claimPath, originalClaim);
+    assert.deepEqual(await restarted.advance(job), { state: "running", runId });
+    assert.equal(
+      readFileSync(join(legacyDir, "assignment.md"), "utf8"),
+      "legacy assignment bytes\n",
+    );
+    assert.equal(readFileSync(join(home, "count"), "utf8"), "x");
+    assert.match(
+      readFileSync(join(home, "sent"), "utf8"),
+      /legacy assignment bytes/,
+    );
+    const jobDir = join(dir, "state", "owner", "repo", "9"),
+      tree = "c".repeat(40),
+      sha = "b".repeat(40),
+      baseline = "a".repeat(40);
+    writeFileSync(
+      join(jobDir, "release.json"),
+      JSON.stringify({
+        prUrl: "https://github.com/owner/repo/pull/12",
+        sha,
+        tree,
+        reviewerRunId: "reviewer",
+        implementerRunId: "builder",
+      }),
+    );
+    writeFileSync(
+      join(jobDir, "review.txt"),
+      "Reviewed-tree: " + tree + "\nVERDICT: PASS",
+    );
+    writeFileSync(
+      join(jobDir, "receipts.json"),
+      JSON.stringify([{
+        required_check: "confirmed-acceptance",
+        baseline_commit: baseline,
+        candidate_tree: tree,
+        status: "PASS",
+      }]),
+    );
+    assert.deepEqual(await d.advance(job), {
+      state: "review-ready",
+      runId,
+      prUrl: "https://github.com/owner/repo/pull/12",
+    });
+    writeFileSync(join(home, "later-comment"), "x");
+    assert.equal((await d.advance(job)).state, "review-ready");
+    rmSync(join(home, "later-comment"));
+    for (const marker of ["other-tree", "other-tree-pass"]) {
+      writeFileSync(join(home, marker), "x");
+      assert.equal((await d.advance(job)).state, "blocked");
+      rmSync(join(home, marker));
+    }
+    writeFileSync(join(home, "later-rejection"), "x");
+    assert.equal((await d.advance(job)).state, "blocked");
+    rmSync(join(home, "later-rejection"));
+    writeFileSync(join(home, "later-uncertain"), "x");
+    assert.equal((await d.advance(job)).state, "blocked");
+    rmSync(join(home, "later-uncertain"));
+    writeFileSync(join(home, "wrong-role"), "x");
+    assert.equal((await d.advance(job)).state, "blocked");
+    rmSync(join(home, "wrong-role"));
+    writeFileSync(join(jobDir, "receipts.json"), "[]");
+    assert.equal((await d.advance(job)).state, "blocked");
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("uncertain clone is claimed once and never repeated blindly", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "delivery-clone-")),
+    bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/bin/sh\nif [ "$1" = api ]; then echo '{"default_branch":"main"}'; else echo x >> ${
+      JSON.stringify(join(dir, "calls"))
+    }; exit 1; fi\n`,
+    { mode: 0o755 },
+  );
+  const old = process.env.PATH;
+  process.env.PATH = bin + ":" + old;
+  try {
+    const d = createPaseoDelivery({
+        repo: "owner/repo",
+        stateDir: join(dir, "state"),
+      }),
+      job = {
+        root: "r",
+        issueUrl: "https://github.com/owner/repo/issues/9",
+        request: "r",
+        accepted: "a",
+      };
+    await assert.rejects(d.advance(job), /outcome is unknown/);
+    assert.deepEqual(await d.advance(job), { state: "running" });
+    assert.equal(readFileSync(join(dir, "calls"), "utf8"), "x\n");
+  } finally {
+    process.env.PATH = old;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("new job provisions one checkout, workspace and coordinator and resumes it", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "delivery-new-")),
+    bin = join(dir, "bin"),
+    home = join(dir, "home"),
+    checkout = join(dir, "state", "owner", "repo", "7", "checkout");
+  mkdirSync(bin);
+  mkdirSync(home);
+  const fake =
+    `#!/usr/bin/env node\nconst fs=require('fs'), path=require('path'), a=process.argv.slice(2), n=path.basename(process.argv[1]), h=${
+      JSON.stringify(home)
+    }, c=${
+      JSON.stringify(checkout)
+    }; let result;\nif(n==='gh') { if(a[0]==='api') result={default_branch:'main'}; else {fs.mkdirSync(c,{recursive:true});fs.writeFileSync(h+'/branch','main');fs.appendFileSync(h+'/clones','x');result='';} }\nif(n==='git') { if(a[0]==='-C' && a[2]==='cat-file' && a[3]==='-t') result='commit'; else if(a[0]==='-C' && a[2]==='cat-file' && a[3]==='blob') result=JSON.stringify({schemaVersion:1,requiredChecks:['unit-tests'],models:{review:{model:'pi/sol',effort:'high'}}}); else if(a[0]==='-C' && a[2]==='ls-tree') result=a[5]==='.coffee-bean'?'040000 tree '+ 'd'.repeat(40)+'\\t.coffee-bean':'100644 blob '+ 'e'.repeat(40)+'\\t.coffee-bean/config.json'; else if(a[0]==='remote') result='https://github.com/owner/repo.git'; else if(a[0]==='branch') result=fs.readFileSync(h+'/branch','utf8'); else if(a[0]==='status') result=''; else if(a[0]==='switch') {fs.writeFileSync(h+'/branch',a[2]);result='';} else if(a[1]==='--show-toplevel') result=c; else result='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; }\nif(n==='paseo') { if(a[0]==='workspace'&&a[1]==='ls') result=fs.existsSync(h+'/malformed')?[null,{workspaceId:42,cwd:c,isolation:'local'}]:fs.existsSync(h+'/workspace')?[{workspaceId:'w',cwd:c,isolation:'local'}]:[]; else if(a[0]==='workspace'&&a[1]==='create') {fs.writeFileSync(h+'/workspace','x');result={workspaceId:'w'};} else if(a[0]==='run') {fs.appendFileSync(h+'/launches','x');fs.writeFileSync(h+'/model',a[a.indexOf('--model')+1]);result={agentId:'new-agent'};} else if(a[0]==='inspect') result={Cwd:c,Provider:'claude',Model:fs.readFileSync(h+'/model','utf8'),Thinking:'high',Mode:'auto'}; else if(a[0]==='logs') result={agentId:'new-agent',items:[]}; else throw Error(a); }\nconsole.log(typeof result==='string'?result:JSON.stringify(result));`;
+  for (const name of ["git", "gh", "paseo"]) {
+    writeFileSync(join(bin, name), fake, { mode: 0o755 });
+  }
+  const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
+  Object.assign(process.env, { PATH: bin + ":" + saved.PATH, HOME: home });
+  try {
+    const d = createPaseoDelivery({
+        repo: "owner/repo",
+        stateDir: join(dir, "state"),
+      }),
+      job = {
+        root: "r",
+        issueUrl: "https://github.com/owner/repo/issues/7",
+        request: "r",
+        accepted: "Decide the rollout order together.\n\nRun length: long",
+      };
+    writeFileSync(join(home, "malformed"), "x");
+    assert.equal((await d.advance(job)).state, "blocked");
+    rmSync(join(home, "malformed"));
+    assert.deepEqual(await d.advance(job), {
+      state: "running",
+      runId: "new-agent",
+    });
+    assert.deepEqual(await d.advance(job), {
+      state: "running",
+      runId: "new-agent",
+    });
+    assert.equal(readFileSync(join(home, "clones"), "utf8"), "x");
+    assert.equal(readFileSync(join(home, "launches"), "utf8"), "x");
+    assert.equal(readFileSync(join(home, "model"), "utf8"), "claude-opus-5-5");
+    const pin = JSON.parse(
+      readFileSync(
+        join(dir, "state", "owner", "repo", "7", "required-checks.json"),
+        "utf8",
+      ),
+    );
+    assert.deepEqual(pin.required_checks, [
+      "unit-tests",
+      "confirmed-acceptance",
+    ]);
+    assert.deepEqual(pin.models.review, { model: "pi/sol", effort: "high" });
+  } finally {
+    Object.assign(process.env, saved);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("existing run requires its stock claim and receipt before provisioning", async () => {
+  const { createHash } = await import("node:crypto");
+  const dir = mkdtempSync(join(tmpdir(), "delivery-existing-"));
+  const bin = join(dir, "bin"), home = join(dir, "home");
+  const handoffs = join(dir, "state", "owner", "repo", "9", "handoffs");
+  mkdirSync(bin);
+  mkdirSync(home);
+  mkdirSync(handoffs, { recursive: true });
+  for (const name of ["gh", "git", "paseo"]) {
+    writeFileSync(
+      join(bin, name),
+      `#!/bin/sh\necho x >> "${home}/calls"\nexit 1\n`,
+      { mode: 0o755 },
+    );
+  }
+  const job = {
+    root: "root",
+    issueUrl: "https://github.com/owner/repo/issues/9",
+    request: "request",
+    accepted: "accept",
+    expectedRunId: "existing-agent",
+  };
+  const revision = createHash("sha256").update(
+    JSON.stringify([job.root, job.request, job.accepted]),
+  ).digest("hex");
+  const key = ["owner/repo", "9", revision, "paseo-review-ready-pr-v1"];
+  const hash = createHash("sha256").update(JSON.stringify(key)).digest("hex");
+  const claimPath = join(handoffs, hash + ".json"),
+    receiptPath = join(handoffs, hash + ".receipt.json");
+  const attempt = "11111111-1111-4111-8111-111111111111";
+  const claim = {
+    key,
+    workspace: "w",
+    host: null,
+    model: "claude-sonnet-5-5",
+    effort: "high",
+    attempt,
+  };
+  const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
+  Object.assign(process.env, { PATH: bin + ":" + saved.PATH, HOME: home });
+  try {
+    const d = createPaseoDelivery({
+      repo: "owner/repo",
+      stateDir: join(dir, "state"),
+    });
+    writeFileSync(claimPath, JSON.stringify(claim));
+    for (
+      const receipt of [
+        undefined,
+        "{",
+        JSON.stringify({ attempt, runId: "other" }),
+        JSON.stringify({ attempt: "other", runId: job.expectedRunId }),
+      ]
+    ) {
+      if (receipt !== undefined) writeFileSync(receiptPath, receipt);
+      assert.equal((await d.advance(job)).state, "blocked");
+    }
+    rmSync(claimPath);
+    writeFileSync(
+      receiptPath,
+      JSON.stringify({ attempt, runId: job.expectedRunId }),
+    );
+    assert.equal((await d.advance(job)).state, "blocked");
+    assert.throws(() => readFileSync(join(home, "calls")), { code: "ENOENT" });
+    assert.throws(
+      () =>
+        readFileSync(join(dir, "state", "owner", "repo", "9", "clone.claim")),
+      { code: "ENOENT" },
+    );
+  } finally {
+    Object.assign(process.env, saved);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("rejects repository path traversal", () => {
+  assert.throws(() =>
+    createPaseoDelivery({ repo: "owner/..", stateDir: tmpdir() })
+  );
+  assert.throws(() =>
+    createPaseoDelivery({ repo: "owner/.", stateDir: tmpdir() })
+  );
+});
