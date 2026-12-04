@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "file://<ROOT>/lark/bridge.mjs:296\n      if (!queue) throw new Error(\"Delivery is not configured.\");\n                        ^\n\nError: Delivery is not configured.\n    at Object.startDelivery (file://<ROOT>/lark/bridge.mjs:296:25)\n    at file://<ROOT>/lark/cli.mjs:56:12\n\nNode.js v24.7.0\n"
+}

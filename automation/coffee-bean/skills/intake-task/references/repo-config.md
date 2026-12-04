@@ -18,8 +18,8 @@ Commit `.coffee-bean/config.json` at the root of a product repo. The fixed Coffe
 3. Pin the result in the run's existing state directory under a path unique to the scope revision. Show the effective checks and role overrides when confirming the brief. Use the same baseline and task input for a repeated delivery. A differing pin at that path stops the retry.
 
 ```sh
-bun "$intake_skill/scripts/repo-config.mjs" --repo "$product_repo" --base "$baseline_sha" \
+node "$intake_skill/scripts/repo-config.mjs" --repo "$product_repo" --base "$baseline_sha" \
   --task "$task_settings" --out "$run_dir/required-checks.json"
 ```
 
-The same command accepts `node` in place of `bun`. Omit `--out` to preview. The helper reads the committed Git blob and records its ID, the baseline, the combined checks and model overrides. Store the pin with the handoff. Resume using those saved bytes even if the product config changes. If the pin is lost, recover it from the confirmed baseline and original brief. Reverting a config change in Git applies to runs based on the revert.
+The same command accepts `bun` in place of `node`. Omit `--out` to preview. The helper reads the committed Git blob and records its ID, the baseline, the combined checks and model overrides. Store the pin with the handoff. Resume using those saved bytes even if the product config changes. If the pin is lost, recover it from the confirmed baseline and original brief. Reverting a config change in Git applies to runs based on the revert.

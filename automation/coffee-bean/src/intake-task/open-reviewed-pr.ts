@@ -1,0 +1,308 @@
+import { exec } from "../shared/process.ts";
+import { Data, Effect } from "effect";
+import { runLegacy } from "./compat.ts";
+import { claimPublicationSync } from "../shared/files.ts";
+import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+type GateInput = {
+  tree?: string | undefined;
+  review?: string | undefined;
+  required?: { baseline_commit?: string; required_checks?: string[] } | undefined;
+  receipts?:
+    | Array<{
+        required_check: string;
+        baseline_commit: string;
+        candidate_tree: string;
+        status: string;
+      }>
+    | undefined;
+};
+type PublicationInput = GateInput & {
+  repo: string;
+  base: string;
+  headRepo?: string | undefined;
+  head: string;
+  sha: string;
+  title: string;
+  body: string;
+};
+type Pull = {
+  state: string;
+  html_url: string;
+  base: { ref: string; repo?: { full_name?: string } };
+  head: { ref: string; sha: string; repo?: { full_name?: string } };
+};
+type Api = (endpoint: string, payload?: Record<string, string>) => any;
+
+function isOid(value: unknown) {
+  return typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
+}
+
+export function checkAcceptance({ tree, review, required, receipts }: GateInput): {
+  verdict: "PASS" | "NEEDS_CHANGES" | "INSUFFICIENT_EVIDENCE";
+  reason?: string;
+  checks?: string[];
+} {
+  const gap = (reason: string) => ({ verdict: "INSUFFICIENT_EVIDENCE" as const, reason });
+  const lines = typeof review === "string" ? review.trimEnd().split(/\r?\n/) : [];
+  const treeLines = lines.filter((line) => line.startsWith("Reviewed-tree: "));
+  if (
+    !isOid(tree) ||
+    treeLines.length !== 1 ||
+    treeLines[0]!.trimEnd() !== "Reviewed-tree: " + tree
+  ) {
+    return gap("The final review must identify the current candidate tree.");
+  }
+  const last = lines.at(-1);
+  if (last === "VERDICT: NEEDS_CHANGES") {
+    return { verdict: "NEEDS_CHANGES", reason: "The final review has confirmed blockers." };
+  }
+
+  const ids = required?.required_checks;
+  if (
+    !isOid(required?.baseline_commit) ||
+    !Array.isArray(ids) ||
+    !ids.every((id) => typeof id === "string" && id.trim() && id === id.trim())
+  ) {
+    return gap("Supply the baseline and required check IDs from the confirmed brief.");
+  }
+  if (!Array.isArray(receipts)) return gap("Supply the project check receipts for the candidate.");
+
+  const failed: string[] = [];
+  const missing: string[] = [];
+  for (const id of new Set(ids)) {
+    const current = receipts.filter(
+      (r) =>
+        r?.required_check === id &&
+        r.baseline_commit === required!.baseline_commit &&
+        r.candidate_tree === tree,
+    );
+    if (current.some((r) => r.status === "FAIL")) failed.push(id);
+    else if (!current.length || !current.every((r) => r.status === "PASS")) missing.push(id);
+  }
+  if (failed.length)
+    return { verdict: "NEEDS_CHANGES", reason: "Required checks failed.", checks: failed };
+  if (missing.length)
+    return { ...gap("Rerun required checks for this candidate."), checks: missing };
+  if (last !== "VERDICT: PASS") return gap("The final review must end with VERDICT: PASS.");
+  return { verdict: "PASS" };
+}
+
+export class PublicationError extends Data.TaggedError("PublicationError")<{
+  message: string;
+  cause: unknown;
+}> {}
+export class PublicationPending extends Data.TaggedError("PublicationPending")<{
+  message: string;
+  cause: unknown;
+}> {}
+export class HeadMismatch extends Data.TaggedError("HeadMismatch")<{
+  message: string;
+  cause: unknown;
+}> {}
+export class NeedsChanges extends Data.TaggedError("NeedsChanges")<{
+  message: string;
+  cause: unknown;
+}> {}
+export class InsufficientEvidence extends Data.TaggedError("InsufficientEvidence")<{
+  message: string;
+  cause: unknown;
+}> {}
+const failure = (cause: unknown) =>
+  new PublicationError({ message: (cause as Error).message, cause });
+const pending = (message: string) => new PublicationPending({ message, cause: new Error(message) });
+
+export function openReviewedPrEffect(
+  {
+    repo,
+    base,
+    headRepo = repo,
+    head,
+    sha,
+    tree,
+    review,
+    required,
+    receipts,
+    title,
+    body,
+  }: PublicationInput,
+  api?: Api,
+  {
+    stateDir = join(homedir(), ".local", "state", "coffee-bean", "pr-publication"),
+  }: { stateDir?: string } = {},
+) {
+  return Effect.gen(function* () {
+    const repoName = /^[\w.-]+\/[\w.-]+$/;
+    if (
+      ![repo, headRepo].every((name) => typeof name === "string" && repoName.test(name)) ||
+      !base ||
+      !head ||
+      !isOid(sha) ||
+      !title ||
+      !body
+    ) {
+      return yield* Effect.fail(
+        failure(
+          new Error("Supply the target repo, base, head, full commit SHA, PR title and body."),
+        ),
+      );
+    }
+    const acceptance = checkAcceptance({ tree, review, required, receipts });
+    if (acceptance.verdict !== "PASS") {
+      const message = JSON.stringify(acceptance);
+      const cause = Object.assign(new Error(message), { code: acceptance.verdict });
+      return yield* Effect.fail(
+        acceptance.verdict === "NEEDS_CHANGES"
+          ? new NeedsChanges({ message, cause })
+          : new InsufficientEvidence({ message, cause }),
+      );
+    }
+    const key = (name: string | undefined) => name?.toLowerCase();
+    if (key(repo) === key(headRepo) && base === head) {
+      return yield* Effect.fail(failure(new Error("Use the unit’s own head branch.")));
+    }
+    const call = (endpoint: string, payload?: Record<string, string>) => {
+      if (api) {
+        return Effect.try({
+          try: () => (payload === undefined ? api(endpoint) : api(endpoint, payload)),
+          catch: failure,
+        });
+      }
+      const args = ["api", endpoint];
+      if (payload) args.push("--method", "POST", "--input", "-");
+      return exec("gh", args, {
+        stdio: "pipe",
+        ...(payload ? { input: JSON.stringify(payload) } : {}),
+        timeout: 60_000,
+      }).pipe(
+        Effect.mapError((error) => failure(error.cause ?? error)),
+        Effect.flatMap((stdout) => Effect.try({ try: () => JSON.parse(stdout), catch: failure })),
+      );
+    };
+    const branch = yield* call(`repos/${headRepo}/branches/${encodeURIComponent(head)}`);
+    const matchesHead = yield* Effect.try({
+      try: () => branch.commit.sha === sha && branch.commit.commit.tree.sha === tree,
+      catch: failure,
+    });
+    if (!matchesHead) {
+      const message =
+        "The published head differs from the reviewed candidate. Reconcile before opening a PR.";
+      return yield* Effect.fail(new HeadMismatch({ message, cause: new Error(message) }));
+    }
+    const pulls = `repos/${repo}/pulls`;
+    const headLabel = `${headRepo.split("/")[0]}:${head}`;
+    const query = new URLSearchParams({
+      state: "all",
+      base,
+      head: headLabel,
+      sort: "created",
+      direction: "desc",
+    });
+    // Each confirmed run owns a fresh branch. Include closed PRs when reconciling lost receipts.
+    const findPr = () =>
+      call(`${pulls}?${query}`).pipe(
+        Effect.flatMap((items) =>
+          Effect.try({
+            try: () => items.find(
+              (pr: Pull) =>
+                pr.head.ref === head &&
+                pr.base.ref === base &&
+                key(pr.head.repo?.full_name) === key(headRepo) &&
+                key(pr.base.repo?.full_name) === key(repo),
+            ) as Pull | undefined,
+            catch: failure,
+          }),
+        ),
+      );
+    let pr = yield* findPr();
+    if (!pr) {
+      // A claim is permanent: a crash or lost response can leave creation unconfirmed.
+      // Key it by branch pair, not commit, so a moved head cannot bypass it.
+      const identity = JSON.stringify([key(repo), base, key(headRepo), head]);
+      const claim = join(stateDir, createHash("sha256").update(identity).digest("hex") + ".claim");
+      yield* Effect.try({
+        try: () => mkdirSync(stateDir, { recursive: true, mode: 0o700 }),
+        catch: failure,
+      });
+      const reconcile = () =>
+        findPr().pipe(
+          Effect.mapError((error) =>
+            pending(
+              `PR publication is pending: lookup failed (${error.message}). ` +
+                `Check GitHub for ${headLabel} into ${base}, then retry. Claim: ${claim}`,
+            ),
+          ),
+        );
+      const claimed = yield* claimPublicationSync(claim).pipe(
+        Effect.match({
+          onFailure: (error) => ({ ok: false as const, error }),
+          onSuccess: () => ({ ok: true as const }),
+        }),
+      );
+      if (!claimed.ok) {
+        if (claimed.error._tag !== "AlreadyExists")
+          return yield* Effect.fail(failure(claimed.error.cause));
+        pr = yield* reconcile();
+        if (!pr)
+          return yield* Effect.fail(
+            pending(
+              "PR publication is pending: a prior attempt may have created it. " +
+                `Check GitHub for ${headLabel} into ${base}; retry when visible. Claim: ${claim}`,
+            ),
+          );
+      }
+      if (!pr) {
+        const payload: Record<string, string> = {
+          base,
+          head: key(headRepo) === key(repo) ? head : headLabel,
+          title,
+          body,
+        };
+        if (key(headRepo) !== key(repo)) payload.head_repo = headRepo.split("/")[1]!;
+        const created = yield* call(pulls, payload).pipe(
+          Effect.match({
+            onFailure: (error) => ({ ok: false as const, error }),
+            onSuccess: () => ({ ok: true as const }),
+          }),
+        );
+        if (!created.ok) {
+          pr = yield* reconcile();
+          if (!pr)
+            return yield* Effect.fail(
+              pending(
+                `PR publication is pending after an uncertain create: ${created.error.message}. ` +
+                  `Check GitHub for ${headLabel} into ${base}; retry when visible. Claim: ${claim}`,
+              ),
+            );
+        }
+        if (!pr) pr = yield* reconcile();
+        if (!pr)
+          return yield* Effect.fail(
+            pending(
+              "PR publication is pending: created PR is not yet visible. " +
+                `Check GitHub for ${headLabel} into ${base}; retry when visible. Claim: ${claim}`,
+            ),
+          );
+      }
+    }
+    if (pr?.state !== "open" || pr.head.sha !== sha || !pr.html_url) {
+      return yield* Effect.fail(
+        failure(
+          new Error("Could not verify an open PR at the reviewed head. Keep publication pending."),
+        ),
+      );
+    }
+    return pr.html_url;
+  });
+}
+
+export function openReviewedPr(
+  input: PublicationInput,
+  api?: Api,
+  options?: { stateDir?: string },
+) {
+  return runLegacy(openReviewedPrEffect(input, api, options));
+}

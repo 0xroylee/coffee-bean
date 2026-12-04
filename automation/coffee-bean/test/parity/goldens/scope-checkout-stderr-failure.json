@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "fixture git warning\nCommand failed: git --no-replace-objects -C <TMP>/checkout cat-file blob eb55343ae3a4756eb49fee9367d1e870992414b4:pstack/skills/poteto-mode/playbooks/prototype.md\nfixture git warning\n\n"
+}

@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "Command failed: git -C <TMP>/repo rev-parse --show-toplevel\nfixture git error\n\n"
+}

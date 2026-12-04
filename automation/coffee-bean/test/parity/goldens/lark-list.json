@@ -1,0 +1,5 @@
+{
+  "stdout": "[\n  {\n    \"root\": \"ROOT\",\n    \"board_id\": \"board-id\",\n    \"requester\": null\n  }\n]\n",
+  "exitCode": 0,
+  "stderr": "(node:<PID>) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+}

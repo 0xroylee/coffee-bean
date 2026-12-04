@@ -1,0 +1,104 @@
+[
+  {
+    "name": "deliveries",
+    "sql": "CREATE TABLE deliveries(id TEXT PRIMARY KEY, body_hash TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, receipt TEXT, sent_at INTEGER)",
+    "rows": []
+  },
+  {
+    "name": "github_early_confirmations",
+    "sql": "CREATE TABLE github_early_confirmations (\n    root TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY(root,message_id))",
+    "rows": []
+  },
+  {
+    "name": "github_intake",
+    "sql": "CREATE TABLE github_intake (\n    root TEXT PRIMARY KEY, repo TEXT NOT NULL, title TEXT NOT NULL, request TEXT NOT NULL,\n    accepted TEXT, accepted_at INTEGER NOT NULL DEFAULT 0, summary_key TEXT, summary_sent INTEGER NOT NULL DEFAULT 0,\n    confirmed INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0, url TEXT, summary_sent_at INTEGER, summary_message_id TEXT)",
+    "rows": [
+      {
+        "root": "ROOT",
+        "repo": "demo/product",
+        "title": "Title",
+        "request": "Request",
+        "accepted": null,
+        "accepted_at": 0,
+        "summary_key": null,
+        "summary_sent": 0,
+        "confirmed": 0,
+        "claimed": 0,
+        "url": "https://github.com/demo/product/issues/17",
+        "summary_sent_at": null,
+        "summary_message_id": null
+      }
+    ]
+  },
+  {
+    "name": "grill_board_confirmations",
+    "sql": "CREATE TABLE grill_board_confirmations(\n      root TEXT NOT NULL, event TEXT NOT NULL, turn_id TEXT, PRIMARY KEY(root,event))",
+    "rows": []
+  },
+  {
+    "name": "grill_threads",
+    "sql": "CREATE TABLE grill_threads(root TEXT PRIMARY KEY, request TEXT NOT NULL)",
+    "rows": []
+  },
+  {
+    "name": "grill_turns",
+    "sql": "CREATE TABLE grill_turns(\n      root TEXT NOT NULL, id TEXT NOT NULL, stamp INTEGER NOT NULL, answer TEXT,\n      decision TEXT, failed INTEGER NOT NULL DEFAULT 0, sent_at INTEGER, receipt TEXT,\n      PRIMARY KEY(root,id))",
+    "rows": []
+  },
+  {
+    "name": "implementation_events",
+    "sql": "CREATE TABLE implementation_events (id TEXT PRIMARY KEY)",
+    "rows": []
+  },
+  {
+    "name": "implementation_guidance",
+    "sql": "CREATE TABLE implementation_guidance (root TEXT PRIMARY KEY, sent_at INTEGER, state TEXT NOT NULL DEFAULT 'sent')",
+    "rows": []
+  },
+  {
+    "name": "implementation_jobs",
+    "sql": "CREATE TABLE implementation_jobs (\n    root TEXT PRIMARY KEY, issue_url TEXT NOT NULL, request TEXT NOT NULL, accepted TEXT NOT NULL,\n    state TEXT NOT NULL DEFAULT 'queued', run_id TEXT, pr_url TEXT, reason TEXT, notified INTEGER NOT NULL DEFAULT 0,\n    attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, start_notice TEXT, final_notice TEXT)",
+    "rows": [
+      {
+        "root": "ROOT",
+        "issue_url": "https://github.com/demo/product/issues/17",
+        "request": "Request",
+        "accepted": "Accepted",
+        "state": "queued",
+        "run_id": null,
+        "pr_url": null,
+        "reason": null,
+        "notified": 0,
+        "attempts": 0,
+        "next_at": 0,
+        "start_notice": null,
+        "final_notice": null
+      }
+    ]
+  },
+  {
+    "name": "intake_answers",
+    "sql": "CREATE TABLE intake_answers (\n    root TEXT NOT NULL, message_id TEXT NOT NULL, choice TEXT NOT NULL, PRIMARY KEY(root,message_id))",
+    "rows": []
+  },
+  {
+    "name": "intake_mock_issues",
+    "sql": "CREATE TABLE intake_mock_issues (\n    id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, choice TEXT NOT NULL)",
+    "rows": []
+  },
+  {
+    "name": "intake_questions",
+    "sql": "CREATE TABLE intake_questions (\n    root TEXT PRIMARY KEY, kind TEXT NOT NULL, requester TEXT NOT NULL)",
+    "rows": []
+  },
+  {
+    "name": "threads",
+    "sql": "CREATE TABLE threads(root TEXT PRIMARY KEY, board_id TEXT NOT NULL)",
+    "rows": [
+      {
+        "root": "ROOT",
+        "board_id": "board-id"
+      }
+    ]
+  }
+]

@@ -1,0 +1,5 @@
+{
+  "stdout": "[{\"name\":\"pstack-prototype\",\"path\":\"https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/poteto-mode/playbooks/prototype.md\",\"instructions\":\"fixture skill instructions\\n\",\"checkout\":\"<TMP>/checkout\"}]\n",
+  "exitCode": 0,
+  "stderr": "fixture git warning\n"
+}

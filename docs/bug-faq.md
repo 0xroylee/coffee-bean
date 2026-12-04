@@ -14,7 +14,7 @@
 
 At `da63738`, a matching reviewed tree and `VERDICT: PASS` allowed `paseo.publish-pr` to proceed with either a failed current receipt or a passing receipt from an older tree. The publisher checked the review identity but never read the project check results.
 
-Run the [acceptance check](../automation/coffee-bean/skills/intake-task/references/review-to-pr.md#verify-required-checks) before commit or push. Correct a confirmed failure and rerun stale checks on the frozen candidate. The [publication tests](../automation/coffee-bean/test/open-reviewed-pr.test.mjs) exercise both cases with a passing reviewer and a mock GitHub transport.
+Run the [acceptance check](../automation/coffee-bean/skills/intake-task/references/review-to-pr.md#verify-required-checks) before commit or push. Correct a confirmed failure and rerun stale checks on the frozen candidate. The [publication tests](../automation/coffee-bean/test/open-reviewed-pr.test.ts) exercise both cases with a passing reviewer and a mock GitHub transport.
 
 ## Why does review-context fail on Bun when a snapshot includes an untracked file?
 

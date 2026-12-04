@@ -18,12 +18,12 @@ Honor an explicit short or long choice. Apply the [confirmed model and effort ov
 For a new or retried managed GitHub handoff, invoke the [dispatch helper](../scripts/dispatch-once.mjs) on the controller with the confirmed run length. Include `--model` or `--effort` for a pinned override. Both deliveries must use the same controller, persistent state directory and Paseo destination.
 
 ```sh
-bun "$intake_skill/scripts/dispatch-once.mjs" \
+node "$intake_skill/scripts/dispatch-once.mjs" \
   --repo "$repo" --issue "$issue_number" --revision "$confirmed_revision" --route "$route" \
   --workspace "$workspace_id" --run-length "$run_length"
 ```
 
-Node also runs this command. Replay the original launch arguments on retry, including for older claims made with explicit model and effort. The claim identifies the initial launch. Read the run record for the current stage, owner and model after a promotion. The helper records an attempt before starting the coordinator preflight. Its default state directory is `$XDG_STATE_HOME/coffee-bean/handoffs` or `~/.local/state/coffee-bean/handoffs`. Use `--state` for another persistent directory outside the product checkout. Retain the claim, receipt and handoff records together. Pass `--host` when targeting a named Paseo destination.
+Bun also runs this command. Replay the original launch arguments on retry, including for older claims made with explicit model and effort. The claim identifies the initial launch. Read the run record for the current stage, owner and model after a promotion. The helper records an attempt before starting the coordinator preflight. Its default state directory is `$XDG_STATE_HOME/coffee-bean/handoffs` or `~/.local/state/coffee-bean/handoffs`. Use `--state` for another persistent directory outside the product checkout. Retain the claim, receipt and handoff records together. Pass `--host` when targeting a named Paseo destination.
 
 - **`verify-and-handoff`** gives one caller ownership of the initial assignment. Record the returned `runId`, title and token. Follow the workflow launch gate to verify that agent's READY response, actual route and workspace. Then use the assignment command below to send the confirmed brief, confirmation and any pinned settings. Record the run ID on the issue when tracker writes are authorized.
 - **`resume`** returns the same coordinator. Reconcile its recorded stage or activity. If an assignment is pinned, the helper also reports its delivery status. A repeated confirmation alone never warrants sending that assignment again.
