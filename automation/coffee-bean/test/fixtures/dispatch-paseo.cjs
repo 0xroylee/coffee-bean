@@ -40,7 +40,8 @@ if (args[0] === 'send') {
   console.log(JSON.stringify(agents));
 } else if (args[0] === 'run') {
   require('node:assert/strict').equal(value('--mode'), 'auto');
-  const agent = {id: randomUUID(), workspaceId: value('--workspace'), title: value('--title')};
+  const agent = {id: randomUUID(), workspaceId: value('--workspace'), title: value('--title'),
+    model: value('--model'), effort: value('--thinking')};
   fs.appendFileSync(file('launches'), agent.id + '\n');
   if (process.env.MOCK_OUTCOME === 'unknown') process.exit(1);
   if (process.env.MOCK_OUTCOME === 'overlap') {

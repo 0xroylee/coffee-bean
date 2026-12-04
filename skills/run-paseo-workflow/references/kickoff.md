@@ -8,7 +8,7 @@ Read this once at the start of a run and again when a new unit is added.
 2. The invoker matches a managed owner by agent ID and an unmanaged owner by Claude session ID.
 3. If an owner is recorded, the invoker returns to that coordinator. If that coordinator cannot continue, the invoker stops under `recovery.md`.
 4. The invoker does not launch a second coordinator.
-5. The invoker reuses its own Sonnet session only if no owner is recorded or the record names that session.
+5. For a new direct run, reuse the invoking Claude session when its verified model and effort match the intake selection. Otherwise launch the selected coordinator. After a managed intake claim, use the returned owner. An existing run, including one created before run lengths were recorded, resumes on its recorded owner and route.
 6. A reused invoker checks itself by the "Reused invoker" row in `launch-gate.md`, in the current kickoff turn. The invoker records the joined `requestRef`, model and effort before substantive work.
 7. The invoker records the Paseo agent ID for a managed session. The invoker records "unmanaged, no Paseo agent ID" and the session ID for an unmanaged session.
 8. The invoker reconciles an unknown launch or send outcome under `recovery.md`.
@@ -27,10 +27,10 @@ Read this once at the start of a run and again when a new unit is added.
 
 If intake has claimed a managed coordinator, use the returned agent ID and token for the launch gate. Honor the handoff action before sending the initial packet.
 
-Launch only if no owner is recorded and the invoker cannot be reused. The example uses the default `--thinking high`. The invoker uses the selected effort if the user overrides it.
+Launch only if no owner is recorded and the invoker cannot be reused. Supply the model and effort selected at intake.
 
 ```text
-PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/coordinator/1" --provider claude --model claude-sonnet-5-5 --thinking high --mode auto "<preflight prompt>"
+PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/coordinator/1" --provider claude --model <selected-coordinator-model> --thinking <selected-effort> --mode auto "<preflight prompt>"
 ```
 
 Launch the coordinator in Paseo `auto` mode. In `default` mode, every first use of a tool sends a permission prompt to the person.
@@ -47,6 +47,14 @@ Launch the coordinator in Paseo `auto` mode. In `default` mode, every first use 
 
 The coordinator selects effort under Roles in `SKILL.md`. The coordinator changes effort in place on its one agent ID. The check for a self update or a controller update follows the Claude table in `launch-gate.md`. An unmanaged coordinator asks the user to change its effort and records the authorization before it continues. The coordinator records the reason, selected effort, attempt token, observed route and matched `requestRef` in the run record.
 
+### When a short run grows
+
+At the next planning decision, apply the intake rule to the remaining work. For a switch to long, save the decision that triggered it, agreed scope and permissions, decisions and reasons, completed work, and outstanding worker IDs in the run record. Keep the same owner and budgets. Mark the transition pending before changing settings. An explicit coordinator model still wins. If model and effort already match the target, record the long route and continue planning in that session.
+
+For a managed owner, use Paseo `update_agent` on its recorded agent ID with `settings: {model: "claude-opus-5-5", thinkingOptionId: "high"}`, substituting any pinned overrides. For an unmanaged Claude owner, have the requester select the target model and effort in the same chat. Verify the first subsequent model request against the [Claude record selection](launch-gate.md#claude-record-selection), including the original Claude session ID. Record the target, observed route and request reference before continuing the discussion or dispatching work.
+
+On interruption, reconcile the pending transition on that owner. If the target is already verified, finish recording it. If the settings update applied only partly, complete it on the same agent and verify again. If the session changed or the host cannot apply the target, report the pending switch with its checkpoint. A slow worker or CI wait does not trigger promotion.
+
 ## Discover and resume
 
 Resolve the Paseo CLI once: the execution host's configured CLI or `paseo` on PATH; on this Mac the bundled fallback is `/Applications/Paseo.app/Contents/Resources/bin/paseo`. Preserve the selected daemon (`--host` or `--home`, when applicable) across every command. Do not switch to a different daemon after a connection failure.
@@ -59,7 +67,7 @@ Before creating anything, inspect the run record and recorded agents. Resume com
 
 ## Run record
 
-Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the coordinator's agent ID and session ID with each effort change and its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
+Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
 
 ## Budgets and the exhaustion action (set before the first implementer starts)
 
@@ -94,4 +102,4 @@ Carry the source issue, confirmed outcome and scope, acceptance check, delivery 
 
 For a Coffee Bean handoff, record the confirmed settings file alongside the baseline. Read its model and effort overrides before selecting each role. Apply the existing launch gate and record the observed route. Fixes reuse the original build route. On resume read the recorded settings file.
 
-Use role defaults unless overridden. Record known budgets, the exhaustion action, authorized checks and publication permissions. Ask only about unresolved decisions that block the selected route. A material change to the agreed brief goes back to the requester; preserve completed stages that still apply.
+For a long run, record the Claude session ID when the requester agrees to the plan, when the coordinator dispatches the first authorized build, and at resume. Match all applicable entries to the original owner. For a design-only run, finish at the agreed plan. Use role defaults unless overridden. Record known budgets, the exhaustion action, authorized checks and publication permissions. Ask only about unresolved decisions that block the selected route. A material change to the agreed brief goes back to the requester; preserve completed stages that still apply.

@@ -2,7 +2,7 @@
 
 This map covers installing the skills and requesting work from them. Follow each row to the command, instructions or configuration that defines the outcome.
 
-Design, implementation and child replans use the same [planner selection](../skills/run-paseo-workflow/references/plan.md#choose-the-planner): by default Opus 5.5 completes clear plans or selects one specialist for a consequential design decision.
+At [intake](../skills/intake-task/references/handoff.md#choose-the-coordinator), bounded work defaults to Sonnet 5.5 High. Joint planning, dependent milestones or consequential design choices select Opus 5.5 High. The long-run coordinator [plans with the requester](../skills/run-paseo-workflow/references/plan.md#choose-the-planner). Check that plan agreement, first build dispatch and resume record the same session, including after a [short run grows](../skills/run-paseo-workflow/references/kickoff.md#when-a-short-run-grows).
 
 | ID | Actor and action | Observable result | Entry point | Evidence or check | Related IDs |
 | --- | --- | --- | --- | --- | --- |

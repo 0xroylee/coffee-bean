@@ -32,7 +32,7 @@ Intake checks the issue and code first. It asks you about decisions that change 
 I confirm this brief. Implement it, run the checks and get an independent review. After it passes, commit and push to the task branch, open the PR and send me its verified URL.
 ```
 
-Intake hands the confirmed brief to `run-paseo-workflow` once. The planner handles technical design and brings back choices that change the agreed outcome. The builder implements and tests the change. An independent reviewer checks the candidate before publication. Merge and deployment each require separate authorization.
+Intake hands the confirmed brief to `run-paseo-workflow` once. A bounded task uses Sonnet 5.5 High as coordinator. Ask to plan together, or bring work with dependent milestones or an unresolved design choice, and Opus 5.5 High plans with you and coordinates delivery in the same session. The builder implements and tests the change. An independent reviewer checks the candidate before publication. Merge and deployment each require separate authorization. [Coordinator selection](skills/intake-task/references/handoff.md#choose-the-coordinator)
 
 For **local delivery**, confirm with `I confirm this brief. Implement, test and review locally. Deliver the reviewed diff.` For **intake only**, include `intake-only` in your first message. You can also request **design only** for a plan or **review only** for findings and a verdict. [Delivery routes](automation/coffee-bean/README.md#start-a-task)
 

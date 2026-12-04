@@ -45,10 +45,16 @@ function validId(value) {
 }
 
 async function dispatch() {
-  const keys = ['repo', 'issue', 'revision', 'route', 'workspace', 'model', 'effort', 'state', 'host', 'wait-ms', 'assignment', 'verified-run'];
+  const keys = ['repo', 'issue', 'revision', 'route', 'workspace', 'run-length', 'model', 'effort', 'state', 'host', 'wait-ms', 'assignment', 'verified-run'];
   const options = Object.fromEntries(keys.map(k => [k, {type: 'string'}]));
   options['check-delivery'] = {type: 'boolean'};
   const {values: v} = parseArgs({options});
+  const runLength = v['run-length'];
+  if (runLength !== undefined) {
+    if (!['short', 'long'].includes(runLength)) throw new Error('--run-length must be short or long.');
+    v.model ??= runLength === 'long' ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
+    v.effort ??= 'high';
+  }
   const sending = v.assignment !== undefined;
   if (sending !== (v['verified-run'] !== undefined) || (sending && (!v.assignment || !v['verified-run'] || v['check-delivery']))) {
     throw new Error('Use --assignment FILE with --verified-run ID, or --check-delivery.');
@@ -70,9 +76,10 @@ async function dispatch() {
   const hostArgs = host ? ['--host', host] : [];
   const expected = {key, workspace: v.workspace, host, model: v.model, effort: v.effort};
   const attempt = randomUUID();
-  const fresh = !deliveryOnly && createOnce(claimFile, {...expected, attempt});
+  const fresh = !deliveryOnly && createOnce(claimFile, {...expected, runLength, attempt});
   const claim = read(claimFile);
   if (!claim) throw new Error('Missing coordinator claim.');
+  if (runLength !== undefined && claim.runLength !== runLength) throw new Error('Handoff differs from the pinned run length.');
   for (const [k, value] of Object.entries(expected)) {
     if (JSON.stringify(claim[k]) !== JSON.stringify(value)) throw new Error('Handoff differs from the pinned ' + k + '.');
   }
