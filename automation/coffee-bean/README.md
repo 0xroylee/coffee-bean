@@ -1,8 +1,23 @@
 # Coffee Bean
 
-Coffee Bean takes a GitHub issue, makes the change, tests it, and opens a pull request (PR) for you to review.
+Coffee Bean takes a request from Lark or a GitHub issue, makes the change, tests it, and opens a pull request (PR) for you to review.
+
+| I want to… | Start here |
+| --- | --- |
+| Install Coffee Bean | [Set up the Lark bot](lark/README.md#install-the-listener) or [install the skills for Codex and Claude Code](../../README.md#install-on-a-paseo-host) |
+| Use it | [Send a task from Lark](#from-lark) or [start from a GitHub issue](#from-codex-or-claude-code) |
+| Run the bot | [Start it in a terminal](lark/README.md#connect-your-group) or [run it at login on macOS](lark/README.md#run-at-login-on-macos) |
+| Develop Coffee Bean | [Run the tests and find the code to change](lark/README.md#develop-and-test-locally) |
 
 ## Start a task
+
+### From Lark
+
+1. In a new group message, select Coffee Bean from the **@** menu and describe the task. The bot acknowledges it and asks what success looks like.
+2. In its reply thread, mention the bot on each reply. Describe how you will know the task is done. Read the summary and send **確認，只建 Issue** to receive the GitHub issue link.
+3. If you want a PR, wait for the bot's invitation. From the same account, mention the bot and send **開始實作** in that thread. The bot posts the reviewed PR link there.
+
+### From Codex or Claude Code
 
 1. [Install the skills](../../README.md#install-on-a-paseo-host) once. Open Codex in the repo you want to change.
 2. Paste the prompt below and replace `<issue URL>` with your GitHub issue link. In Claude Code, use `/intake-task`.
@@ -16,8 +31,6 @@ Coffee Bean takes a GitHub issue, makes the change, tests it, and opens a pull r
 If the reply gets lost, stay in the same chat and say **“Check the status of the same issue and continue the existing run.”** If you see `pending`, Coffee Bean hasn’t confirmed delivery yet.
 
 **Settings are optional.** Use the defaults to start. To set checks or models for your repo, see the [settings example](skills/intake-task/references/repo-config.md).
-
-**Start from Lark.** Mention Coffee Bean in your group, answer its question in the thread, and confirm the brief to receive a GitHub Issue link. On a host with delivery enabled, send **開始實作** in that thread to receive the reviewed PR. [Set up the optional Lark connection](lark/README.md).
 
 ## How it works
 
@@ -41,10 +54,10 @@ flowchart TD
 
 | Path | Coverage |
 | --- | --- |
-| Lark request to reviewed PR | A live request created [issue #34](https://github.com/0xroylee/skill-mono/issues/34). After the requester authorized delivery, the host passed the confirmed brief to Paseo. The reviewed [PR #38](https://github.com/0xroylee/skill-mono/pull/38) was verified on GitHub and its link was read back from the original Lark thread. The Lark start command and restart cases also have [automated coverage](lark/intake.test.mjs). |
+| Lark request to reviewed PR | In the Lark desktop app, repeating the filing confirmation returned the same [issue #40](https://github.com/0xroylee/skill-mono/issues/40). The requester sent **開始實作**. After one host recovery, the original run posted the independently reviewed [PR #41](https://github.com/0xroylee/skill-mono/pull/41) in the same thread. The [run report](https://github.com/0xroylee/skill-mono/pull/36) records the interruption and recovery. |
 | Issue to PR | A supervised live run went from [issue #17](https://github.com/0xroylee/skill-mono/issues/17) to [PR #21](https://github.com/0xroylee/skill-mono/pull/21). The PR contained the exact version the reviewer passed. The controller handled permissions, the commit, push and PR. |
 | Lost reply | Separate live Paseo tests recovered the original run after a lost launch reply and confirmed the original assignment after a lost send reply. Concurrent confirmations and missing evidence also have [automated tests with a simulated dispatcher](test/dispatch-once.test.mjs). |
-| Fix and review again | The live issue passed its first review. A live run that needs a fix, and one that reaches the two-fix limit and opens a sub-issue, are still untested. |
+| Fix and review again | [PR #41's review record](https://github.com/0xroylee/skill-mono/pull/41) shows that the first review found two problems. One correction fixed both and the second review passed. A live run that reaches the two-fix limit and opens a sub-issue remains unverified. |
 
 The [benchmark](bench/initial-delivery.mjs) measures local handoff and retry time. A fully unattended issue-to-PR run is still unverified.
 

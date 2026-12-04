@@ -1,10 +1,123 @@
-# Lark intake
+# Run Coffee Bean in Lark
 
-Mention Coffee Bean in a Lark group to start a request. It saves the message on a local Board, acknowledges it in the same thread, and asks what success looks like. With GitHub enabled, your confirmation creates an issue and the bot replies with its link.
+A group member mentions Coffee Bean. The bot asks what success looks like. The configured requester can then file a GitHub issue and ask for a reviewed PR in the same thread.
 
-## Try it in a fresh checkout
+## Install the listener
 
-Use Node.js 24 with npm. From the root of `skill-mono`, run:
+Use Git, Node.js 24, and npm on the computer that will run the bot. If you already have a checkout, start at the `cd` step with its path.
+
+```sh
+git clone https://github.com/0xroylee/skill-mono.git
+cd skill-mono/automation/coffee-bean/lark
+npm ci
+```
+
+Run the listener commands below from this directory. For a new installation, create the settings file once. For an existing group, use its current file and state directories so the bot can find earlier requests.
+
+```sh
+mkdir -p "$HOME/.config/coffee-bean"
+(umask 077 && cp -n .env.example "$HOME/.config/coffee-bean/lark.env")
+```
+
+## Connect your group
+
+1. In the [Lark Developer Console](https://open.larksuite.com/app), create a custom app and add the **Bot** capability. Enable `im:message.group_at_msg:readonly` and `im:message:send_as_bot`.
+2. Edit `~/.config/coffee-bean/lark.env`. Fill in `LARK_APP_ID`, `LARK_APP_SECRET`, and `COFFEE_LARK_CHAT_ID`. Find the chat ID in the group's **… → Settings**. Set `COFFEE_LARK_STATE` to a full, private path outside the checkout. For example, use the output of `echo "$HOME/.local/state/coffee-bean/lark-intake"`.
+3. Start the listener and leave this terminal open. Wait for `Listening for mentions in the configured Lark group.`
+
+   ```sh
+   node --env-file="$HOME/.config/coffee-bean/lark.env" cli.mjs listen
+   ```
+
+4. In **Events & Callbacks**, choose **long connection** and subscribe to `im.message.receive_v1`. Publish the app, complete approval if your organization requires it, and add the bot to the group. [Lark event setup](https://open.larksuite.com/document/uAjLw4CM/ukTMukTMukTM/event-subscription-guide/event-subscriptions/faq)
+5. In a new group message, select Coffee Bean from the **@** menu and send `demo: readme install`. Open the bot's reply thread. Mention the bot on each reply, choose `A` or `B`, then send **確認，只建 Issue**. A reply such as `TEST-1` confirms the connection using a local test issue.
+
+## Connect GitHub and file an issue
+
+1. Run `gh auth login` on the listener host with an account that can file issues in the target repo.
+2. In a second terminal in the listener directory, run the command below. Find the demo thread's `requester` value. In the settings file, set `COFFEE_GITHUB_REQUESTER` to that value and `COFFEE_GITHUB_REPO` to `owner/repo`.
+
+   ```sh
+   node --env-file="$HOME/.config/coffee-bean/lark.env" cli.mjs list
+   ```
+
+3. Restart the listener to load the settings. For a foreground listener, press Ctrl+C and rerun the `listen` command. For a macOS service, use the restart command below.
+4. From that requester's Lark account, mention Coffee Bean in a **new group message** with a real task. In its reply thread, mention the bot and describe the result you expect. Read the repo, task, and acceptance condition in the summary. Reply **確認，只建 Issue** to receive the GitHub link. Repeating the confirmation returns the same issue.
+
+## Take the issue to a reviewable PR
+
+On the listener host, [install the delivery skills](../../../README.md#install-on-a-paseo-host), sign in to the model providers, and check that `paseo daemon status` reports a running daemon. The GitHub account needs permission to push a branch and open a PR. Set `COFFEE_DELIVERY_STATE` to a second full, private path in the settings file, then restart the listener.
+
+After the issue link and the bot's invitation appear, the original requester can mention Coffee Bean and send **開始實作**. Coffee Bean implements the task, tests it, and gets an independent review. Open the PR link it posts in that thread.
+
+To check progress, use `list` to find the original message's `root` value. Replace `ROOT_MESSAGE_ID` below with that value.
+
+```sh
+node --env-file="$HOME/.config/coffee-bean/lark.env" cli.mjs status ROOT_MESSAGE_ID
+```
+
+A completed job shows `review-ready` and its PR URL. If a reply is missing, check the original thread and the saved status. The listener checks outstanding jobs on restart. To check immediately, run `node --env-file="$HOME/.config/coffee-bean/lark.env" cli.mjs reconcile`.
+
+## Run at login on macOS
+
+Run one listener per group. If the `dev.coffeebean.lark` service is already installed, use the commands below to check it and read its log.
+
+```sh
+launchctl print "gui/$(id -u)/dev.coffeebean.lark"
+tail -n 10 "$HOME/.local/state/coffee-bean/lark-logs/stdout.log"
+```
+
+Look for `state = running` and the listening message. Startup errors go to `stderr.log` in the same directory. After changing settings, restart the installed service with this command.
+
+```sh
+launchctl kickstart -k "gui/$(id -u)/dev.coffeebean.lark"
+```
+
+<details>
+<summary>Install the login service on a new Mac</summary>
+
+First verify the foreground listener, then stop it with Ctrl+C. From the same listener directory, run this once with Python 3. Keep the checkout at that path. The service uses the Node and command paths from this terminal.
+
+```sh
+python3 - <<'PY'
+import os
+import plistlib
+import shutil
+from pathlib import Path
+
+home = Path.home()
+package = Path.cwd()
+node = shutil.which("node")
+settings = home / ".config/coffee-bean/lark.env"
+assert node and (package / "cli.mjs").is_file() and settings.is_file()
+logs = home / ".local/state/coffee-bean/lark-logs"
+logs.mkdir(mode=0o700, parents=True, exist_ok=True)
+agent = home / "Library/LaunchAgents/dev.coffeebean.lark.plist"
+agent.parent.mkdir(parents=True, exist_ok=True)
+with agent.open("xb") as f:
+    plistlib.dump(dict(
+        Label="dev.coffeebean.lark",
+        ProgramArguments=[node, f"--env-file={settings}", str(package / "cli.mjs"), "listen"],
+        WorkingDirectory=str(package), EnvironmentVariables={"PATH": os.environ["PATH"]},
+        RunAtLoad=True, KeepAlive=True, ThrottleInterval=20,
+        StandardOutPath=str(logs / "stdout.log"), StandardErrorPath=str(logs / "stderr.log"),
+    ), f)
+PY
+```
+
+Start the service for your macOS account, then check its status above.
+
+```sh
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/dev.coffeebean.lark.plist"
+```
+
+To stop it for this login, run `launchctl bootout "gui/$(id -u)/dev.coffeebean.lark"`. The same `bootstrap` command starts it again.
+
+</details>
+
+## Develop and test locally
+
+Work in a separate checkout when a listener is running. From the repo root, run the listener tests.
 
 ```sh
 cd automation/coffee-bean/lark
@@ -12,32 +125,10 @@ npm ci
 npm test
 ```
 
-The test runs the Chat SDK and Board against temporary local state. It simulates Lark and GitHub, including a lost reply and a repeated confirmation after restart. You can run it before creating a bot.
+The tests simulate Lark, GitHub, and Paseo using temporary files. No bot credentials are needed. For a change to the conversation, start with [intake](intake.mjs). For retries or PR notifications, start with the [delivery queue](delivery-queue.mjs). The [Paseo worker](paseo-delivery.mjs) starts or resumes an implementation run.
 
-## Connect your group
+For changes to the shared workflow, run the wider suite from the repo root.
 
-1. Create a custom app in the [Lark Developer Console](https://open.larksuite.com/app). Add the **Bot** capability. Enable `im:message.group_at_msg:readonly` and `im:message:send_as_bot`.
-2. Copy the settings file with `cp .env.example .env`. Fill in the app ID, app secret, and group Chat ID. You can find the Chat ID under **… → Settings** in your Lark group. For everyday use, set `COFFEE_LARK_STATE` to an absolute path in a private directory that will survive checkout changes.
-3. Run `npm start` and leave it running. Under the app's **Events & Callbacks**, choose **long connection** and subscribe to `im.message.receive_v1`. Publish the app version, complete your organization's approval if prompted, and add the bot to the group. [Lark event setup](https://open.larksuite.com/document/uAjLw4CM/ukTMukTMukTM/event-subscription-guide/event-subscriptions/faq)
-4. From the group, select the bot from the `@` menu and send a new message. Open its reply thread to see the receipt and question. Mention the bot in each follow-up so Lark delivers it with the group-mention permission.
-
-To try the full conversation without filing on GitHub, mention the bot with `demo: readme install`. Choose A or B and confirm the summary. You should see a local issue number such as `TEST-1`.
-
-## Connect GitHub and file an issue
-
-1. Sign in with `gh auth login` on the host using an account that can file issues in the target repository.
-2. In another terminal in this package, run `node --env-file=.env cli.mjs list`. Find your test request. Set `COFFEE_GITHUB_REQUESTER` in `.env` to its requester open ID (`ou_…`) and `COFFEE_GITHUB_REPO` to `owner/repo`. Restart the listener.
-3. Mention the bot in a **new** group message with the task you want to file. In the thread, describe an observable success condition. Check the target repository, request and acceptance condition in the bot's summary.
-4. In the same thread, mention the bot and reply **確認，只建 Issue**. The bot returns the GitHub Issue URL. If you quote a summary, quote the latest one. Repeating confirmation reuses that issue.
-
-## Take the issue to a reviewable PR
-
-On the listener host, sign in to the GitHub CLI and the model providers used by [Coffee Bean delivery](../README.md#start-a-task). Keep the local Paseo daemon running. Set `COFFEE_DELIVERY_STATE` to a private, absolute directory outside your checkout, then restart the listener.
-
-1. File the issue in Lark and read the link in the original thread.
-2. If you want it implemented, select the bot from the `@` menu in that thread and send **開始實作**. This authorizes a task branch, tests, independent review and opening a PR. Only the original Lark requester can start delivery from chat.
-3. Open the PR link the bot returns in that thread. Review the diff and decide whether to merge.
-
-The host keeps a checkout and run record per issue. Restart with the same state directories to resume. Failed reviews follow Coffee Bean's two-fix limit. From the package directory, `node --env-file=.env cli.mjs status ROOT_MESSAGE_ID` shows the issue, delivery state and verified PR URL. Find the root ID with `list`. To check outstanding deliveries immediately, run `node --env-file=.env cli.mjs reconcile`.
-
-Run one listener per group and keep its state directory between restarts. If a GitHub create response goes missing, repeat the confirmation. Coffee Bean looks for the request's identifier in open and closed issues. An unresolved write stays pending for inspection. If a Lark reply receipt goes missing, check the original thread before resending anything.
+```sh
+node --test tests/*.test.mjs automation/coffee-bean/test/*.test.mjs
+```

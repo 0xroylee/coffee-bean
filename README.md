@@ -2,7 +2,7 @@
 
 <img src="automation/coffee-bean/assets/coffee-bean-logo.png" alt="Coffee Bean mascot" width="220">
 
-Use `$intake-task` in your product repo to turn an idea or a GitHub issue into a reviewed pull request. First time here? [Start with the three-step Coffee Bean guide](automation/coffee-bean/README.md#start-a-task). [See the flow and its test coverage](automation/coffee-bean/README.md#how-it-works).
+Use Coffee Bean to turn a request into a reviewed pull request. [Start from Lark or your coding assistant](automation/coffee-bean/README.md#start-a-task). To set up the bot, [install and run the Lark listener](automation/coffee-bean/lark/README.md#install-the-listener). To work on the code, [run the development tests](automation/coffee-bean/lark/README.md#develop-and-test-locally).
 
 ## Default delivery path
 
