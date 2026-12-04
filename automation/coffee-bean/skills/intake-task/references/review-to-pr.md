@@ -50,6 +50,8 @@ node "$intake_skill/scripts/open-reviewed-pr.mjs" \
   --title "$title" --body-file "$pr_body"
 ```
 
+Before creating a PR, the helper records a durable branch-pair claim in `~/.local/state/coffee-bean/pr-publication` (private to the host user). Keep this directory across retries and concurrent runs. If creation has an uncertain outcome and the PR is not yet visible, the helper stops without creating again; check GitHub and retry when the PR appears. The pending message identifies the claim for investigation. Do not remove it unless the prior attempt has been conclusively reconciled.
+
 The helper rechecks acceptance before contacting GitHub, verifies the remote commit and reviewed tree, looks up the PR by base and head, and creates one when needed. Record its verified URL to complete the run. A lookup error, closed PR or mismatched head leaves publication pending. Reconcile transient failures within the recorded budget. Report a persistent blocker with the last verified state. Merging and deployment are separate actions. A merge without the requester's words is allowed only under the low-risk exception in `run-paseo-workflow` `safety-boundaries.md` §1 item 3.
 
 If the target repo has a review bot that reviews each new head of a ready PR automatically, that automatic run is the PR's review. A permission to post a review request (for example `/osu review`) does not instruct you to post one. Post one only when the repo's guide asks for it, for example after the automatic run reports that it did not finish. A request posted beside the automatic run reviews the same head twice.

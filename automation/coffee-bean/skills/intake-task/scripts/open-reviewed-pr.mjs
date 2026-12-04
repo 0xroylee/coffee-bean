@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, openSync, closeSync, readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 
@@ -50,7 +53,7 @@ export function checkAcceptance({tree, review, required, receipts}) {
   return {verdict: 'PASS'};
 }
 
-export function openReviewedPr({repo, base, headRepo = repo, head, sha, tree, review, required, receipts, title, body}, api = github) {
+export function openReviewedPr({repo, base, headRepo = repo, head, sha, tree, review, required, receipts, title, body}, api = github, {stateDir = join(homedir(), '.local', 'state', 'coffee-bean', 'pr-publication')} = {}) {
   const repoName = /^[\w.-]+\/[\w.-]+$/;
   if (![repo, headRepo].every(name => typeof name === 'string' && repoName.test(name)) ||
       !base || !head || !isOid(sha) || !title || !body) {
@@ -77,15 +80,35 @@ export function openReviewedPr({repo, base, headRepo = repo, head, sha, tree, re
   }
   let pr = findPr();
   if (!pr) {
-    const payload = {base, head: key(headRepo) === key(repo) ? head : headLabel, title, body};
-    if (key(headRepo) !== key(repo)) payload.head_repo = headRepo.split('/')[1];
+    // A claim is permanent: a crash or lost response can leave creation unconfirmed.
+    // Key it by branch pair, not commit, so a moved head cannot bypass it.
+    const identity = JSON.stringify([key(repo), base, key(headRepo), head]);
+    const claim = join(stateDir, createHash('sha256').update(identity).digest('hex') + '.claim');
+    mkdirSync(stateDir, {recursive: true, mode: 0o700});
+    const reconcile = () => {
+      try { return findPr(); } catch (error) {
+        throw new Error(`PR publication is pending: lookup failed (${error.message}). Check GitHub for ${headLabel} into ${base}, then retry. Claim: ${claim}`);
+      }
+    };
     try {
-      api(pulls, payload);
+      closeSync(openSync(claim, 'wx', 0o600));
     } catch (error) {
-      pr = findPr();
-      if (!pr) throw error;
+      if (error.code !== 'EEXIST') throw error;
+      pr = reconcile();
+      if (!pr) throw new Error(`PR publication is pending: a prior attempt may have created it. Check GitHub for ${headLabel} into ${base}; retry when visible. Claim: ${claim}`);
     }
-    pr ??= findPr();
+    if (!pr) {
+      const payload = {base, head: key(headRepo) === key(repo) ? head : headLabel, title, body};
+      if (key(headRepo) !== key(repo)) payload.head_repo = headRepo.split('/')[1];
+      try {
+        api(pulls, payload);
+      } catch (error) {
+        pr = reconcile();
+        if (!pr) throw new Error(`PR publication is pending after an uncertain create: ${error.message}. Check GitHub for ${headLabel} into ${base}; retry when visible. Claim: ${claim}`);
+      }
+      pr ??= reconcile();
+      if (!pr) throw new Error(`PR publication is pending: created PR is not yet visible. Check GitHub for ${headLabel} into ${base}; retry when visible. Claim: ${claim}`);
+    }
   }
   if (pr?.state !== 'open' || pr.head.sha !== sha || !pr.html_url) {
     throw new Error('Could not verify an open PR at the reviewed head. Keep publication pending.');

@@ -17,10 +17,15 @@ If the reply gets lost, stay in the same chat and say **“Check the status of t
 
 **Settings are optional.** Use the defaults to start. To set checks or models for your repo, see the [settings example](skills/intake-task/references/repo-config.md).
 
+**Start from Lark.** Mention Coffee Bean in your group, answer its question in the thread, and confirm the brief to receive a GitHub Issue link. On a host with delivery enabled, send **開始實作** in that thread to receive the reviewed PR. [Set up the optional Lark connection](lark/README.md).
+
 ## How it works
 
 ```mermaid
 flowchart TD
+    lark["Mention Coffee Bean in Lark"] --> thread["Answer in the thread and confirm filing"]
+    thread --> link["Receive the GitHub Issue link"]
+    link -.->|Request delivery in Lark| run
     issue["Share the issue"] --> brief["Check the proposed change and tests"]
     brief --> confirm["You confirm"]
     confirm --> run["Save the settings and start or reuse one run"]
@@ -36,6 +41,7 @@ flowchart TD
 
 | Path | Coverage |
 | --- | --- |
+| Lark request to reviewed PR | A live request created [issue #34](https://github.com/0xroylee/skill-mono/issues/34). After the requester authorized delivery, the host passed the confirmed brief to Paseo. The reviewed [PR #38](https://github.com/0xroylee/skill-mono/pull/38) was verified on GitHub and its link was read back from the original Lark thread. The Lark start command and restart cases also have [automated coverage](lark/intake.test.mjs). |
 | Issue to PR | A supervised live run went from [issue #17](https://github.com/0xroylee/skill-mono/issues/17) to [PR #21](https://github.com/0xroylee/skill-mono/pull/21). The PR contained the exact version the reviewer passed. The controller handled permissions, the commit, push and PR. |
 | Lost reply | Separate live Paseo tests recovered the original run after a lost launch reply and confirmed the original assignment after a lost send reply. Concurrent confirmations and missing evidence also have [automated tests with a simulated dispatcher](test/dispatch-once.test.mjs). |
 | Fix and review again | The live issue passed its first review. A live run that needs a fix, and one that reaches the two-fix limit and opens a sub-issue, are still untested. |

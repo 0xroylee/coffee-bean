@@ -1,0 +1,24 @@
+{
+  "name": "coffee-bean-lark",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env cli.mjs listen",
+    "test": "node intake.test.mjs && node delivery-queue.test.mjs && node paseo-delivery.test.mjs"
+  },
+  "overrides": {
+    "@vercel/oidc": {
+      "@vercel/cli-config": "0.3.8"
+    }
+  },
+  "dependencies": {
+    "@chat-adapter/state-memory": "4.45.0",
+    "@larksuite/vercel-chat-adapter": "0.3.0",
+    "@vercel/board": "0.57.0",
+    "chat": "4.45.0"
+  }
+}

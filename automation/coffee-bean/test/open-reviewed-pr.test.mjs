@@ -4,8 +4,11 @@ import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {after} from 'node:test';
 import {checkAcceptance, openReviewedPr} from '../skills/intake-task/scripts/open-reviewed-pr.mjs';
+
+const testStateRoot = mkdtempSync(join(tmpdir(), 'coffee-pr-tests-'));
+after(() => rmSync(testStateRoot, {recursive: true, force: true}));
 
 const sha = 'a'.repeat(40);
 const tree = 'b'.repeat(40);
@@ -42,19 +45,20 @@ function fixture({input = task, commit = sha, remoteTree = tree, loseReceipt, pr
     if (loseReceipt) throw new Error('Connection lost after create');
     return pull;
   }
-  return {api, records, creates, pull};
+  const stateDir = mkdtempSync(join(testStateRoot, 'claim-'));
+  return {api, records, creates, pull, stateDir, open: (input = task) => openReviewedPr(input, api, {stateDir})};
 }
 
 test('publishes the passed tree once and resumes at the same URL after a lost response', () => {
-  const {api, creates} = fixture({loseReceipt: true});
-  assert.equal(openReviewedPr(task, api), url);
-  assert.equal(openReviewedPr(task, api), url);
+  const {open, creates} = fixture({loseReceipt: true});
+  assert.equal(open(), url);
+  assert.equal(open(), url);
   assert.deepEqual(creates, [{base: task.base, head: task.head, title: task.title, body: task.body}]);
 });
 
 test('reads a reviewer’s Markdown hard line break after the tree ID', () => {
   const review = ['Independent review finished.', 'Reviewed-tree: ' + tree + '  ', 'VERDICT: PASS'].join('\r\n');
-  assert.equal(openReviewedPr({...task, review}, fixture().api), url);
+  assert.equal(fixture().open({...task, review}), url);
 });
 
 test('withholds publication on either non-pass verdict, a missing tree or changed content', () => {
@@ -72,9 +76,9 @@ test('withholds publication on either non-pass verdict, a missing tree or change
 
 test('reconciles forks by both repositories and branches', () => {
   const input = {...task, headRepo: 'dev/product-fork'};
-  const {api, creates, records, pull} = fixture({input});
+  const {open, creates, records, pull} = fixture({input});
   records.push({...pull, head: {...pull.head, repo: {full_name: 'dev/another-fork'}}});
-  assert.equal(openReviewedPr(input, api), url);
+  assert.equal(open(input), url);
   assert.equal(creates[0].head, 'dev:delivery/17');
   assert.equal(creates[0].head_repo, 'product-fork');
 });
@@ -144,4 +148,23 @@ test('pre-commit CLI returns a decision without a branch, credentials or publica
     assert.equal(result.status, code, result.stderr);
     assert.equal(JSON.parse(result.stdout).verdict, verdict);
   }
+});
+
+
+test('lost create stays claimed across retries until the PR becomes visible', t => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'coffee-pr-recovery-'));
+  t.after(() => rmSync(stateDir, {recursive: true, force: true}));
+  const {api, creates} = fixture();
+  let visible = false;
+  const delayed = (endpoint, payload) => {
+    if (endpoint.includes('?') && !visible) return [];
+    if (payload) { api(endpoint, payload); throw new Error('response lost'); }
+    return api(endpoint, payload);
+  };
+  assert.throws(() => openReviewedPr(task, delayed, {stateDir}), /publication is pending.*uncertain create/i);
+  assert.throws(() => openReviewedPr(task, delayed, {stateDir}), /prior attempt may have created/i);
+  assert.equal(creates.length, 1);
+  visible = true;
+  assert.equal(openReviewedPr(task, delayed, {stateDir}), url);
+  assert.equal(creates.length, 1);
 });
