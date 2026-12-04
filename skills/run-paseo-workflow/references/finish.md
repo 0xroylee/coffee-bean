@@ -30,6 +30,6 @@ Report usage by role and by unit from the provider session files; subscription r
 
 For an explicit comparison of workflow variants, follow [Compare runs](compare-runs.md).
 
-For each unit give the verdict, blockers or evidence gaps, correction count, checks and CI, any published PR, and next decision. For failed units include the child URL, parent link, replan and any pending tracker operation. Group related units when their outcomes match.
+For each unit give the verdict, blockers or evidence gaps, review rounds used, the rule behind each correction, checks and CI, any published PR, and next decision. For failed units include the child URL, parent link, replan and any pending tracker operation. Group related units when their outcomes match.
 
 Report actual usage by role and unit, with cache reads, fresh input, output and elapsed time. Record coordinator effort changes and deviations with reasons. Include merge order for a stack, a path map for a move, or stage status for an incomplete run when it helps the reader act.

@@ -67,24 +67,24 @@ Before creating anything, inspect the run record and recorded agents. Resume com
 
 ## Run record
 
-Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
+Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, the review round and violated rules per unit, and the budget table below.
 
 ## Budgets and the exhaustion action (set before the first implementer starts)
 
 For every unit write a line like:
 
 ```
-unit <key>: corrections ≤ 2 | tokens ≤ <N>M (implement + review) | wall clock ≤ <H>h
+unit <key>: review rounds ≤ 2 (first review included) | tokens ≤ <N>M (implement + review) | wall clock ≤ <H>h
 on token/time exhaustion: A or B | parent tracking issue: <repo and number, if known>
 ```
 
-- The correction limit in `review.md` is fixed. Record tokens and wall time separately. The default token estimate is about 10× the first implementation's usage. For review-only work use the requested allowance, or estimate from a comparable review. Label estimates provisional.
-- If a token or time budget runs out first, use the following action. Default to B unless the user authorized A. If unresolved findings already qualify for the sub-issue handoff under `review.md`, follow that handoff instead.
+- Apply the fixed [review limit](review.md#decide-and-act) separately to each unit. Record tokens and wall time separately. The default token estimate is about 10× the first implementation's usage. For review-only work use the requested allowance, or estimate from a comparable review. Label estimates provisional.
+- If a token or time budget runs out first, use the following action. Use B for missing evidence or a changed candidate with no remaining review. Otherwise default to B unless the user authorized A. If unresolved findings already qualify for the sub-issue handoff under `review.md`, follow that handoff instead.
   - **A** — commit the last reviewed candidate as it is, open a **draft** PR whose body states the verdict and lists the open findings with locations and a suggested direction, post the same on the tracking issue, stop the unit.
   - **B** — commit nothing further, report the verdict and findings to the user, stop the unit.
-- Change a token or time budget only when the user names the unit and the new value. Record the change. A larger resource budget does not buy another correction.
+- Change a token or time budget only when the user names the unit and the new value. Record the change. The review limit still applies.
 - Before each review or correction, tally completed implementer and reviewer sessions once by provider session ID (see `finish.md`). Record used and remaining tokens and wall time under the unit's existing budget. Separate cache reads from fresh input and output. Reconcile missing usage against provider records. If still unavailable, record known usage and the gap; keep the wall-clock limit. For a hard token cap, dispatch only within a verified remaining allowance. On confirmed exhaustion apply the recorded action. Use the remaining allowance in the assignment. Sample live usage during normal status checks when available.
-- Post one status line when the unit reaches its second correction or crosses half its token budget.
+- Post one status line when the unit starts review round 2 or crosses half its token budget.
 
 ## What the coordinator can do itself
 
