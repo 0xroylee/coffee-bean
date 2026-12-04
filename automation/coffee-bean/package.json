@@ -1,8 +1,8 @@
 {
   "name": "coffee-bean", "private": true, "type": "module", "packageManager": "bun@1.4.4",
   "engines": { "node": ">=24", "bun": ">=1.4.4" },
-  "scripts": { "build": "bun scripts/build.ts", "check:bundles": "bun scripts/build.ts --check", "typecheck": "tsc --noEmit -p tsconfig.json", "test": "bun test", "bench": "bun src/bench/initial-delivery.ts", "parity": "node test/parity/check.ts", "start": "bun src/lark/cli-main.ts listen" },
+  "scripts": { "lint": "biome lint", "format": "biome format", "build": "bun scripts/build.ts", "check:bundles": "bun scripts/build.ts --check", "typecheck": "tsc --noEmit -p tsconfig.json", "test": "bun test", "bench": "bun src/bench/initial-delivery.ts", "parity": "node test/parity/check.ts", "start": "bun src/lark/cli-main.ts listen" },
   "dependencies": { "@chat-adapter/state-memory": "4.45.0", "@larksuite/vercel-chat-adapter": "0.3.0", "@vercel/board": "0.57.0", "chat": "4.45.0", "effect": "4.2.0" },
   "overrides": { "@vercel/oidc": { "@vercel/cli-config": "0.3.8" } },
-  "devDependencies": { "typescript": "5.9.3", "@types/bun": "1.4.4", "@types/node": "24.19.4" }
+  "devDependencies": { "@biomejs/biome": "2.6.10", "typescript": "5.9.3", "@types/bun": "1.4.4", "@types/node": "24.19.4" }
 }
