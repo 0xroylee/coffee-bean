@@ -70,7 +70,10 @@ export function createGrillFlow(db, send, issues, grill) {
         .run(JSON.stringify(decision), root, id);
     }
     if (decision.questions) return send(root, event, questionsText(decision.questions));
-    if (kind === 'github') return issues.summarize(root, msg, decision.brief);
+    if (kind === 'github') {
+      const brief = decision.runLength ? decision.brief + '\n\nRun length: ' + decision.runLength : decision.brief;
+      return issues.summarize(root, msg, brief);
+    }
     const receipt = await send(root, event, [
       '需求摘要', decision.brief,
       '請在這個討論串 @我 回「確認需求」把摘要記在 Board，或回覆要修改的地方。此需求僅在 Board 收件。',

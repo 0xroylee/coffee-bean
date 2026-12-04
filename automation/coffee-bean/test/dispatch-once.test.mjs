@@ -12,7 +12,7 @@ const cli = fileURLToPath(new URL('../skills/intake-task/scripts/dispatch-once.m
 // Real subprocess transport. Each launch allocates a new ID, even for the same title.
 const dispatcher = readFileSync(new URL('./fixtures/dispatch-paseo.cjs', import.meta.url), 'utf8');
 
-function fixture(t) {
+function fixture(t, routeArgs = ['--model', 'fixture-coordinator', '--effort', 'high']) {
   const dir = mkdtempSync(join(tmpdir(), 'coffee-bean-dispatch-'));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const bin = join(dir, 'bin');
@@ -20,7 +20,7 @@ function fixture(t) {
   writeFileSync(join(bin, 'paseo'), '#!' + process.execPath + '\n' + dispatcher, {mode: 0o700});
   const state = join(dir, 'state');
   const args = ['--repo', 'fixture/product', '--issue', '17', '--revision', 'v1', '--route', 'implementation-to-pr',
-    '--workspace', 'fixture-workspace', '--model', 'fixture-coordinator', '--effort', 'high', '--state', state];
+    '--workspace', 'fixture-workspace', ...routeArgs, '--state', state];
   function start(outcome, extra = []) {
     const child = spawn(process.execPath, [cli, ...args, ...extra], {
       env: {...process.env, MOCK_DISPATCH_DIR: dir, MOCK_OUTCOME: outcome, PATH: bin + delimiter + process.env.PATH},
@@ -51,6 +51,47 @@ async function until(predicate) {
     await sleep(10);
   }
 }
+
+test('short and long briefs launch the selected Claude coordinator and resume its original ID', async t => {
+  for (const [length, model] of [['short', 'claude-sonnet-5-5'], ['long', 'claude-opus-5-5']]) {
+    const f = fixture(t, ['--run-length', length]);
+    const first = result(await f.start('normal').done);
+    const agent = JSON.parse(readFileSync(join(f.dir, first.runId + '.agent'), 'utf8'));
+    assert.deepEqual([agent.model, agent.effort], [model, 'high']);
+    const resumed = result(await f.start('normal').done);
+    assert.equal(resumed.runId, first.runId);
+    assert.deepEqual(f.calls(), [first.runId]);
+  }
+});
+
+test('run length preserves explicit model and effort choices independently', async t => {
+  for (const [overrides, model, effort] of [
+    [['--model', 'claude-sonnet-5-5'], 'claude-sonnet-5-5', 'high'],
+    [['--effort', 'medium'], 'claude-opus-5-5', 'medium'],
+  ]) {
+    const f = fixture(t, ['--run-length', 'long', ...overrides]);
+    const first = result(await f.start('normal').done);
+    const agent = JSON.parse(readFileSync(join(f.dir, first.runId + '.agent'), 'utf8'));
+    assert.deepEqual([agent.model, agent.effort], [model, effort]);
+  }
+});
+
+test('a retry cannot reclassify the initial claim even when explicit model and effort match', async t => {
+  const f = fixture(t);
+  const first = result(await f.start('normal', ['--run-length', 'short']).done);
+  const changed = await f.start('normal', ['--run-length', 'long']).done;
+  assert.equal(changed.code, 1);
+  assert.match(changed.stderr, /pinned run length/);
+  assert.deepEqual(f.calls(), [first.runId]);
+});
+
+test('an unknown run length fails before launch', async t => {
+  const f = fixture(t, ['--run-length', 'typo']);
+  const response = await f.start('normal').done;
+  assert.equal(response.code, 1);
+  assert.match(response.stderr, /short or long/);
+  assert.ok(!existsSync(join(f.dir, 'launches')));
+});
 
 test('two simultaneous confirmations get the same run from one dispatcher call', async t => {
   const f = fixture(t);

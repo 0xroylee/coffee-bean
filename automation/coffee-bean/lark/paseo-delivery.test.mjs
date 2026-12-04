@@ -302,7 +302,7 @@ test("new job provisions one checkout, workspace and coordinator and resumes it"
       JSON.stringify(home)
     }, c=${
       JSON.stringify(checkout)
-    }; let result;\nif(n==='gh') { if(a[0]==='api') result={default_branch:'main'}; else {fs.mkdirSync(c,{recursive:true});fs.writeFileSync(h+'/branch','main');fs.appendFileSync(h+'/clones','x');result='';} }\nif(n==='git') { if(a[0]==='-C' && a[2]==='cat-file' && a[3]==='-t') result='commit'; else if(a[0]==='-C' && a[2]==='cat-file' && a[3]==='blob') result=JSON.stringify({schemaVersion:1,requiredChecks:['unit-tests'],models:{review:{model:'pi/sol',effort:'high'}}}); else if(a[0]==='-C' && a[2]==='ls-tree') result=a[5]==='.coffee-bean'?'040000 tree '+ 'd'.repeat(40)+'\\t.coffee-bean':'100644 blob '+ 'e'.repeat(40)+'\\t.coffee-bean/config.json'; else if(a[0]==='remote') result='https://github.com/owner/repo.git'; else if(a[0]==='branch') result=fs.readFileSync(h+'/branch','utf8'); else if(a[0]==='status') result=''; else if(a[0]==='switch') {fs.writeFileSync(h+'/branch',a[2]);result='';} else if(a[1]==='--show-toplevel') result=c; else result='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; }\nif(n==='paseo') { if(a[0]==='workspace'&&a[1]==='ls') result=fs.existsSync(h+'/malformed')?[null,{workspaceId:42,cwd:c,isolation:'local'}]:fs.existsSync(h+'/workspace')?[{workspaceId:'w',cwd:c,isolation:'local'}]:[]; else if(a[0]==='workspace'&&a[1]==='create') {fs.writeFileSync(h+'/workspace','x');result={workspaceId:'w'};} else if(a[0]==='run') {fs.appendFileSync(h+'/launches','x');result={agentId:'new-agent'};} else if(a[0]==='inspect') result={Cwd:c,Provider:'claude',Model:'claude-sonnet-5-5',Thinking:'high',Mode:'auto'}; else if(a[0]==='logs') result={agentId:'new-agent',items:[]}; else throw Error(a); }\nconsole.log(typeof result==='string'?result:JSON.stringify(result));`;
+    }; let result;\nif(n==='gh') { if(a[0]==='api') result={default_branch:'main'}; else {fs.mkdirSync(c,{recursive:true});fs.writeFileSync(h+'/branch','main');fs.appendFileSync(h+'/clones','x');result='';} }\nif(n==='git') { if(a[0]==='-C' && a[2]==='cat-file' && a[3]==='-t') result='commit'; else if(a[0]==='-C' && a[2]==='cat-file' && a[3]==='blob') result=JSON.stringify({schemaVersion:1,requiredChecks:['unit-tests'],models:{review:{model:'pi/sol',effort:'high'}}}); else if(a[0]==='-C' && a[2]==='ls-tree') result=a[5]==='.coffee-bean'?'040000 tree '+ 'd'.repeat(40)+'\\t.coffee-bean':'100644 blob '+ 'e'.repeat(40)+'\\t.coffee-bean/config.json'; else if(a[0]==='remote') result='https://github.com/owner/repo.git'; else if(a[0]==='branch') result=fs.readFileSync(h+'/branch','utf8'); else if(a[0]==='status') result=''; else if(a[0]==='switch') {fs.writeFileSync(h+'/branch',a[2]);result='';} else if(a[1]==='--show-toplevel') result=c; else result='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; }\nif(n==='paseo') { if(a[0]==='workspace'&&a[1]==='ls') result=fs.existsSync(h+'/malformed')?[null,{workspaceId:42,cwd:c,isolation:'local'}]:fs.existsSync(h+'/workspace')?[{workspaceId:'w',cwd:c,isolation:'local'}]:[]; else if(a[0]==='workspace'&&a[1]==='create') {fs.writeFileSync(h+'/workspace','x');result={workspaceId:'w'};} else if(a[0]==='run') {fs.appendFileSync(h+'/launches','x');fs.writeFileSync(h+'/model',a[a.indexOf('--model')+1]);result={agentId:'new-agent'};} else if(a[0]==='inspect') result={Cwd:c,Provider:'claude',Model:fs.readFileSync(h+'/model','utf8'),Thinking:'high',Mode:'auto'}; else if(a[0]==='logs') result={agentId:'new-agent',items:[]}; else throw Error(a); }\nconsole.log(typeof result==='string'?result:JSON.stringify(result));`;
   for (const name of ["git", "gh", "paseo"]) {
     writeFileSync(join(bin, name), fake, { mode: 0o755 });
   }
@@ -317,7 +317,7 @@ test("new job provisions one checkout, workspace and coordinator and resumes it"
         root: "r",
         issueUrl: "https://github.com/owner/repo/issues/7",
         request: "r",
-        accepted: "a",
+        accepted: "Decide the rollout order together.\n\nRun length: long",
       };
     writeFileSync(join(home, "malformed"), "x");
     assert.equal((await d.advance(job)).state, "blocked");
@@ -332,6 +332,7 @@ test("new job provisions one checkout, workspace and coordinator and resumes it"
     });
     assert.equal(readFileSync(join(home, "clones"), "utf8"), "x");
     assert.equal(readFileSync(join(home, "launches"), "utf8"), "x");
+    assert.equal(readFileSync(join(home, "model"), "utf8"), "claude-opus-5-5");
     const pin = JSON.parse(
       readFileSync(
         join(dir, "state", "owner", "repo", "7", "required-checks.json"),
