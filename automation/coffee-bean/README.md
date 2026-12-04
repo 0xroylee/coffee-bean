@@ -13,8 +13,8 @@ Coffee Bean takes a request from Lark or a GitHub issue, makes the change, tests
 
 ### From Lark
 
-1. In a new group message, select Coffee Bean from the **@** menu and describe the task. The bot acknowledges it and asks what success looks like.
-2. In its reply thread, mention the bot on each reply. Describe how you will know the task is done. Read the summary and send **確認，只建 Issue** to receive the GitHub issue link.
+1. In a new group message, select Coffee Bean from the **@** menu and describe the task. With the [intake interview](lark/README.md#configure-the-intake-interview) enabled, the bot asks about unresolved decisions and gives options. A clear task goes straight to a brief.
+2. In its reply thread, mention the bot on each reply. Choose an option or answer in your own words. Team members can send **確認需求** to save their brief on the Board. The configured requester can send **確認，只建 Issue** to receive a GitHub issue link for their own task.
 3. If you want a PR, wait for the bot's invitation. From the same account, mention the bot and send **開始實作** in that thread. The bot posts the reviewed PR link there.
 
 ### From Codex or Claude Code

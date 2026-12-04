@@ -1,5 +1,6 @@
 import { openBridge } from "./bridge.mjs";
 import { githubTracker } from "./github.mjs";
+import { createGrill } from "./grill-model.mjs";
 const [cmd, ...args] = process.argv.slice(2);
 if (
   !["listen", "list", "reply", "status", "deliver", "reconcile"].includes(
@@ -30,6 +31,9 @@ const bridge = openBridge({
     : undefined,
   githubRequester: process.env.COFFEE_GITHUB_REQUESTER,
   deliveryStateDir: process.env.COFFEE_DELIVERY_STATE,
+  grill: cmd === "listen" && process.env.COFFEE_LARK_GRILL_CONFIG
+    ? createGrill(process.env.COFFEE_LARK_GRILL_CONFIG)
+    : undefined,
 });
 try {
   if (cmd === "listen") {
