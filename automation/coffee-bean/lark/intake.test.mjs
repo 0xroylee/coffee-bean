@@ -683,7 +683,7 @@ const teamQuestion = { questions: [
 const teamAnswer = "Use UTC.";
 const teamBrief = "Customers see the support schedule in UTC.";
 const decisions = new Map([
-  [clearRequest, { brief: clearBrief }], [refundRequest, refundQuestions],
+  [clearRequest, { brief: clearBrief, runLength: "short" }], [refundRequest, refundQuestions],
   [refundAnswer, { brief: firstBrief }], [revision, { brief: finalBrief }],
   [teamRequest, teamQuestion], [teamAnswer, { brief: teamBrief }],
 ]);
@@ -724,7 +724,7 @@ await reply("om_grill_clear", "om_clear_ok", confirm);
 await reply("om_grill_clear", "om_clear_ok_again", confirm);
 assert.equal(created.length, initialIssues + 1);
 assert.ok(created.at(-1).body.includes(clearRequest));
-assert.ok(created.at(-1).body.includes(clearBrief));
+assert.ok(created.at(-1).body.includes(clearBrief + "\n\nRun length: short"));
 assert.equal(deliveryCalls, initialDispatches);
 seen.push("a clear task needs no extra question and two explicit filing confirmations create one issue");
 

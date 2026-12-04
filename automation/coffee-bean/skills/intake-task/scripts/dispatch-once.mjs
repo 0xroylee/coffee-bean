@@ -5,6 +5,7 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {parseArgs} from 'node:util';
+import {coordinatorModel} from './coordinator-route.mjs';
 import {initialDelivery} from './initial-delivery.mjs';
 
 function read(file) {
@@ -51,8 +52,8 @@ async function dispatch() {
   const {values: v} = parseArgs({options});
   const runLength = v['run-length'];
   if (runLength !== undefined) {
-    if (!['short', 'long'].includes(runLength)) throw new Error('--run-length must be short or long.');
-    v.model ??= runLength === 'long' ? 'claude-opus-5-5' : 'claude-sonnet-5-5';
+    const defaultModel = coordinatorModel(runLength);
+    v.model ??= defaultModel;
     v.effort ??= 'high';
   }
   const sending = v.assignment !== undefined;

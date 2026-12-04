@@ -14,6 +14,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkAcceptance } from "../skills/intake-task/scripts/open-reviewed-pr.mjs";
+import { coordinatorModel } from "../skills/intake-task/scripts/coordinator-route.mjs";
 import { resolveConfig } from "../skills/intake-task/scripts/repo-config.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -332,7 +333,11 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
       } else {
         once(requiredFile, JSON.stringify(settings) + "\n");
       }
-      const model = settings.models.coordinator?.model ?? "claude-sonnet-5-5";
+      const pinned = existsSync(claimFile) ? parse(claimFile) : undefined;
+      // Replay old launch arguments when resuming a claim from before run-length routing.
+      const confirmedLength = /(?:^|\n)Run length: (short|long)\s*$/.exec(job.accepted)?.[1];
+      const runLength = pinned && pinned.runLength === undefined ? undefined : confirmedLength;
+      const model = settings.models.coordinator?.model ?? coordinatorModel(runLength ?? "short");
       const effort = settings.models.coordinator?.effort ?? "high";
       if (!model.startsWith("claude-")) {
         return {
@@ -343,7 +348,6 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
       }
       // dispatch-once owns the claim format. Its key is stable across workspace
       // aliases, so inspect that exact claim before provisioning anything.
-      const pinned = existsSync(claimFile) ? parse(claimFile) : undefined;
       if (existsSync(claimFile)) {
         const expected = {
           key,
@@ -445,6 +449,7 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
         route,
         "--workspace",
         workspace,
+        ...(runLength ? ["--run-length", runLength] : []),
         "--model",
         model,
         "--effort",
@@ -489,8 +494,11 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
           return { state: "running", runId };
         }
         claudeEvidence(runId, handoff.token, model, effort);
+        const planning = runLength
+          ? "Confirmed run length: " + runLength + "."
+          : "Classify the confirmed brief at kickoff. If long, apply the in-session model change before detailed planning.";
         const packet =
-          `Read ${skill} now and follow its stage references. Follow ${guide} and use ${publisher} to publish.\n\nConfirmed issue: ${job.issueUrl}\nRequest: ${job.request}\nAcceptance: ${job.accepted}\n\nAuthorization: implement, test, commit, push the isolated task branch and file the GitHub PR yourself for this confirmed issue; non-merge GitHub writes within that scope are allowed. Do not merge, deploy, change shared branches, or perform live-system calls. Use workspace ${checkout}; base ${base} at ${baseline}; head ${branch}; repository ${repo}. Limit fixes to two rounds. Record an independent reviewer and the frozen tree. Keep required checks independent of results: ${
+          `Read ${skill} now and follow its stage references. Follow ${guide} and use ${publisher} to publish. ${planning}\n\nConfirmed issue: ${job.issueUrl}\nRequest: ${job.request}\nAcceptance: ${job.accepted}\n\nAuthorization: implement, test, commit, push the isolated task branch and file the GitHub PR yourself for this confirmed issue; non-merge GitHub writes within that scope are allowed. Do not merge, deploy, change shared branches, or perform live-system calls. Use workspace ${checkout}; base ${base} at ${baseline}; head ${branch}; repository ${repo}. Limit fixes to two rounds. Record an independent reviewer and the frozen tree. Keep required checks independent of results: ${
             join(dir, "required-checks.json")
           } contains the confirmed acceptance check ID; save receipts in ${
             join(dir, "receipts.json")

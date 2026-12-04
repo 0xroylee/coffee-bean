@@ -21,8 +21,15 @@ function textList(value, label, maxItems, maxLength) {
 }
 
 export function validateDecision(value, maxQuestions = 3) {
+  if (value && Object.hasOwn(value, 'brief')) {
+    const brief = requireText(value.brief, 'brief', 4000);
+    if (Object.keys(value).length === 1) return { brief };
+    if (Object.keys(value).length === 2 && ['short', 'long'].includes(value.runLength)) {
+      return { brief, runLength: value.runLength };
+    }
+    throw new Error('Invalid brief or run length.');
+  }
   if (!value || Object.keys(value).length !== 1) throw new Error('Expected questions or a brief.');
-  if (Object.hasOwn(value, 'brief')) return { brief: requireText(value.brief, 'brief', 4000) };
   if (
     !Array.isArray(value.questions) || !value.questions.length || value.questions.length > maxQuestions
   ) {
@@ -147,7 +154,7 @@ For this conversation your only output is a JSON decision. You cannot inspect re
       JSON.stringify(focus)
     } where relevant. The input has the original request, past decisions and replies, and the latest answer. Resolve numbered choices against the options you actually offered. Preserve earlier decisions unless the requester revises them. Never treat your own suggestions as agreed. Do not invent product policy. Leave reversible technical choices to the planner.
 When a missing decision changes observable behavior, ask 1 to ${maxQuestions} independent questions. Offer 2 or 3 specific, distinct options per question with their effects; put your recommendation first. Allow free text. The requester decides eligibility and exceptions when they affect the outcome. Do not ask for facts already stated or require a failure case for a typo fix.
-When enough is known, return a concise, testable brief including agreed scope, observable success, and applicable boundaries or failure behavior. If history already settles the open choices, finish. Return exactly one JSON object with no commentary or Markdown: {"questions":[{"question":"…","options":["…","…"]}]} OR {"brief":"…"}. Never return a command or authorization.`;
+When enough is known, return a concise, testable brief including agreed scope, observable success, and applicable boundaries or failure behavior. If history already settles the open choices, finish. Select long for joint planning, dependent milestones or a consequential open design choice. Leave that design discussion to the coordinator. Select short for a bounded change with a known approach and check, even when CI takes a long time. Honor the requester’s explicit short or long choice. Return exactly one JSON object with no commentary or Markdown: {"questions":[{"question":"…","options":["…","…"]}]} OR {"brief":"…","runLength":"short"} (or "long"). Never return a command or authorization.`;
   return async (conversation) => {
     const raw = await generate({ model, instructions, conversation });
     return validateDecision(JSON.parse(raw.trim()), maxQuestions);

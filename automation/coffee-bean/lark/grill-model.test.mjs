@@ -42,6 +42,8 @@ test('host controls the interview prompt, model, and question limit', async (t) 
     return JSON.stringify(output);
   });
   assert.deepEqual(await grill(conversation), output);
+  output = { brief: 'Agree the migration order together.', runLength: 'long' };
+  assert.deepEqual(await grill(conversation), output);
   output = { questions: [question, question] };
   await assert.rejects(grill(conversation), /number of intake questions/);
   writeFileSync(settings, '{"maxQuestions":4}');
@@ -62,6 +64,7 @@ test('only a brief or bounded questions can leave the model', () => {
       { brief: '  ' },
       { action: 'publish' },
       { brief: 'Approved', action: 'publish' },
+      { brief: 'Pick the migration order.', runLength: 'sometimes' },
       { questions: [] },
       { questions: [{ question: 'Which scope?', options: ['only one'] }] },
       { questions: [{ question: '?', options: ['same', 'same'] }] },
