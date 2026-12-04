@@ -1,3 +1,6 @@
+import { createGrillFlow } from './grill-flow.mjs';
+import { isIssueConfirmation } from './github.mjs';
+
 const goalQuestion =
   '你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：A.「使用者能完成……」 B.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。';
 const installOptions = {
@@ -22,7 +25,7 @@ const demoQuestion = [
   '請在這個討論串 @我，回 A 或 B。這輪使用模擬 Issue。',
 ].join('\n');
 
-export function createIntake(db, send, issues) {
+export function createIntake(db, send, issues, grill) {
   db.exec(`CREATE TABLE IF NOT EXISTS intake_questions (
     root TEXT PRIMARY KEY, kind TEXT NOT NULL, requester TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS intake_answers (
@@ -32,20 +35,37 @@ export function createIntake(db, send, issues) {
   const question = (root) =>
     db.prepare('SELECT * FROM intake_questions WHERE root=?').get(root);
 
-  async function ask(root, requester, kind = 'goal', request) {
+  const conversation = createGrillFlow(db, send, issues, grill);
+
+  async function ask(root, requester, kind = 'goal', request, msg) {
     if (
       !requester || !['goal', 'install-demo', 'demo', 'github'].includes(kind)
     ) throw new Error('Invalid intake question');
-    db.prepare('INSERT OR IGNORE INTO intake_questions VALUES(?,?,?)').run(
-      root,
-      kind,
-      requester,
-    );
-    const saved = question(root);
+    let saved;
+    db.exec('BEGIN');
+    try {
+      const fresh = db.prepare('INSERT OR IGNORE INTO intake_questions VALUES(?,?,?)')
+        .run(root, kind, requester).changes;
+      saved = question(root);
+      if (fresh && grill && msg && ['github', 'goal'].includes(kind)) {
+        conversation.begin(root, request);
+      }
+      if (saved.requester === requester && saved.kind === 'github' && issues.enabledFor(requester)) {
+        const title = request.split(/\r?\n/)[0].trim().slice(0, 180);
+        issues.begin(root, title, request);
+      }
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    if (saved.requester !== requester) return;
+    if (saved.kind === 'github' && !issues.enabledFor(requester)) return;
+    if (conversation.owns(root)) {
+      if (msg) return conversation.turn(root, saved.kind, msg, null);
+      return;
+    }
     if (saved.kind === 'github') {
-      if (!issues.enabledFor(requester)) return;
-      const title = request.split(/\r?\n/)[0].trim().slice(0, 180);
-      issues.begin(root, title, request);
       return send(
         root,
         'intake-question-v1',
@@ -68,6 +88,18 @@ export function createIntake(db, send, issues) {
     const saved = question(root);
     if (!saved || msg.author.userId !== saved.requester) return;
     const text = msg.text.trim().normalize('NFKC');
+    if (conversation.owns(root)) {
+      if (saved.kind === 'github') {
+        if (!issues.enabledFor(saved.requester)) return;
+        if (isIssueConfirmation(text)) return issues.answer(root, msg, text);
+        if (issues.row(root)?.confirmed) return;
+      }
+      if (text === '開始實作') return;
+      if (/^確認(?:需求)?[。!！]?$/u.test(text) || isIssueConfirmation(text)) {
+        return conversation.confirm(root, saved.kind, msg);
+      }
+      return conversation.turn(root, saved.kind, msg, text);
+    }
     const choice = /^(?:選\s*)?([ab])[.。!！]?$/i.exec(text)?.[1].toUpperCase();
     if (!['install-demo', 'demo'].includes(saved.kind)) {
       if (!choice) {

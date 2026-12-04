@@ -659,6 +659,191 @@ await b.reconcile();
 assert.equal(deliveryCalls, callsBeforeSentRecovery + 1);
 assert.equal(sentRecoveryGuidance().length, 1);
 
+await b.emit("om_before_grill", { content: "Write a setup guide" });
+await b.close();
+
+// Clear requests can go straight to a brief. A policy decision needs choices,
+// an answer from the requester, and approval of the latest visible brief.
+const clearRequest = "In README.md replace 'intall' with 'install'. Only change that word.";
+const clearBrief = "README.md says 'install' and the rest of the file is unchanged.";
+const refundRequest = "Let customers request refunds.";
+const refundQuestions = { questions: [
+  { question: "Which orders qualify?", options: ["Unshipped orders", "All orders"] },
+  { question: "Which amount is refundable?", options: ["Full order", "Selected items"] },
+  { question: "What happens after the deadline?", options: ["Show a reason", "Offer store credit"] },
+] };
+const refundAnswer = "1A, 2A, 3A. The deadline is 7 days.";
+const firstBrief = "Within 7 days, refund an unshipped order in full. After that, show a reason.";
+const revision = "Change the deadline to 30 days.";
+const finalBrief = firstBrief.replace("7 days", "30 days");
+const teamRequest = "Show the support schedule in the app.";
+const teamQuestion = { questions: [
+  { question: "Which time zone should customers see?", options: ["Their local time", "UTC"] },
+] };
+const teamAnswer = "Use UTC.";
+const teamBrief = "Customers see the support schedule in UTC.";
+const decisions = new Map([
+  [clearRequest, { brief: clearBrief }], [refundRequest, refundQuestions],
+  [refundAnswer, { brief: firstBrief }], [revision, { brief: finalBrief }],
+  [teamRequest, teamQuestion], [teamAnswer, { brief: teamBrief }],
+]);
+const grillCalls = [];
+let failRevision = true;
+const withGrill = {
+  ...deliveryConfig,
+  async grill(input) {
+    grillCalls.push(structuredClone(input));
+    const text = input.answer ?? input.request;
+    if (text === revision && failRevision) {
+      failRevision = false;
+      throw new Error("fixture model unavailable");
+    }
+    assert.ok(decisions.has(text), `Unexpected decision request: ${text}`);
+    return decisions.get(text);
+  },
+};
+const reply = (rootId, id, content, options = {}) =>
+  b.emit(id, { rootId, content, ...options });
+const confirm = "確認，只建 Issue";
+const initialIssues = created.length;
+const initialDispatches = deliveryCalls;
+b = await start(withGrill);
+
+await reply("om_before_grill", "om_existing_answer", "One install command appears in the guide.");
+assert.match(lastText(), /One install command/);
+await demoReply("om_demo_with_grill", "確認，只建 Issue");
+assert.match(lastText(), /TEST-1/);
+assert.equal(grillCalls.length, 0, "enabling grilling leaves in-progress legacy and demo threads intact");
+
+await b.emit("om_grill_clear", { content: clearRequest });
+assert.ok(lastText().includes(clearBrief), "a clear request immediately shows its acceptance brief");
+assert.equal(created.length, initialIssues);
+assert.equal(grillCalls.length, 1);
+assert.equal(grillCalls[0].answer, null);
+await reply("om_grill_clear", "om_clear_ok", confirm);
+await reply("om_grill_clear", "om_clear_ok_again", confirm);
+assert.equal(created.length, initialIssues + 1);
+assert.ok(created.at(-1).body.includes(clearRequest));
+assert.ok(created.at(-1).body.includes(clearBrief));
+assert.equal(deliveryCalls, initialDispatches);
+seen.push("a clear task needs no extra question and two explicit filing confirmations create one issue");
+
+await b.emit("om_grill_refund", { content: refundRequest });
+for (const { question, options } of refundQuestions.questions) {
+  for (const value of [question, ...options]) assert.ok(lastText().includes(value));
+}
+const callsAfterQuestions = grillCalls.length;
+const repliesAfterQuestions = remote.length;
+await b.close();
+b = await start(withGrill);
+await b.emit("om_grill_refund", { content: refundRequest });
+assert.equal(remote.length, repliesAfterQuestions, "a replay after restart sends no second question set");
+assert.equal(grillCalls.length, callsAfterQuestions, "a replay after restart never asks the model twice");
+await reply("om_grill_refund", "om_refund_early", confirm);
+await reply("om_grill_refund", "om_refund_other_sender", refundAnswer, { senderId: "ou_teammate" });
+assert.equal(grillCalls.length, callsAfterQuestions);
+assert.equal(created.length, initialIssues + 1);
+await reply("om_grill_refund", "om_refund_answer", refundAnswer);
+assert.ok(lastText().includes(firstBrief));
+assert.equal(grillCalls.at(-1).request, refundRequest);
+assert.equal(grillCalls.at(-1).answer, refundAnswer);
+assert.deepEqual(grillCalls.at(-1).history, [{ answer: null, decision: refundQuestions }]);
+const oldBriefMessage = "om_fixture_ack_" + remote.length;
+
+await reply("om_grill_refund", "om_refund_revision", revision);
+assert.match(lastText(), /再試|重試|重新|再回覆|再傳/);
+await reply("om_grill_refund", "om_failed_revision_approval", confirm, { replyToMessageId: oldBriefMessage });
+assert.equal(created.length, initialIssues + 1, "a model failure during a revision invalidates the old brief");
+await b.close();
+b = await start(withGrill);
+await reply("om_grill_refund", "om_refund_retry", revision);
+assert.ok(lastText().includes(finalBrief));
+assert.ok(grillCalls.at(-1).history.some(turn => turn.answer === refundAnswer));
+const currentBriefMessage = "om_fixture_ack_" + remote.length;
+const afterRevision = { replies: remote.length, calls: grillCalls.length };
+await b.close();
+b = await start(withGrill);
+await reply("om_grill_refund", "om_refund_retry", revision);
+assert.equal(remote.length, afterRevision.replies);
+assert.equal(grillCalls.length, afterRevision.calls);
+await reply("om_grill_refund", "om_refund_early", confirm);
+await reply("om_grill_refund", "om_refund_old_quote", confirm, { replyToMessageId: oldBriefMessage });
+assert.equal(created.length, initialIssues + 1, "early or obsolete approvals cannot file the revised brief");
+await reply("om_grill_refund", "om_refund_current", confirm, { replyToMessageId: currentBriefMessage });
+assert.equal(created.length, initialIssues + 2);
+assert.ok(created.at(-1).body.includes(finalBrief));
+assert.ok(!created.at(-1).body.includes(firstBrief));
+seen.push("three refund questions retain their choices and answers across restart; only the latest brief can be filed");
+
+const member = { senderId: "ou_teammate" };
+await b.emit("om_grill_team", { ...member, content: teamRequest });
+assert.ok(lastText().includes(teamQuestion.questions[0].question));
+const callsBeforeOwnerReply = grillCalls.length;
+await reply("om_grill_team", "om_team_answer_from_owner", teamAnswer);
+assert.equal(grillCalls.length, callsBeforeOwnerReply, "the configured filer cannot answer for a teammate");
+await reply("om_grill_team", "om_team_answer", teamAnswer, member);
+assert.ok(lastText().includes(teamBrief));
+assert.match(lastText(), /確認需求/);
+await reply("om_grill_team", "om_team_confirm", "確認需求", member);
+assert.match(lastText(), /已確認/);
+await reply("om_grill_team", "om_team_file", confirm, member);
+await reply("om_grill_team", "om_team_start", "開始實作", member);
+await reply("om_grill_team", "om_owner_file", confirm);
+await reply("om_grill_team", "om_owner_start", "開始實作");
+await b.reconcile();
+assert.equal(b.issueUrl("om_grill_team"), null);
+assert.equal(created.length, initialIssues + 2);
+assert.equal(deliveryCalls, initialDispatches);
+seen.push("a teammate clarifies and confirms a Board brief; neither sender can file or dispatch from that thread");
+
+// A requester can send a correction while the model is preparing the first
+// brief. Both messages must reach intake through the real Chat SDK.
+await b.close();
+const modelStarted = Promise.withResolvers();
+const releaseModel = Promise.withResolvers();
+const overlappingAnswers = [];
+b = await start({
+  ...deliveryConfig,
+  async grill({ answer }) {
+    if (answer === null) return refundQuestions;
+    overlappingAnswers.push(answer);
+    if (answer === refundAnswer) {
+      modelStarted.resolve();
+      await releaseModel.promise;
+      return { brief: firstBrief };
+    }
+    assert.equal(answer, revision);
+    return { brief: finalBrief };
+  },
+});
+const overlapRoot = "om_grill_overlap";
+await b.emit(overlapRoot, { content: refundRequest });
+const firstAnswer = reply(overlapRoot, "om_overlap_first", refundAnswer);
+await modelStarted.promise;
+const correction = reply(overlapRoot, "om_overlap_revision", revision);
+const bothAnswers = Promise.allSettled([firstAnswer, correction]);
+// Let the adapter route the second message while the first still owns the thread.
+await new Promise(setImmediate);
+releaseModel.resolve();
+const results = await bothAnswers;
+assert.deepEqual(overlappingAnswers, [refundAnswer, revision], "a busy thread must retain the next requester correction");
+for (const result of results) assert.equal(result.status, "fulfilled");
+const summaryId = (brief) => {
+  const index = remote.findIndex((r) =>
+    r.path.endsWith("/" + overlapRoot + "/reply") && JSON.parse(r.body.content).text.includes(brief)
+  );
+  assert.ok(index >= 0, "the original thread must receive the brief");
+  return "om_fixture_ack_" + (index + 1);
+};
+const issuesBeforeOverlap = created.length;
+await reply(overlapRoot, "om_overlap_old_approval", confirm, { replyToMessageId: summaryId(firstBrief) });
+assert.equal(created.length, issuesBeforeOverlap, "the first brief cannot be filed after a newer answer");
+await reply(overlapRoot, "om_overlap_current_approval", confirm, { replyToMessageId: summaryId(finalBrief) });
+assert.equal(created.length, issuesBeforeOverlap + 1);
+assert.ok(created.at(-1).body.includes(finalBrief));
+assert.ok(!created.at(-1).body.includes(firstBrief));
+seen.push("a revision sent while the model is busy supersedes the first brief and only the latest approval files it");
+
 const boardRoots = await rootCount();
 await b.close();
 console.log(

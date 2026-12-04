@@ -1,0 +1,7 @@
+{
+  "model": "openai-codex/gpt-6.2-sol",
+  "maxQuestions": 3,
+  "focus": ["Who uses this?", "What counts as success?", "Which failures change the user's experience?"],
+  "prompt": "Ask like a product manager. Give options with concrete outcomes. Let the planner handle implementation.",
+  "skills": ["intake-task"]
+}

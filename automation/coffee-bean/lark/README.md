@@ -1,6 +1,6 @@
 # Run Coffee Bean in Lark
 
-A group member mentions Coffee Bean. The bot asks what success looks like. The configured requester can then file a GitHub issue and ask for a reviewed PR in the same thread.
+A group member mentions Coffee Bean to describe a task. With the intake interview enabled, the bot asks about missing product decisions or shows a brief immediately when the task is clear. The configured requester can then file a GitHub issue and ask for a reviewed PR in the same thread.
 
 ## Install the listener
 
@@ -31,6 +31,26 @@ mkdir -p "$HOME/.config/coffee-bean"
 
 4. In **Events & Callbacks**, choose **long connection** and subscribe to `im.message.receive_v1`. Publish the app, complete approval if your organization requires it, and add the bot to the group. [Lark event setup](https://open.larksuite.com/document/uAjLw4CM/ukTMukTMukTM/event-subscription-guide/event-subscriptions/faq)
 5. In a new group message, select Coffee Bean from the **@** menu and send `demo: readme install`. Open the bot's reply thread. Mention the bot on each reply, choose `A` or `B`, then send **確認，只建 Issue**. A reply such as `TEST-1` confirms the connection using a local test issue.
+
+## Configure the intake interview
+
+To let Coffee Bean ask about the specific task, sign in to your model provider in Pi on the listener host. Check that your Pi CLI supports `--no-tools` and `--no-mcp`. From this directory, copy the [example settings](grill.example.json).
+
+```sh
+cp -n grill.example.json "$HOME/.config/coffee-bean/grill.json"
+```
+
+Set `COFFEE_LARK_GRILL_CONFIG` in `lark.env` to the **full path** of that JSON file. Restart the listener. New requests now use the interview. With this setting empty, new requests use the original fixed question. Existing threads keep their original intake flow.
+
+| Setting | What to change |
+| --- | --- |
+| `focus` | List product decisions that matter to your team, such as eligibility, scope, or what the user sees after a failure. |
+| `prompt` or `promptFile` | Add instructions inline or point to a trusted local Markdown file, such as your team's product interview guide. Relative paths start at the JSON file's directory. |
+| `maxQuestions` | Set 1, 2, or 3 questions per reply. Clear requests go straight to a brief. |
+| `skills` | The bot loads `intake-task`. Add installed, [allowlisted intake skills](../skills/intake-task/references/skill-policy.json) such as `grilling` or `design-automation-flow`. For pinned upstream skills, use `skillCheckouts`, for example `{"pstack":"/path/to/cursor-plugins"}`. |
+| `model` | Set a Pi provider/model ID available on this host. The example uses `openai-codex/gpt-6.2-sol`. |
+
+Each model call receives the task, this interview's earlier replies and decisions, and the selected instructions. Tools and MCP are off. Team members can reply with option numbers or their own words, then send **確認需求** to save their own brief on the Board. Only the configured GitHub requester can file an issue from their own thread. If the model is unavailable, reply **重試** in the thread after service returns.
 
 ## Connect GitHub and file an issue
 

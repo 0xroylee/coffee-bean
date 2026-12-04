@@ -96,6 +96,9 @@ export function githubTracker(repo) {
   };
 }
 
+export const isIssueConfirmation = (text) =>
+  /^確認\s*[,，、]?\s*只建\s*issue[.。!！]?$/iu.test(text);
+
 export function createIssueFlow(db, send, tracker, requester, namespace) {
   db.exec(`CREATE TABLE IF NOT EXISTS github_intake (
     root TEXT PRIMARY KEY, repo TEXT NOT NULL, title TEXT NOT NULL, request TEXT NOT NULL,
@@ -180,7 +183,7 @@ export function createIssueFlow(db, send, tracker, requester, namespace) {
     if (!task || !enabledFor(msg.author.userId) || task.repo !== tracker.repo) {
       return;
     }
-    if (/^確認\s*[,，、]?\s*只建\s*issue[.。!！]?$/iu.test(text)) {
+    if (isIssueConfirmation(text)) {
       const early = db.prepare(
         'SELECT 1 FROM github_early_confirmations WHERE root=? AND message_id=?',
       ).get(root, msg.id);
@@ -253,7 +256,13 @@ export function createIssueFlow(db, send, tracker, requester, namespace) {
       }
       return result;
     }
-    if (task.confirmed) return;
+    return summarize(root, msg, text);
+  }
+  // Only a requester message reaches the confirmation branch. A generated brief
+  // always goes through this presentation step, even if it contains command text.
+  async function summarize(root, msg, text) {
+    const task = row(root);
+    if (!task || task.confirmed || !enabledFor(msg.author.userId) || task.repo !== tracker.repo) return;
     const key = 'github-summary-' + msg.id;
     const stamp = Number(msg.raw.createTime);
     if (!Number.isFinite(stamp)) return;
@@ -274,5 +283,8 @@ export function createIssueFlow(db, send, tracker, requester, namespace) {
       ).run(receipt.sentAt, receipt.messageId, root, key);
     }
   }
-  return { begin, answer, row, enabledFor };
+  function invalidateSummary(root) {
+    db.prepare('UPDATE github_intake SET summary_sent=0,summary_sent_at=NULL,summary_message_id=NULL WHERE root=? AND confirmed=0').run(root);
+  }
+  return { begin, answer, summarize, invalidateSummary, row, enabledFor };
 }
