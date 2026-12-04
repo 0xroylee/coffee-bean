@@ -659,6 +659,7 @@ await b.reconcile();
 assert.equal(deliveryCalls, callsBeforeSentRecovery + 1);
 assert.equal(sentRecoveryGuidance().length, 1);
 
+await b.emit("om_before_grill", { content: "Write a setup guide" });
 await b.close();
 
 // Clear requests can go straight to a brief. A policy decision needs choices,
@@ -707,6 +708,12 @@ const confirm = "確認，只建 Issue";
 const initialIssues = created.length;
 const initialDispatches = deliveryCalls;
 b = await start(withGrill);
+
+await reply("om_before_grill", "om_existing_answer", "One install command appears in the guide.");
+assert.match(lastText(), /One install command/);
+await demoReply("om_demo_with_grill", "確認，只建 Issue");
+assert.match(lastText(), /TEST-1/);
+assert.equal(grillCalls.length, 0, "enabling grilling leaves in-progress legacy and demo threads intact");
 
 await b.emit("om_grill_clear", { content: clearRequest });
 assert.ok(lastText().includes(clearBrief), "a clear request immediately shows its acceptance brief");
@@ -771,6 +778,9 @@ seen.push("three refund questions retain their choices and answers across restar
 const member = { senderId: "ou_teammate" };
 await b.emit("om_grill_team", { ...member, content: teamRequest });
 assert.ok(lastText().includes(teamQuestion.questions[0].question));
+const callsBeforeOwnerReply = grillCalls.length;
+await reply("om_grill_team", "om_team_answer_from_owner", teamAnswer);
+assert.equal(grillCalls.length, callsBeforeOwnerReply, "the configured filer cannot answer for a teammate");
 await reply("om_grill_team", "om_team_answer", teamAnswer, member);
 assert.ok(lastText().includes(teamBrief));
 assert.match(lastText(), /確認需求/);
