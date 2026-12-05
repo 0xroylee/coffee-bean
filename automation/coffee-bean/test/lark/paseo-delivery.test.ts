@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { createPaseoDelivery } from "../../src/lark/paseo-delivery.ts";
 
 test("rejects untrusted issue URLs before accessing the host", async () => {

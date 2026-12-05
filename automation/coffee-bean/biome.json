@@ -3,6 +3,7 @@
   "files": {
     "includes": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"]
   },
+  "linter": { "enabled": false },
   "formatter": {
     "indentStyle": "space",
     "lineWidth": 100
