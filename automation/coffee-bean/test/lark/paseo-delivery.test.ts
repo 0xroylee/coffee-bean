@@ -61,7 +61,15 @@ test("mismatched checkout cannot reach Paseo", async () => {
   }
 });
 
+test("a new assignment counts the first independent review in the two-round limit", async () => {
+  await exerciseHandoff({ resumeLegacy: false });
+});
+
 test("preflight and delivery resume once without leaking Lark secrets", { timeout: 30000 }, async () => {
+  await exerciseHandoff({ resumeLegacy: true });
+});
+
+async function exerciseHandoff({ resumeLegacy }: { resumeLegacy: boolean }) {
   const { createHash } = await import("node:crypto");
   const dir = mkdtempSync(join(tmpdir(), "delivery-integration-")),
     home = join(dir, "home"),
@@ -154,6 +162,12 @@ test("preflight and delivery resume once without leaking Lark secrets", { timeou
         request: "request",
         accepted: "accept",
       };
+    if (!resumeLegacy) {
+      assert.deepEqual(await d.advance(job), { state: "running", runId });
+      const assignment = readFileSync(join(home, "sent"), "utf8");
+      assert.match(assignment, /at most two review rounds per PR, including the first independent review/i);
+      return;
+    }
     const legacyDir = join(dir, "state", "owner", "repo", "9");
     writeFileSync(
       join(legacyDir, "assignment.md"),
@@ -255,7 +269,7 @@ test("preflight and delivery resume once without leaking Lark secrets", { timeou
     }
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}
 
 test("uncertain clone is claimed once and never repeated blindly", async () => {
   const dir = mkdtempSync(join(tmpdir(), "delivery-clone-")),
