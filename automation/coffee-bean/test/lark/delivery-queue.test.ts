@@ -24,7 +24,15 @@ let issue: { repo: string; confirmed: number; accepted: string; request: string;
   request: "build it",
   url: null,
 };
-const issues = { row: () => issue, enabledFor: (id: string) => id === "owner" };
+const issues = {
+  row: (root: string) => {
+    const separateIssue = /^root([2368])$/.exec(root);
+    return separateIssue
+      ? { ...issue, url: "https://github.com/org/repo/issues/10" + separateIssue[1] }
+      : issue;
+  },
+  enabledFor: (id: string) => id === "owner",
+};
 const messages: Array<{ root: string; event: string; text: string }> = [];
 const receipts = new Map<string, { state: string; sentAt?: number }>();
 let calls = 0;
@@ -375,7 +383,7 @@ for (const root of ["pending-block", "pre-notice"]) {
   assert.equal(queue.status(root)!.state, "running");
 }
 db.prepare("UPDATE implementation_jobs SET next_at=? WHERE root IN ('pending-block','pre-notice')").run(Date.now() + 60000);
-assert.equal(queue.status("root8")!.issueUrl, issue.url);
+assert.equal(queue.status("root8")!.issueUrl, issues.row("root8").url);
 assert.equal(queue.status("root8")!.startNotification, "sent");
 outcome = { state: "running", runId: "different-run" };
 await queue.reconcile();

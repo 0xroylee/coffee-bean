@@ -10,7 +10,16 @@ export type Tracker = {
   repo: string;
   find: (marker: string) => string | null | Promise<string | null>;
   create: (title: string, body: string) => string | Promise<string>;
+  read?: (number: string) => Promise<IssueSnapshot>;
 };
+export type IssueSnapshot = { title: string; body: string; open: boolean };
+
+export function issueReference(repo: string, value: string) {
+  const short = /^#([1-9]\d*)$/.exec(value);
+  const full = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/([1-9]\d*)$/i.exec(value);
+  const number = short?.[1] ?? (full?.[1]?.toLowerCase() === repo.toLowerCase() ? full[2] : null);
+  return number ? { number, url: "https://github.com/" + repo + "/issues/" + number } : null;
+}
 export type Receipt = {
   state: string;
   sentAt?: number | null;
@@ -35,6 +44,7 @@ type TaskRow = {
   summary_key: string | null;
   url: string | null;
 };
+type ExistingIssue = { root: string; source_text: string | null };
 class GithubError extends Data.TaggedError("GithubError")<{ message: string; cause: unknown }> {}
 const failure = (cause: unknown) => new GithubError({ message: (cause as Error).message, cause });
 
@@ -98,6 +108,29 @@ export function githubTracker(
   }
   return {
     repo,
+    read(number) {
+      if (!/^[1-9]\d*$/.test(number)) throw new Error("Invalid GitHub issue number.");
+      return execute(
+        Effect.gen(function* () {
+          const output = yield* gh([
+            "api",
+            "--hostname",
+            "github.com",
+            "repos/" + repo + "/issues/" + number,
+          ]);
+          const issue = JSON.parse(output);
+          if (
+            issue.pull_request ||
+            issueUrl(issue.html_url).split("/").at(-1) !== number ||
+            typeof issue.title !== "string" ||
+            (issue.body != null && typeof issue.body !== "string") ||
+            !["open", "closed"].includes(issue.state)
+          )
+            throw new Error("Invalid GitHub issue response.");
+          return { title: issue.title, body: issue.body ?? "", open: issue.state === "open" };
+        }),
+      );
+    },
     find(marker) {
       const query =
         '.[] | select(.pull_request == null and ((.body // "") | contains(' +
@@ -174,6 +207,9 @@ export function createIssueFlow(
     accepted TEXT, accepted_at INTEGER NOT NULL DEFAULT 0, summary_key TEXT, ` +
       `summary_sent INTEGER NOT NULL DEFAULT 0,
     confirmed INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0, url TEXT);
+    CREATE TABLE IF NOT EXISTS github_existing_issues (
+    root TEXT PRIMARY KEY, url TEXT NOT NULL COLLATE NOCASE UNIQUE, source_text TEXT);
+    CREATE INDEX IF NOT EXISTS github_intake_by_url ON github_intake(url COLLATE NOCASE);
     CREATE TABLE IF NOT EXISTS github_early_confirmations (
     root TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY(root,message_id));`,
   );
@@ -195,6 +231,44 @@ export function createIssueFlow(
   }
   const row = (root: string) =>
     db.prepare("SELECT * FROM github_intake WHERE root=?").get(root) as TaskRow | undefined;
+  const existing = (root: string) =>
+    Boolean(db.prepare("SELECT 1 FROM github_existing_issues WHERE root=?").get(root));
+  function findRoot(url: string) {
+    const match = db
+      .prepare("SELECT root FROM github_intake WHERE url=? COLLATE NOCASE ORDER BY rowid LIMIT 1")
+      .get(url) as { root: string } | undefined;
+    return match?.root;
+  }
+  function existingClaim(url: string) {
+    return db.prepare("SELECT root,source_text FROM github_existing_issues WHERE url=?").get(url) as
+      | ExistingIssue
+      | undefined;
+  }
+  function claimExisting(root: string, url: string, sourceText: string | null = null) {
+    db.prepare(
+      "INSERT OR IGNORE INTO github_existing_issues(root,url,source_text) VALUES(?,?,?)",
+    ).run(root, url, sourceText);
+    return existingClaim(url)!;
+  }
+  function setSnapshot(root: string, url: string, snapshot: IssueSnapshot) {
+    const request = [snapshot.title, snapshot.body].join("\n\n");
+    const saved = row(root);
+    if (saved?.request === request && saved.title === snapshot.title) return false;
+    db.exec("BEGIN");
+    try {
+      db.prepare(`INSERT INTO github_intake(root,repo,title,request,url) VALUES(?,?,?,?,?)
+        ON CONFLICT(root) DO UPDATE SET title=excluded.title,request=excluded.request,accepted=NULL,
+        accepted_at=0,summary_key=NULL,summary_sent=0,summary_sent_at=NULL,summary_message_id=NULL,
+        confirmed=0`).run(root, tracker!.repo, snapshot.title, request, url);
+      db.prepare("DELETE FROM grill_turns WHERE root=?").run(root);
+      db.prepare("UPDATE grill_threads SET request=? WHERE root=?").run(request, root);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    return true;
+  }
   const enabledFor = (user: string) => Boolean(tracker && requester && user === requester);
   function begin(root: string, title: string, request: string) {
     db.prepare("INSERT OR IGNORE INTO github_intake(root,repo,title,request) VALUES(?,?,?,?)").run(
@@ -222,16 +296,31 @@ export function createIssueFlow(
     if (!result.ok) throw result.error.cause;
     return result.value;
   };
+  function issueBody(root: string, task: TaskRow) {
+    const hash = createHash("sha256")
+      .update(JSON.stringify([namespace, root, task.repo]))
+      .digest("hex");
+    const marker = "<!-- coffee-bean-intake " + hash + " -->";
+    return {
+      marker,
+      body: [task.request, "", "## Acceptance", "", task.accepted, "", marker].join("\n"),
+    };
+  }
+  function matchesFiled(root: string, snapshot: IssueSnapshot) {
+    const task = row(root);
+    return Boolean(
+      task &&
+        snapshot.title === task.title &&
+        snapshot.body.trim() === issueBody(root, task).body.trim(),
+    );
+  }
   function publish(root: string, event: string) {
     return Effect.gen(function* () {
       const task = row(root);
       if (!task?.confirmed || !task.accepted || task.repo !== tracker!.repo) {
         throw new Error("Missing confirmed brief for this repository.");
       }
-      const hash = createHash("sha256")
-        .update(JSON.stringify([namespace, root, task.repo]))
-        .digest("hex");
-      const marker = "<!-- coffee-bean-intake " + hash + " -->";
+      const { marker, body } = issueBody(root, task);
       let url = task.url;
       if (!url) {
         url = yield* operation(() => tracker!.find(marker));
@@ -245,9 +334,6 @@ export function createIssueFlow(
             url = row(root)!.url || (yield* operation(() => tracker!.find(marker)));
             if (!url) return { state: "pending", url: null };
           } else {
-            const body = [task.request, "", "## Acceptance", "", task.accepted, "", marker].join(
-              "\n",
-            );
             const created = yield* operation(() => tracker!.create(task.title, body)).pipe(
               Effect.match({
                 onFailure: (error) => ({ ok: false as const, error }),
@@ -275,6 +361,15 @@ export function createIssueFlow(
       const task = row(root);
       if (!task || !enabledFor(msg.author.userId) || task.repo !== tracker!.repo) {
         return;
+      }
+      if (existing(root) && isIssueConfirmation(text)) {
+        return yield* operation(() =>
+          send(
+            root,
+            "existing-already-linked-" + msg.id,
+            "此討論串已連結 GitHub Issue。請回「確認需求」儲存摘要，或回「開始實作」。",
+          ),
+        );
       }
       if (isIssueConfirmation(text)) {
         const early = db
@@ -374,29 +469,41 @@ export function createIssueFlow(
   function summarizeProgram(root: string, msg: Message, text: string) {
     return Effect.gen(function* () {
       const task = row(root);
-      if (!task || task.confirmed || !enabledFor(msg.author.userId) || task.repo !== tracker!.repo)
+      const linked = existing(root);
+      if (
+        !task ||
+        (task.confirmed && !linked) ||
+        !enabledFor(msg.author.userId) ||
+        task.repo !== tracker!.repo
+      )
         return;
       const key = "github-summary-" + msg.id;
       const stamp = Number(msg.raw.createTime);
       if (!Number.isFinite(stamp)) return;
       db.prepare(
         "UPDATE github_intake SET accepted=?,accepted_at=?,summary_key=?,s" +
-          "ummary_sent=0,summary_sent_at=NULL,summary_message_id=NULL WHERE " +
-          "root=? AND confirmed=0 AND (summary_key IS NULL OR accepted_at<? " +
+          "ummary_sent=0,summary_sent_at=NULL,summary_message_id=NULL,confirmed=0 WHERE " +
+          "root=? AND (confirmed=0 OR ?) AND (summary_key IS NULL OR accepted_at<? " +
           "OR (accepted_at=? AND summary_key<?))",
-      ).run(text, stamp, key, root, stamp, stamp, key);
+      ).run(text, stamp, key, root, Number(linked), stamp, stamp, key);
       if (row(root)!.summary_key !== key) return;
       const receipt = yield* operation(() =>
         send(
           root,
           key,
-          "準備在 " +
-            tracker!.repo +
-            " 建立 GitHub Issue。\n需求：" +
-            task.request +
-            "\n驗收條件：" +
-            text +
-            "\n如果正確，請在這裡 @我 回「確認，只建 Issue」。要修改就直接回覆新的驗收條件。",
+          linked
+            ? "GitHub Issue：" +
+                task.url +
+                "\n需求摘要：\n" +
+                text +
+                "\n請在這裡 @我 回「確認需求」儲存摘要，或回「開始實作」。"
+            : "準備在 " +
+                tracker!.repo +
+                " 建立 GitHub Issue。\n需求：" +
+                task.request +
+                "\n驗收條件：" +
+                text +
+                "\n如果正確，請在這裡 @我 回「確認，只建 Issue」。要修改就直接回覆新的驗收條件。",
         ),
       );
       if (receipt.state === "sent") {
@@ -410,8 +517,27 @@ export function createIssueFlow(
   function invalidateSummary(root: string) {
     db.prepare(
       "UPDATE github_intake SET summary_sent=0,summary_sent_at=NULL," +
-        "summary_message_id=NULL WHERE root=? AND confirmed=0",
-    ).run(root);
+        "summary_message_id=NULL,confirmed=0 WHERE root=? AND (confirmed=0 OR ?)",
+    ).run(root, Number(existing(root)));
+  }
+  function confirmExisting(root: string, msg: Message) {
+    const task = row(root);
+    const parent = msg.raw.replyToMessageId;
+    const stamp = Number(msg.raw.createTime);
+    if (
+      !existing(root) ||
+      !task ||
+      !enabledFor(msg.author.userId) ||
+      !task.accepted ||
+      !task.summary_sent_at ||
+      !task.summary_message_id ||
+      !Number.isSafeInteger(stamp) ||
+      stamp <= task.summary_sent_at ||
+      (parent && parent !== root && parent !== task.summary_message_id)
+    )
+      return false;
+    db.prepare("UPDATE github_intake SET confirmed=1 WHERE root=?").run(root);
+    return true;
   }
   return {
     begin,
@@ -421,5 +547,12 @@ export function createIssueFlow(
     invalidateSummary,
     row,
     enabledFor,
+    existing,
+    findRoot,
+    existingClaim,
+    claimExisting,
+    setSnapshot,
+    confirmExisting,
+    matchesFiled,
   };
 }

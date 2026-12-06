@@ -1,6 +1,6 @@
 # Run Coffee Bean in Lark
 
-A group member mentions Coffee Bean to describe a task. With the intake interview enabled, the bot asks about missing product decisions or shows a brief immediately when the task is clear. The configured requester can then file a GitHub issue and ask for a reviewed PR in the same thread.
+A group member mentions Coffee Bean to describe a task. With the intake interview enabled, the bot asks about missing product decisions or shows a brief immediately when the task is clear. The configured requester can file a new GitHub issue, clarify an existing issue, or start work on an open issue in the configured repo. Group members can check progress and read reports.
 
 ## Install the listener
 
@@ -74,7 +74,24 @@ On the listener host, [install the delivery skills](../../../README.md#install-o
 
 After the issue link and the bot's invitation appear, the original requester can mention Coffee Bean and send **開始實作**. Coffee Bean implements the task, tests it, and gets an independent review. Open the PR link it posts in that thread.
 
-To check progress, use `list` to find the original message's `root` value. Replace `ROOT_MESSAGE_ID` below with that value.
+For an existing issue, mention Coffee Bean in a new group message and send **釐清 #123** or **開始實作 #123**. You can use the full GitHub issue URL in place of `#123`. Reply **確認需求** to save the brief for later, or reply **開始實作** after reviewing the latest brief to start the run. If the issue closes, kickoff stops. If the title or body changes, the bot asks you to check an updated brief.
+
+## Check progress and reports
+
+Mention Coffee Bean with any of these commands in the configured group.
+
+| Command | Result |
+| --- | --- |
+| `進度` | Check the issue linked to the current thread. |
+| `進度 #123` | Check a tracked issue from any thread. You can also use the full GitHub issue URL. |
+| `工作清單` | View the queue, including issues awaiting clarification or kickoff and queued, running, or blocked work. |
+| `日報` or `週報` | View Coffee Bean activity for the last completed day or Monday–Sunday week, plus the current queue. |
+
+To schedule reports, set `COFFEE_LARK_REPORTS=1` in the listener's settings and restart it. The bot posts daily at 09:00 and weekly on Mondays at 09:05 in Hong Kong time. On restart it catches up the latest missed report of each kind. Existing issues and jobs appear in the queue. Report totals start when the updated listener begins recording activity.
+
+If the log says `Lark report delivery needs reconciliation`, use the cadence, period boundary, and delivery ID in that entry to compare the report with the group's message history. An uncertain send is held across restarts. A verified send completes that period. If you confirm it was never sent and its period is still due, clear the claim for that delivery ID in the private `receipts.sqlite` database with the listener stopped, then restart it. Keep the saved body and delivery ID so the listener retries the same report.
+
+To check progress from the host, use `list` to find the original message's `root` value. Replace `ROOT_MESSAGE_ID` below with that value.
 
 ```sh
 bun --env-file="$HOME/.config/coffee-bean/lark.env" src/lark/cli-main.ts status ROOT_MESSAGE_ID

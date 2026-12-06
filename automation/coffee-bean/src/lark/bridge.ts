@@ -13,9 +13,10 @@ import { Chat } from "chat";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { createLarkAdapter } from "@larksuite/vercel-chat-adapter";
 import { createIntake } from "./intake.ts";
-import { createIssueFlow } from "./github.ts";
+import { createIssueFlow, issueReference } from "./github.ts";
 import { createDeliveryQueue } from "./delivery-queue.ts";
 import { createPaseoDelivery } from "./paseo-delivery.ts";
+import { createProgress, reportPeriod } from "./progress.ts";
 
 type BridgeOptions = {
   appId?: string | undefined;
@@ -31,6 +32,8 @@ type BridgeOptions = {
   grill?: Grill | undefined;
   deliveryStateDir?: string | undefined;
   deliveryBackend?: DeliveryBackend | undefined;
+  reportsEnabled?: boolean | undefined;
+  now?: (() => number) | undefined;
 };
 
 type Incoming = {
@@ -52,53 +55,58 @@ type DeliveryRow = {
   claimed: number;
   receipt: string | null;
   sent_at: number | null;
+  body: string | null;
 };
 
 const digest = (...fields: unknown[]) =>
   createHash("sha256").update(JSON.stringify(fields)).digest("hex");
-export function openBridge(
-  {
-    appId,
-    appSecret,
-    chatId,
-    stateDir,
-    request = fetch,
-    channelFactory,
-    tracker,
-    githubRequester,
-    grill,
-    deliveryStateDir,
-    deliveryBackend,
-  }: BridgeOptions,
-) {
-  if (
-    ![appId, appSecret, chatId, stateDir].every((v) =>
-      typeof v === "string" && v.trim()
-    )
-  ) throw new Error("Missing Lark pilot settings.");
+// Lark rejected these sends for parameters, group access, bot availability, or rate limits.
+const rejectedGroupSends = new Set([230001, 230002, 230006, 230013, 230020, 230035]);
+
+export function openBridge({
+  appId,
+  appSecret,
+  chatId,
+  stateDir,
+  request = fetch,
+  channelFactory,
+  tracker,
+  githubRequester,
+  grill,
+  deliveryStateDir,
+  deliveryBackend,
+  reportsEnabled,
+  now = Date.now,
+}: BridgeOptions) {
+  if (![appId, appSecret, chatId, stateDir].every((v) => typeof v === "string" && v.trim()))
+    throw new Error("Missing Lark pilot settings.");
   const dir = join(stateDir!, digest(appId, chatId));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const scope = Scope.makeUnsafe();
   try {
-    const opened = Effect.runSync(openDatabase(join(dir, "receipts.sqlite")).pipe(
-      Scope.provide(scope),
-      Effect.match({
-        onFailure: (error) => ({ ok: false as const, error }),
-        onSuccess: (value) => ({ ok: true as const, value }),
-      }),
-    ));
+    const opened = Effect.runSync(
+      openDatabase(join(dir, "receipts.sqlite")).pipe(
+        Scope.provide(scope),
+        Effect.match({
+          onFailure: (error) => ({ ok: false as const, error }),
+          onSuccess: (value) => ({ ok: true as const, value }),
+        }),
+      ),
+    );
     if (!opened.ok) throw opened.error.cause;
     const db = opened.value;
-    db.exec(`PRAGMA busy_timeout=5000;
+    db.exec(
+      `PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS threads(root TEXT PRIMARY KEY, board_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY, body_hash TEXT NOT NULL, ` +
-      `claimed INTEGER NOT NULL DEFAULT 0, receipt TEXT);`);
-    if (
-      !db.prepare("PRAGMA table_info(deliveries)").all().some((column) =>
-        column.name === "sent_at"
-      )
-    ) {
+        `claimed INTEGER NOT NULL DEFAULT 0, receipt TEXT);`,
+    );
+    const deliveryColumns = db.prepare("PRAGMA table_info(deliveries)").all();
+    if (!deliveryColumns.some((column) => column.name === "sent_at")) {
       db.exec("ALTER TABLE deliveries ADD COLUMN sent_at INTEGER");
+    }
+    if (!deliveryColumns.some((column) => column.name === "body")) {
+      db.exec("ALTER TABLE deliveries ADD COLUMN body TEXT");
     }
     const backend = local({ dir: join(dir, "board") });
     const team = board({ backend });
@@ -118,49 +126,82 @@ export function openBridge(
       logger: "error",
     });
     const lookup = (root: string) =>
-      (db.prepare("SELECT board_id FROM threads WHERE root=?").get(root) as
-        { board_id: string } | undefined)?.board_id;
-    const issues = createIssueFlow(
-      db,
-      status,
-      tracker,
-      githubRequester,
-      digest(appId, chatId),
-    );
+      (
+        db.prepare("SELECT board_id FROM threads WHERE root=?").get(root) as
+          | { board_id: string }
+          | undefined
+      )?.board_id;
+    const issues = createIssueFlow(db, status, tracker, githubRequester, digest(appId, chatId));
     const intake = createIntake(db, status, issues, grill);
     const deliveryRepo = tracker?.repo ?? "";
     const queue = deliveryStateDir
       ? createDeliveryQueue({
-        db,
-        issues,
-        requester: githubRequester,
-        send: status,
-        receipt: (root, event) => {
-          const saved = db.prepare(
-            "SELECT claimed,receipt FROM deliveries WHERE id=?",
-          ).get(
-            digest("status", appId, chatId, root, event),
-          );
-          return saved?.claimed ? (saved.receipt ? "sent" : "pending") : null;
-        },
-        stateDir: deliveryStateDir,
-        backend: deliveryBackend ??
-          {
+          db,
+          issues,
+          requester: githubRequester,
+          send: status,
+          receipt: (root, event) => {
+            const saved = db
+              .prepare("SELECT claimed,receipt FROM deliveries WHERE id=?")
+              .get(digest("status", appId, chatId, root, event));
+            return saved?.claimed ? (saved.receipt ? "sent" : "pending") : null;
+          },
+          stateDir: deliveryStateDir,
+          backend: deliveryBackend ?? {
             ...createPaseoDelivery({
               repo: deliveryRepo,
               stateDir: deliveryStateDir,
             }),
             repo: deliveryRepo,
           },
-      })
+        })
       : null;
+    const progress = createProgress(db, deliveryRepo);
+    let reportTick: Promise<void> | undefined;
+    let nextReportCheck = 0;
+    function postDueReports() {
+      if (!reportsEnabled) return Promise.resolve();
+      if (reportTick) return reportTick;
+      const stamp = now();
+      const enabledAt = progress.enableSchedule(stamp);
+      reportTick = Promise.allSettled(
+        (["daily", "weekly"] as const).map(async (cadence) => {
+          const period = reportPeriod(cadence, stamp, true);
+          if (period.due < enabledAt) return;
+          const key = digest("report", appId, chatId, cadence, period.end);
+          if (db.prepare("SELECT 1 FROM deliveries WHERE id=? AND claimed=1").get(key)) return;
+          const receipt = await deliver(null, key, progress.report(cadence, period), false, true);
+          if (receipt.state === "pending") {
+            console.error(
+              "Lark report delivery needs reconciliation:",
+              cadence,
+              new Date(period.end).toISOString(),
+              key,
+            );
+          }
+        }),
+      )
+        .then((outcomes) => {
+          for (const result of outcomes) {
+            if (result.status === "rejected")
+              console.error("Lark report could not be sent:", result.reason);
+          }
+        })
+        .finally(() => {
+          reportTick = undefined;
+        });
+      return reportTick;
+    }
     let timer: Fiber.Fiber<void, never> | undefined;
     function startReconciliation() {
-      if (!queue || timer) return;
+      if ((!queue && !reportsEnabled) || timer) return;
       const tick = () => {
-        queue.reconcile().catch((error) =>
-          console.error("Delivery tick failed:", error.message)
-        );
+        queue?.reconcile().catch((error) => console.error("Delivery tick failed:", error.message));
+        const stamp = now();
+        if (reportsEnabled && stamp >= nextReportCheck) {
+          nextReportCheck = stamp + 30_000;
+          void postDueReports();
+        }
       };
       const clock = Effect.runSync(Clock.Clock);
       const unrefClock: Clock.Clock = {
@@ -170,27 +211,34 @@ export function openBridge(
         currentTimeNanos: clock.currentTimeNanos,
         monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
         monotonicTimeNanos: clock.monotonicTimeNanos,
-        sleep: (duration) => Effect.callback<void>((resume) => {
-          const handle = setTimeout(() => resume(Effect.void), Duration.toMillis(duration));
-          handle.unref();
-          return Effect.sync(() => clearTimeout(handle));
-        }),
+        sleep: (duration) =>
+          Effect.callback<void>((resume) => {
+            const handle = setTimeout(() => resume(Effect.void), Duration.toMillis(duration));
+            handle.unref();
+            return Effect.sync(() => clearTimeout(handle));
+          }),
       };
-      timer = Effect.runFork(Effect.sync(tick).pipe(
-        Effect.repeat(Schedule.spaced("5 seconds")),
-        Effect.asVoid,
-        Effect.provideService(Clock.Clock, unrefClock),
-      ));
+      timer = Effect.runFork(
+        Effect.sync(tick).pipe(
+          Effect.repeat(Schedule.spaced("5 seconds")),
+          Effect.asVoid,
+          Effect.provideService(Clock.Clock, unrefClock),
+        ),
+      );
     }
     const pending = new Map<string, Promise<void>>();
     function ingest(thread: { id: string }, msg: Incoming) {
       const source = adapter.decodeThreadId(thread.id);
       if (
-        source.chatId !== chatId || msg.raw.chatType !== "group" ||
+        source.chatId !== chatId ||
+        msg.raw.chatType !== "group" ||
         msg.raw.rawContentType !== "text" ||
-        msg.author.isMe || msg.raw.senderIsBot ||
-        (msg.raw.senderType && msg.raw.senderType !== "user") || !msg.text.trim()
-      ) return;
+        msg.author.isMe ||
+        msg.raw.senderIsBot ||
+        (msg.raw.senderType && msg.raw.senderType !== "user") ||
+        !msg.text.trim()
+      )
+        return;
       const root = source.rootId;
       // Keep a reply behind its root or preceding revision, including their Lark receipts.
       const previous = pending.get(root) ?? Promise.resolve();
@@ -200,15 +248,162 @@ export function openBridge(
         if (pending.get(root) === next) pending.delete(root);
       });
     }
+    const commandReply = (root: string, msg: Incoming, text: string) =>
+      deliver(root, digest("command", appId, chatId, root, msg.id), text, false, true);
+    function readCommand(root: string, text: string) {
+      if (text === "工作清單") return progress.list();
+      if (text === "日報" || text === "週報") {
+        const cadence = text === "日報" ? "daily" : "weekly";
+        return progress.report(cadence, reportPeriod(cadence, now()));
+      }
+      const query = /^進度(?:\s+(.+))?$/u.exec(text);
+      return query ? progress.status(root, query[1]) : undefined;
+    }
+    const readIssue = async (number: string) => {
+      try {
+        return await tracker?.read?.(number);
+      } catch {
+        return undefined;
+      }
+    };
+    const alreadyTracked = (root: string, msg: Incoming, reference: string) =>
+      commandReply(root, msg, progress.status(root, reference) + "\n請在原討論串繼續。");
+    const preparing = new Map<string, Promise<void>>();
+
+    async function prepareExisting(root: string, msg: Incoming, reference: string) {
+      if (!issues.enabledFor(msg.author.userId)) {
+        await commandReply(root, msg, "只有指定的請求者可以釐清或啟動 GitHub Issue。");
+        return;
+      }
+      const ref = issueReference(deliveryRepo, reference);
+      if (!ref) {
+        await commandReply(root, msg, "請提供設定的 GitHub repo 中的 Issue 編號或連結。");
+        return;
+      }
+      const previous = preparing.get(ref.url);
+      const next = (previous ?? Promise.resolve())
+        .catch(() => {})
+        .then(async () => {
+          const resume = issues.existingClaim(ref.url);
+          const prior = queue?.forIssue(ref.url)?.root ?? issues.findRoot(ref.url) ?? resume?.root;
+          if (prior && lookup(prior) && intake.recorded(prior)) {
+            if (prior !== root) await alreadyTracked(root, msg, reference);
+            return;
+          }
+          const snapshot = await readIssue(ref.number);
+          if (!snapshot?.open) {
+            await commandReply(
+              root,
+              msg,
+              snapshot
+                ? "此 GitHub Issue 已關閉：" + ref.url
+                : "暫時無法讀取 GitHub Issue：" + ref.url + "。請確認連結後再試。",
+            );
+            return;
+          }
+          const claim = resume ?? issues.claimExisting(prior ?? root, ref.url, msg.text);
+          const canonical = claim.root;
+          issues.setSnapshot(canonical, ref.url, snapshot);
+          const id = digest("message", appId, chatId, canonical);
+          const saved = await team.post("requests", {
+            id,
+            text: claim.source_text ?? msg.text,
+            noSync: true,
+          });
+          db.prepare("INSERT OR IGNORE INTO threads VALUES(?,?)").run(canonical, saved.id);
+          await acknowledge(canonical, saved.id);
+          await intake.ask(
+            canonical,
+            msg.author.userId,
+            "github",
+            issues.row(canonical)!.request,
+            msg,
+          );
+          if (canonical !== root) await alreadyTracked(root, msg, reference);
+        });
+      preparing.set(ref.url, next);
+      try {
+        await next;
+      } finally {
+        if (preparing.get(ref.url) === next) preparing.delete(ref.url);
+      }
+    }
+
+    async function verifyIssue(root: string, msg: Incoming, linked: boolean) {
+      const url = issues.row(root)?.url;
+      const ref = url && issueReference(deliveryRepo, url);
+      if (!ref || !tracker?.read) return !linked;
+      const snapshot = await readIssue(ref.number);
+      if (!snapshot?.open) {
+        await status(
+          root,
+          "kickoff-github-" + msg.id,
+          snapshot
+            ? "此 GitHub Issue 已關閉：" + ref.url
+            : "暫時無法重新核對 GitHub Issue。請稍後回「開始實作」。",
+        );
+        return false;
+      }
+      if (!linked && issues.matchesFiled(root, snapshot)) return true;
+      if (!linked && issues.claimExisting(root, ref.url).root !== root) return false;
+      if (!issues.setSnapshot(root, ref.url, snapshot)) return true;
+      await status(root, "kickoff-stale-" + msg.id, "GitHub Issue 已更新，請核對新的需求摘要。");
+      await intake.ask(root, msg.author.userId, "github", issues.row(root)!.request, msg);
+      return false;
+    }
+
+    async function handleExistingReply(root: string, msg: Incoming, text: string) {
+      if (!issues.existing(root)) return false;
+      if (!issues.enabledFor(msg.author.userId)) return true;
+      const url = issues.row(root)!.url!;
+      if (queue?.forIssue(url)) {
+        if (text === "開始實作") await commandReply(root, msg, progress.status(root));
+        return true;
+      }
+      const kickoff = text === "開始實作";
+      if (!kickoff && text !== "確認需求") return false;
+      if (kickoff && !queue) {
+        await commandReply(root, msg, "主機尚未啟用實作。可先回「確認需求」儲存摘要。");
+        return true;
+      }
+      if (kickoff && (!queue!.claimKickoff(msg.id) || !(await verifyIssue(root, msg, true))))
+        return true;
+      if (!issues.confirmExisting(root, msg)) {
+        await commandReply(root, msg, "請先核對最新的需求摘要，再回「確認需求」或「開始實作」。");
+        return true;
+      }
+      if (kickoff) {
+        const job = queue!.enqueue(root);
+        await commandReply(root, msg, progress.status(root));
+        if (job?.root === root) void queue!.reconcile();
+      } else {
+        await status(
+          root,
+          "existing-confirm-" + msg.id,
+          "需求摘要已儲存。要開始實作時，請回「開始實作」。",
+        );
+      }
+      return true;
+    }
     async function saveMessage(root: string, msg: Incoming) {
+      const text = msg.text.trim().normalize("NFKC");
+      if (msg.raw.mentionedBot || lookup(root)) {
+        const reply = readCommand(root, text);
+        if (reply !== undefined) {
+          await commandReply(root, msg, reply);
+          return;
+        }
+      }
+      const existing = /^(?:釐清|開始實作)\s+(.+)$/u.exec(text);
+      if (root === msg.id && msg.raw.mentionedBot && existing) {
+        await prepareExisting(root, msg, existing[1]!);
+        return;
+      }
       const id = digest("message", appId, chatId, msg.id);
       let saved;
       if (root === msg.id && msg.raw.mentionedBot) {
         saved = await team.post("requests", { id, text: msg.text, noSync: true });
-        db.prepare("INSERT OR IGNORE INTO threads VALUES(?,?)").run(
-          root,
-          saved.id,
-        );
+        db.prepare("INSERT OR IGNORE INTO threads VALUES(?,?)").run(root, saved.id);
       } else if (root !== msg.id && lookup(root)) {
         saved = await team.reply(lookup(root)!, {
           id,
@@ -219,18 +414,30 @@ export function openBridge(
       if (saved) {
         const receipt = await acknowledge(root, saved.id);
         if (receipt.state === "pending") {
-          console.error(
-            "Lark acknowledgement has no delivery receipt for Board message",
-            saved.id,
-          );
+          console.error("Lark acknowledgement has no delivery receipt for Board message", saved.id);
         }
         if (root === msg.id) {
-          const kind = msg.text.trim().toLowerCase() === "demo: readme install"
-            ? "demo"
-            : (issues.enabledFor(msg.author.userId) ? "github" : "goal");
+          const kind =
+            msg.text.trim().toLowerCase() === "demo: readme install"
+              ? "demo"
+              : issues.enabledFor(msg.author.userId)
+                ? "github"
+                : "goal";
           await intake.ask(root, msg.author.userId, kind, msg.text.trim(), msg);
         } else {
-          if (queue && await queue.fromMessage(root, msg)) void queue.reconcile();
+          if (await handleExistingReply(root, msg, text)) return;
+          if (
+            queue &&
+            (await queue.fromMessage(root, msg, async () => {
+              const url = issues.row(root)?.url;
+              if (url && queue.forIssue(url)) {
+                await commandReply(root, msg, progress.status(root));
+                return false;
+              }
+              return verifyIssue(root, msg, false);
+            }))
+          )
+            void queue.reconcile();
           else {
             const result = await intake.answer(root, msg);
             if (queue && result?.url && result.state === "sent") {
@@ -248,45 +455,48 @@ export function openBridge(
       if (!boardRoot || !boardMessageId) {
         throw new Error("Unknown Board request or message.");
       }
-      const text = boardMessageId === boardRoot
-        ? "已收到，已在 Board 建立這項需求。"
-        : "已收到，已把補充加進原本的需求。";
-      return deliver(
-        root,
-        digest("received", appId, chatId, root, boardMessageId),
-        text,
-        false,
-      );
+      const text =
+        boardMessageId === boardRoot
+          ? "已收到，已在 Board 建立這項需求。"
+          : "已收到，已把補充加進原本的需求。";
+      return deliver(root, digest("received", appId, chatId, root, boardMessageId), text, false);
     }
     async function status(root: string, event: string, text: string) {
       if (!lookup(root) || !event?.trim() || !text?.trim()) {
         throw new Error("Supply a known root, event key and status text.");
       }
-      return deliver(
-        root,
-        digest("status", appId, chatId, root, event),
-        text,
-        true,
-      );
+      return deliver(root, digest("status", appId, chatId, root, event), text, true);
     }
     // Tokens are fetched before claiming the external write. An auth failure is safe to retry.
-    async function deliver(root: string, id: string, text: string, recordOnBoard: boolean) {
+    async function deliver(
+      root: string | null,
+      id: string,
+      text: string,
+      recordOnBoard: boolean,
+      freezeText = false,
+    ) {
       const program = Effect.gen(function* () {
         const hash = digest(text);
-        const read = () => db.prepare(
-          "SELECT body_hash,claimed,receipt,sent_at FROM deliveries WHERE id=?",
-        ).get(id) as DeliveryRow;
+        const read = () =>
+          db
+            .prepare("SELECT body_hash,claimed,receipt,sent_at,body FROM deliveries WHERE id=?")
+            .get(id) as DeliveryRow;
         function result(row: DeliveryRow) {
-          if (row.body_hash !== hash) {
+          if (!freezeText && row.body_hash !== hash) {
             throw new Error("This event key already has different text.");
           }
           return row.receipt
             ? { state: "sent", messageId: row.receipt, sentAt: row.sent_at }
             : { state: "pending" };
         }
-        db.prepare("INSERT OR IGNORE INTO deliveries(id,body_hash) VALUES(?,?)").run(id, hash);
+        db.prepare("INSERT OR IGNORE INTO deliveries(id,body_hash,body) VALUES(?,?,?)").run(
+          id,
+          hash,
+          freezeText ? text : null,
+        );
         const existing = read();
-        if (existing.body_hash !== hash || existing.claimed) return result(existing);
+        if ((!freezeText && existing.body_hash !== hash) || existing.claimed)
+          return result(existing);
         const auth = yield* larkRequest(
           request,
           "https://open.larksuite.com/open-apis/auth/v3/tenant_access_token/internal",
@@ -303,16 +513,16 @@ export function openBridge(
         }
         if (recordOnBoard) {
           yield* Effect.tryPromise({
-            try: () => team.reply(lookup(root)!, { id, text, noSync: true }),
+            try: () => team.reply(lookup(root!)!, { id, text, noSync: true }),
             catch: (error) => error,
           });
         }
-        if (!db.prepare("UPDATE deliveries SET claimed=1 WHERE id=? AND claimed=0")
-          .run(id).changes) return result(read());
+        if (!db.prepare("UPDATE deliveries SET claimed=1 WHERE id=? AND claimed=0").run(id).changes)
+          return result(read());
         yield* larkRequest(
           request,
-          "https://open.larksuite.com/open-apis/im/v1/messages/" +
-            encodeURIComponent(root) + "/reply",
+          "https://open.larksuite.com/open-apis/im/v1/messages" +
+            (root ? "/" + encodeURIComponent(root) + "/reply" : "?receive_id_type=chat_id"),
           {
             method: "POST",
             headers: {
@@ -321,46 +531,66 @@ export function openBridge(
             },
             body: JSON.stringify({
               msg_type: "text",
-              content: JSON.stringify({ text }),
-              reply_in_thread: true,
+              content: JSON.stringify({ text: existing.body ?? text }),
+              ...(root ? { reply_in_thread: true } : { receive_id: chatId }),
             }),
           },
           15000,
         ).pipe(
-          Effect.flatMap((response) => Effect.tryPromise({
-            try: async () => ({ response, ack: await response.json() }),
-            catch: (error) => error,
-          })),
-          Effect.flatMap((delivered) => Effect.sync(() => {
-            if (
-              delivered.response.ok && delivered.ack.code === 0 &&
-              delivered.ack.data?.message_id
-            ) {
-              const stamp = Number(delivered.ack.data.create_time);
-              const sentAt = delivered.ack.data.create_time &&
-                  Number.isSafeInteger(stamp) && stamp > 0
-                ? stamp
-                : null;
-              db.prepare("UPDATE deliveries SET receipt=?,sent_at=? WHERE id=?").run(
-                delivered.ack.data.message_id,
-                sentAt,
-                id,
-              );
-            }
-          })),
+          Effect.tap((response) =>
+            Effect.sync(() => {
+              if (!root && response.status === 429) {
+                // Lark rejected the request before accepting a group message.
+                db.prepare("UPDATE deliveries SET claimed=0 WHERE id=? AND receipt IS NULL").run(
+                  id,
+                );
+              }
+            }),
+          ),
+          Effect.flatMap((response) =>
+            Effect.tryPromise({
+              try: async () => ({ response, ack: await response.json() }),
+              catch: (error) => error,
+            }),
+          ),
+          Effect.flatMap((delivered) =>
+            Effect.sync(() => {
+              if (
+                delivered.response.ok &&
+                delivered.ack.code === 0 &&
+                delivered.ack.data?.message_id
+              ) {
+                const stamp = Number(delivered.ack.data.create_time);
+                const sentAt =
+                  delivered.ack.data.create_time && Number.isSafeInteger(stamp) && stamp > 0
+                    ? stamp
+                    : null;
+                db.prepare("UPDATE deliveries SET receipt=?,sent_at=? WHERE id=?").run(
+                  delivered.ack.data.message_id,
+                  sentAt,
+                  id,
+                );
+              } else if (!root && rejectedGroupSends.has(delivered.ack?.code)) {
+                db.prepare("UPDATE deliveries SET claimed=0 WHERE id=? AND receipt IS NULL").run(id);
+              }
+            }),
+          ),
           // Reply may have landed; keep pending until operator reconciles it.
           Effect.catch(() => Effect.void),
           Effect.catchDefect(() => Effect.void),
         );
-        return result(read());
+        const saved = read();
+        return saved.claimed ? result(saved) : { state: "unsent" };
       });
-      const outcome = await Effect.runPromise(program.pipe(
-        Effect.catchDefect((error) => Effect.fail(error)),
-        Effect.match({
-          onFailure: (error) => ({ ok: false as const, error }),
-          onSuccess: (value) => ({ ok: true as const, value }),
-        }),
-      ));
+      const outcome = await Effect.runPromise(
+        program.pipe(
+          Effect.catchDefect((error) => Effect.fail(error)),
+          Effect.match({
+            onFailure: (error) => ({ ok: false as const, error }),
+            onSuccess: (value) => ({ ok: true as const, value }),
+          }),
+        ),
+      );
       if (!outcome.ok) throw outcome.error;
       return outcome.value;
     }
@@ -382,14 +612,18 @@ export function openBridge(
         if (!queue) throw new Error("Delivery is not configured.");
         return queue.reconcile();
       },
+      postDueReports,
       startReconciliation,
       list: () =>
-        db.prepare(
-          "SELECT threads.root,threads.board_id,intake_questions.requester FROM threads " +
-            "LEFT JOIN intake_questions USING(root) ORDER BY threads.rowid",
-        ).all(),
+        db
+          .prepare(
+            "SELECT threads.root,threads.board_id,intake_questions.requester FROM threads " +
+              "LEFT JOIN intake_questions USING(root) ORDER BY threads.rowid",
+          )
+          .all(),
       async close() {
         if (timer) await Effect.runPromise(Fiber.interrupt(timer));
+        await reportTick;
         await Promise.allSettled(pending.values());
         await queue?.close();
         await backend.close();

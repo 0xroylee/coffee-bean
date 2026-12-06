@@ -77,7 +77,7 @@ export function createGrillFlow(db: DatabaseSync, send: Send, issues: Issues, gr
       const id = msg.id;
       const stamp = Number(msg.raw.createTime);
       if (!Number.isSafeInteger(stamp) || stamp <= 0) return;
-      if (kind === "github" && issues.row(root)?.confirmed) return;
+      if (kind === "github" && issues.row(root)?.confirmed && !issues.existing(root)) return;
       const last = latest(root);
       if (last && (stamp < last.stamp || (stamp === last.stamp && id < last.id))) return;
       let saved = db.prepare("SELECT * FROM grill_turns WHERE root=? AND id=?").get(root, id) as
