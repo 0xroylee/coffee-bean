@@ -4830,6 +4830,7 @@ function openBridge({
     const lookup = (root) => db.prepare("SELECT board_id FROM threads WHERE root=?").get(root)?.board_id;
     const issues = createIssueFlow(db, status, tracker, githubRequester, digest(appId, chatId));
     const intake = createIntake(db, status, issues, grill);
+    const deliveryRepo = tracker?.repo ?? "";
     const queue = deliveryStateDir ? createDeliveryQueue({
       db,
       issues,
@@ -4842,10 +4843,10 @@ function openBridge({
       stateDir: deliveryStateDir,
       backend: deliveryBackend ?? {
         ...createPaseoDelivery({
-          repo: tracker?.repo,
+          repo: deliveryRepo,
           stateDir: deliveryStateDir
         }),
-        repo: tracker?.repo
+        repo: deliveryRepo
       }
     }) : null;
     let timer;

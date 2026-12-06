@@ -11,8 +11,7 @@ async function* bridgeCases() {
   const tmp = mkdtempSync(join(tmpdir(), "lark-board-fixture-"));
   const group = "oc_fixture",
     botId = "ou_fixture_bot",
-    app = "cli_fixture",
-    tenant = "fixture-tenant";
+    app = "cli_fixture";
   // Start with the original schema to exercise upgrades on an existing state directory.
   const stateHash = createHash("sha256")
     .update(JSON.stringify([app, group]))

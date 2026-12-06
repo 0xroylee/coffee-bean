@@ -154,6 +154,7 @@ Work in a separate checkout when a listener is running. From the repo root, inst
 ```sh
 cd automation/coffee-bean
 bun install --frozen-lockfile
+bun run lint
 bun run typecheck
 bun test
 bun run build
@@ -161,6 +162,8 @@ bun run check:bundles
 bun run parity
 bun run bench
 ```
+
+`bun run lint` runs Oxlint on the TypeScript source, scripts, and tests. To lint one file, run `bun run lint src/lark/bridge.ts`. To check its formatting with Biome, run `bun run format src/lark/bridge.ts`. Add `--write` to apply the formatting.
 
 A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning.
 

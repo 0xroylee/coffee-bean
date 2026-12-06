@@ -16,7 +16,6 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { openBridge } from "../../src/lark/bridge.ts";
 import { normalize } from "./normalize.ts";
 
 const fixture = fileURLToPath(new URL("./fixture", import.meta.url));

@@ -128,6 +128,7 @@ export function openBridge(
       digest(appId, chatId),
     );
     const intake = createIntake(db, status, issues, grill);
+    const deliveryRepo = tracker?.repo ?? "";
     const queue = deliveryStateDir
       ? createDeliveryQueue({
         db,
@@ -146,10 +147,10 @@ export function openBridge(
         backend: deliveryBackend ??
           {
             ...createPaseoDelivery({
-              repo: tracker?.repo!,
+              repo: deliveryRepo,
               stateDir: deliveryStateDir,
             }),
-            repo: tracker?.repo!,
+            repo: deliveryRepo,
           },
       })
       : null;
