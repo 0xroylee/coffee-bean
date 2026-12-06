@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const project = fileURLToPath(new URL('../', import.meta.url));
+
+function fixture(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'skill-mono install '));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const upstream = join(dir, 'upstream');
+  const clone = join(dir, 'skill-mono');
+  const env = { ...process.env, CODEX_HOME: join(dir, 'codex'), CLAUDE_CONFIG_DIR: join(dir, 'claude') };
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: 'pipe' });
+  git(dir, 'init', '--quiet', '-b', 'main', upstream);
+  function write(relative, contents) {
+    const path = join(upstream, relative);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, contents);
+  }
+  function commit(message) {
+    git(upstream, 'add', '.');
+    git(upstream, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', message);
+  }
+  for (const file of ['install', 'scripts/install-skills.sh']) {
+    const dest = join(upstream, file);
+    mkdirSync(dirname(dest), { recursive: true });
+    copyFileSync(join(project, file), dest);
+    chmodSync(dest, 0o755);
+  }
+  write('skills/one/SKILL.md', 'first');
+  write('agents/codex/worker.toml', 'test worker');
+  write('agents/claude/worker.md', 'test worker');
+  commit('Initial skills');
+  git(dir, 'clone', '--quiet', upstream, clone);
+  const run = (...args) => spawnSync(join(clone, 'install'), args, { cwd: dir, env, encoding: 'utf8' });
+  return { upstream, clone, env, write, commit, run };
+}
+
+test('short commands install both hosts and link new entries after a fast-forward', t => {
+  const f = fixture(t);
+  const installed = f.run();
+  assert.equal(installed.status, 0, installed.stderr);
+  for (const host of [f.env.CODEX_HOME, f.env.CLAUDE_CONFIG_DIR]) {
+    assert.equal(realpathSync(join(host, 'skills/one')), realpathSync(join(f.clone, 'skills/one')));
+  }
+  assert.ok(existsSync(join(f.env.CODEX_HOME, 'agents/worker.toml')));
+  assert.ok(existsSync(join(f.env.CLAUDE_CONFIG_DIR, 'agents/worker.md')));
+  f.write('skills/one/SKILL.md', 'updated');
+  f.write('skills/two/SKILL.md', 'new');
+  f.write('agents/claude/new-worker.md', 'new worker');
+  f.commit('Update skills and worker profiles');
+  const updated = f.run('--update');
+  assert.equal(updated.status, 0, updated.stderr);
+  for (const host of [f.env.CODEX_HOME, f.env.CLAUDE_CONFIG_DIR]) {
+    assert.equal(readFileSync(join(host, 'skills/one/SKILL.md'), 'utf8'), 'updated');
+    assert.ok(existsSync(join(host, 'skills/two/SKILL.md')));
+  }
+  assert.ok(existsSync(join(f.env.CLAUDE_CONFIG_DIR, 'agents/new-worker.md')));
+});
+
+test('single-host update keeps host selection and stops before linking if Git cannot update', t => {
+  const f = fixture(t);
+  assert.equal(f.run('codex').status, 0);
+  f.write('skills/two/SKILL.md', 'new');
+  f.commit('Add a skill');
+  const update = f.run('--update', 'codex');
+  assert.equal(update.status, 0, update.stderr);
+  assert.ok(existsSync(join(f.env.CODEX_HOME, 'skills/two/SKILL.md')));
+  assert.equal(existsSync(f.env.CLAUDE_CONFIG_DIR), false);
+
+  writeFileSync(join(f.clone, 'skills/one/SKILL.md'), 'my local edit');
+  f.write('skills/one/SKILL.md', 'incoming edit');
+  f.commit('Edit the same file upstream');
+  const blocked = f.run('--update', 'claude');
+  assert.notEqual(blocked.status, 0);
+  assert.equal(readFileSync(join(f.clone, 'skills/one/SKILL.md'), 'utf8'), 'my local edit');
+  assert.equal(existsSync(f.env.CLAUDE_CONFIG_DIR), false);
+});
