@@ -95,6 +95,7 @@ Commit an optional [`.coffee-bean/config.json`](skills/intake-task/references/re
 | A launch succeeds but its receipt is lost | Reconcile with the existing worker before dispatching again. |
 | A staging-only price editor changes calculation, storage and display | Confirm how to handle unreadable prices. For example, store USD as integer cents, round half up once at invoice total, and mark unreadable entries “Needs review” without keeping the raw value. Plan separate PRs with checks for half-cent rounding, a one-time migration of retained staging data and the displayed status. |
 | A typo changes only help text | Confirm the corrected wording and check the displayed text. |
+| Make a CSV export 100× faster and simplify its writer | The [optimization plan](../../skills/run-paseo-workflow/references/module-optimization.md) fixes the workload and checks row order, duplicate rows and write failures. Review the measured speedup and code removed as separate results. |
 | First review and required checks pass | Publish the authorized PR in round 1. |
 | A confirmed implementation needs one correction, then passes | Check the regression on a deliberately faulty copy and on the corrected candidate. Accept the second review. Commit and push the reviewed tree, open one PR, and record its verified URL. |
 | PR creation succeeds but the worker loses the response | Resume from publication and verify the existing PR and head SHA. |
