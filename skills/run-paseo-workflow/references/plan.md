@@ -4,6 +4,8 @@ Read this when selecting, assigning or accepting a planner. Start with [Choose t
 
 Use the confirmed brief as the goal and acceptance check. For automation work, pass `design-automation-flow` to the planner. For design-only, return the checked plan to the requester.
 
+When the goal is faster product behavior or simpler implementation code, use the [module optimization plan](module-optimization.md). Give a delegated planner the reference on its host or its contents.
+
 For changes to money or saved data, put the data rules before the implementation steps. Specify the invariant, the exact stored representation and what happens on an unreadable value. For money, give the unit, precision, rounding rule and when rounding occurs. For a calculation alone, identify the existing format or state that the result stays in memory. If there is no stored input, say so. Turn the intake decision into a check of both the visible status and the data retained after reading.
 
 If the stored format changes, check release or deployment evidence for whether the old format reached production. Resolve an unknown deployment history before choosing the transition. For a pre-production format, use a one-time migration for data that must survive. Reset disposable staging data only with explicit authorization. Keep the application reader on the new format. For a shipped format, plan the production migration and how readers behave during the transition.
