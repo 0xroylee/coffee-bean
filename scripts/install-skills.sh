@@ -1,11 +1,20 @@
 #!/bin/sh
 set -eu
+update=false
+if [ "${1:-}" = --update ]; then
+    update=true
+    shift
+fi
 target=${1:-all}
-case "$target" in codex|claude|all) ;; *) echo "Usage: $0 [codex|claude|all] [--backup-existing]" >&2; exit 2 ;; esac
+case "$target" in codex|claude|all) ;; *) echo "Usage: $0 [--update] [codex|claude|all] [--backup-existing]" >&2; exit 2 ;; esac
 case "${2:-}" in ""|--backup-existing) ;; *) echo "Unknown option: $2" >&2; exit 2 ;; esac
 [ "$#" -le 2 ] || { echo "Too many arguments" >&2; exit 2; }
 backup_existing=${2:-}
 repo=$(CDPATH='' cd "$(dirname "$0")/.." && pwd -P)
+if [ "$update" = true ]; then
+    git -C "$repo" pull --ff-only
+    exec "$repo/scripts/install-skills.sh" "$@"
+fi
 conflicts=0
 
 link_entry() {

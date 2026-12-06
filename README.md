@@ -4,6 +4,35 @@
 
 Use Coffee Bean to turn a request into a reviewed pull request. [Start from Lark or your coding assistant](automation/coffee-bean/README.md#start-a-task). To set up the bot, [install and run the Lark listener](automation/coffee-bean/lark/README.md#install-the-listener). To work on the code, [run the development tests](automation/coffee-bean/lark/README.md#develop-and-test-locally).
 
+<a id="on-demand-invocation"></a>
+
+## Install on a Paseo host
+
+Use Git on the computer where you run Codex or Claude Code. Start in a directory where you keep projects.
+
+```sh
+git clone https://github.com/0xroylee/skill-mono.git && cd skill-mono && ./install
+```
+
+Already cloned the repo? Run `./install` inside your checkout.
+
+**Update** from that same `skill-mono` folder.
+
+```sh
+./install --update
+```
+
+The installer links skills and worker profiles for both apps. Keep the folder in place. Updates fast-forward the current branch and link new entries. If your older checkout has no `./install` yet, run `git pull --ff-only && ./install` once.
+
+- To install for one app, use `./install codex` or `./install claude`. Use the same name when updating, for example `./install --update codex`.
+- The installer reports conflicts and keeps your existing copies. To back them up and install the repo versions, run `./install all --backup-existing`.
+
+Open a new chat in your product repo and type `$intake-task` in Codex or `/intake-task` in Claude Code. To run a delivery, use a configured Paseo host with signed-in providers and GitHub access. [Start your first task](automation/coffee-bean/README.md#start-a-task)
+
+### Set up a product project
+
+For CodeGraph and a project feature map, follow the [Workdesk installation prompt](https://github.com/0xroylee/skill-mono/blob/main/docs/install-workdesk.md). It runs the [project setup script](scripts/setup-project.mjs) from the product checkout and verifies the resulting map.
+
 ## Default delivery path
 
 **Create or find the issue → clarify the brief → confirm → run Paseo → implement → test → review → open the PR.**
@@ -35,60 +64,6 @@ I confirm this brief. Implement it, run the checks and get an independent review
 Intake hands the confirmed brief to `run-paseo-workflow` once. A bounded task uses Sonnet 5.5 High as coordinator. Ask to plan together, or bring work with dependent milestones or an unresolved design choice, and Opus 5.5 High plans with you and coordinates delivery in the same session. The builder implements and tests the change. An independent reviewer checks the candidate before publication. Merge and deployment each require separate authorization. [Coordinator selection](skills/intake-task/references/handoff.md#choose-the-coordinator)
 
 For **local delivery**, confirm with `I confirm this brief. Implement, test and review locally. Deliver the reviewed diff.` For **intake only**, include `intake-only` in your first message. You can also request **design only** for a plan or **review only** for findings and a verdict. [Delivery routes](automation/coffee-bean/README.md#start-a-task)
-
-<a id="on-demand-invocation"></a>
-
-## Install on a Paseo host
-
-On the computer that runs Paseo, install the skills for Codex and Claude Code. Keep the `skill-mono` folder here. Both apps use files from this folder.
-
-**1. Check prerequisites.** You need `git` and Codex, Claude Code or both on this computer.
-
-**2. Install** — run from any directory:
-
-```sh
-git clone https://github.com/0xroylee/skill-mono.git "$HOME/Sites/skill-mono" &&
-  "$HOME/Sites/skill-mono/scripts/install-skills.sh" all
-```
-
-**3. Check the install** — confirm both apps can see every skill:
-
-```sh
-for pair in "Codex:${CODEX_HOME:-$HOME/.codex}" "Claude Code:${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; do
-  missing=
-  for skill in "$HOME"/Sites/skill-mono/skills/*/SKILL.md; do
-    name=${skill%/SKILL.md}; name=${name##*/}
-    [ -f "${pair#*:}/skills/$name/SKILL.md" ] || missing="$missing $name"
-  done
-  if [ -z "$missing" ]; then echo "${pair%%:*}: all skill-mono skills available"; else echo "${pair%%:*}: missing$missing"; fi
-done
-```
-
-The install worked when you see:
-
-```text
-Codex: all skill-mono skills available
-Claude Code: all skill-mono skills available
-```
-
-If a line says `missing`, run the installer again and read any `Conflict` lines. See **Update** below for `--backup-existing`.
-
-The clone uses `main`. To try a change that is still in a PR, add `--branch BRANCH_NAME` to `git clone`, using the branch shown on that PR.
-
-**Update** — pull the latest changes on your installed branch and link any new skills:
-
-```sh
-git -C "$HOME/Sites/skill-mono" pull --ff-only &&
-  "$HOME/Sites/skill-mono/scripts/install-skills.sh" all
-```
-
-If you already keep this repo somewhere else, use that path in the update command. If the installer reports a conflict, it keeps your existing copy. To save a backup and use the repo version, run the installer with `all --backup-existing`.
-
-**Try it.** Open a new chat in your product repo. Type `$intake-task` in Codex or `/intake-task` in Claude Code, then paste an issue link. Running a task needs a working Paseo host, signed-in model providers and GitHub access. [Start your first task](automation/coffee-bean/README.md#start-a-task)
-
-### Set up a product project
-
-For CodeGraph and a project feature map, follow the [Workdesk installation prompt](https://github.com/0xroylee/skill-mono/blob/main/docs/install-workdesk.md). It runs the [project setup script](scripts/setup-project.mjs) from the product checkout and verifies the resulting map.
 
 ## Create or improve a skill
 
