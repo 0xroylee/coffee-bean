@@ -36,7 +36,7 @@ When an implementation changes a mapped outcome, entry point, check or shared re
 
 ## Parallel units
 
-Create isolated workspaces from the same recorded baseline, including relevant uncommitted inputs. Give shared files and integration one owner. Start all ready units before waiting; serialize when isolation or ownership cannot be established. Do not start from a remote default branch merely because it is the tool's default.
+Give each unit its own worktree at the same recorded baseline, chosen under [Reuse worktrees](kickoff.md#reuse-worktrees), including relevant uncommitted inputs. Give shared files and integration one owner. Start all ready units before waiting; serialize when isolation or ownership cannot be established. Do not start from a remote default branch merely because it is the tool's default.
 
 ## Checkpoints
 
