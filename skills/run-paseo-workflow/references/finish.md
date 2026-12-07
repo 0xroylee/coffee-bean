@@ -4,7 +4,7 @@ Read this when a unit or the run ends.
 
 ## Accept and publish
 
-Accept completion only from the current attempt's report and evidence. Record the reviewed candidate identity and the verdict before archiving owned, idle workers (`PASEO archive <id>`). Stop only agents or servers this run started; keep workers when asked; preserve reports and screenshots. Do not delete workspaces, unrelated agents or the daemon.
+Accept completion only from the current attempt's report and evidence. Record the reviewed candidate identity and the verdict before archiving owned, idle workers (`PASEO archive <id>`). Stop only agents or servers this run started; keep workers when asked; preserve reports and screenshots. Do not delete workspaces, unrelated agents or the daemon. Leave each unit's worktree clean, with its commits pushed or saved in the run record, so that a later unit can [reuse it](kickoff.md#reuse-worktrees).
 
 Publication follows the authorization recorded at kickoff. Commit messages and PR bodies are English; the PR body states the review outcome as it is (`PASS`, or the exhaustion action's wording with the open findings), the checks run and by whom, what nobody verified, merge order for stacked branches, and any manual checks owed after landing. Never present a draft published under exhaustion action A as reviewed-and-passed.
 

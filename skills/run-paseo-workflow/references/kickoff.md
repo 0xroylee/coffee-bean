@@ -61,9 +61,21 @@ Resolve the Paseo CLI once: the execution host's configured CLI or `paseo` on PA
 
 Read installed `run`, `send`, `inspect`, `wait`, and workspace help. Run `PASEO provider diagnostic <provider> --json` and `PASEO provider models <provider> --thinking --json` for each selected provider. When Fast is selected, check the development model's Fast capability and verify the actual turn at launch. For Pi roles, also require `pi auth check --provider openai-codex --model <bare GPT model ID> --json` to report ready on the same host. If login is needed, ask the user to complete it without exposing credentials.
 
-Resolve the caller's workspace or match the requested directory with `PASEO workspace ls --json`. Pass the exact workspace ID at launch. For a Git change, create an isolated worktree from the recorded base (`PASEO workspace create --isolation worktree --mode branch-off --base <ref> --new-branch <name>`). Read the target repo’s instructions, manifests, lockfiles and CI for the affected package. If the assigned checks need the project's documented setup, run it in each new unit worktree before the first implementer starts, because implementers have no network (`safety-boundaries.md` §3). A documentation or binary-only change may need no dependency installation. Keep remote workspace paths and agent identities on their owning host.
+Resolve the caller's workspace or match the requested directory with `PASEO workspace ls --json`. Pass the exact workspace ID at launch. For a Git change, give each unit one worktree for its whole life and [reuse a worktree before creating one](#reuse-worktrees). Read the target repo’s instructions, manifests, lockfiles and CI for the affected package. If the assigned checks need the project's documented setup, run it in each new or switched unit worktree before the first implementer starts, because implementers have no network (`safety-boundaries.md` §3). A documentation or binary-only change may need no dependency installation. Keep remote workspace paths and agent identities on their owning host.
 
 Before creating anything, inspect the run record and recorded agents. Resume completed stages from accepted reports; inspect unknown launch or send outcomes before retrying so uncertainty cannot create a duplicate writer. Resume with the coordinator recorded in the run record.
+
+## Reuse worktrees
+
+Each new worktree repeats the dependency install, adds build output and makes the host scan many new files. On a shared host, worktrees are the main source of disk growth and of memory spikes. For each unit, take the first option that applies. Record the workspace ID, path, previous branch and the option in the run record.
+
+1. **The unit's own worktree.** Corrections, re-reviews, recovery attempts and resume use the worktree recorded for the unit. A replanned child unit starts a new branch in its parent unit's worktree, from the recorded base or the saved candidate.
+2. **An idle worktree of the same repository.** It qualifies when its Paseo workspace has no unarchived agent, terminal or pin, `git status --porcelain` prints nothing, and `git rev-list HEAD --not --remotes` prints nothing. Fetch, then run `git switch -c <new-branch> <base>`. Run the documented dependency setup only when a lockfile or manifest differs between the previous HEAD and the base.
+3. **A new worktree.** Run `PASEO workspace create --isolation worktree --mode branch-off --base <ref> --new-branch <name>`, then the documented setup.
+
+Planners, reviewers and map reviewers read code and never get a worktree of their own. Launch a planner in the caller's workspace or in the unit's worktree at the recorded base. Launch a reviewer in the unit's worktree on the frozen candidate. A review-only request for a PR takes a worktree under option 2 and checks out the head with `git switch --detach <head>`.
+
+Keep at most three unit worktrees with active writers on one host, unless the run record states a different limit for that host. Queue the other ready units. When a unit ends, leave its worktree clean, with every commit pushed or saved in the run record, so that the next unit can take it under option 2.
 
 ## Run record
 
@@ -94,7 +106,7 @@ At kickoff, list the project-specific commands the coordinator must run outside 
 
 ## Parallel units
 
-Parallel work needs disjoint files, isolated worktrees from the same recorded baseline, and one owner per shared file. Start every ready unit before waiting. When two units touch adjacent lines, finish both, then stack the later one on the earlier one with a merge commit (coordinator exception 2) and say "stacked on #N" in the PR. A guard whose baseline is keyed by file path is assembled last, on top of every file-moving unit.
+Parallel work needs disjoint files, a separate worktree per unit at the same recorded baseline (chosen under [Reuse worktrees](#reuse-worktrees)), and one owner per shared file. Start every ready unit within the worktree limit before waiting. When two units touch adjacent lines, finish both, then stack the later one on the earlier one with a merge commit (coordinator exception 2) and say "stacked on #N" in the PR. A guard whose baseline is keyed by file path is assembled last, on top of every file-moving unit.
 
 ## Consume the confirmed intake
 
