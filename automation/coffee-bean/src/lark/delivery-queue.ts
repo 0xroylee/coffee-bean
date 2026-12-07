@@ -90,13 +90,16 @@ export function createDeliveryQueue({
   if (!isAbsolute(stateDir)) {
     throw new Error("COFFEE_DELIVERY_STATE must be an absolute path.");
   }
-  db.exec(`CREATE TABLE IF NOT EXISTS implementation_jobs (
+  db.exec(
+    `CREATE TABLE IF NOT EXISTS implementation_jobs (
     root TEXT PRIMARY KEY, issue_url TEXT NOT NULL, request TEXT NOT NULL, accepted TEXT NOT NULL,
     state TEXT NOT NULL DEFAULT 'queued', run_id TEXT, pr_url TEXT, reason TEXT, ` +
-    `notified INTEGER NOT NULL DEFAULT 0,
+      `notified INTEGER NOT NULL DEFAULT 0,
     attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS implementation_jobs_by_issue ON implementation_jobs(issue_url COLLATE NOCASE);
     CREATE TABLE IF NOT EXISTS implementation_events (id TEXT PRIMARY KEY);
-    CREATE TABLE IF NOT EXISTS implementation_guidance (root TEXT PRIMARY KEY, sent_at INTEGER);`);
+    CREATE TABLE IF NOT EXISTS implementation_guidance (root TEXT PRIMARY KEY, sent_at INTEGER);`,
+  );
   if (
     !db
       .prepare("PRAGMA table_info(implementation_jobs)")
@@ -132,6 +135,13 @@ export function createDeliveryQueue({
   ).run(WORKSPACE_AMBIGUITY);
   const row = (root: string) =>
     db.prepare("SELECT * FROM implementation_jobs WHERE root=?").get(root) as Job | undefined;
+  function forIssue(url: string) {
+    return db
+      .prepare(
+        "SELECT * FROM implementation_jobs WHERE issue_url=? COLLATE NOCASE ORDER BY rowid LIMIT 1",
+      )
+      .get(url) as Job | undefined;
+  }
   const active = new Map<string, Fiber.Fiber<void, never>>();
   let closed = false;
   const operation = <A>(f: () => A | Promise<A>) =>
@@ -190,9 +200,12 @@ export function createDeliveryQueue({
   function enqueue(root: string) {
     const task = eligible(root);
     db.prepare(
-      "INSERT OR IGNORE INTO implementation_jobs(root,issue_url,request,accepted) VALUES(?,?,?,?)",
-    ).run(root, task.url, task.request, task.accepted);
-    return row(root);
+      `INSERT OR IGNORE INTO implementation_jobs(root,issue_url,request,accepted)
+       SELECT ?,?,?,? WHERE NOT EXISTS (
+         SELECT 1 FROM implementation_jobs WHERE issue_url=? COLLATE NOCASE
+       )`,
+    ).run(root, task.url, task.request, task.accepted, task.url);
+    return forIssue(task.url!);
   }
   function resume(root: string) {
     const job = row(root);
@@ -238,12 +251,16 @@ export function createDeliveryQueue({
       return guide;
     });
   }
-  function fromMessageProgram(root: string, msg: Incoming) {
+  function claimKickoff(id: string) {
+    return Boolean(
+      db.prepare("INSERT OR IGNORE INTO implementation_events VALUES(?)").run(id).changes,
+    );
+  }
+  function fromMessageProgram(root: string, msg: Incoming, verify?: () => Promise<boolean>) {
     return Effect.gen(function* () {
       if (msg.text.trim().normalize("NFKC") !== "開始實作") return false;
       // Record rejected and early events too, so a replay cannot acquire authority later.
-      if (!db.prepare("INSERT OR IGNORE INTO implementation_events VALUES(?)").run(msg.id).changes)
-        return true;
+      if (!claimKickoff(msg.id)) return true;
       const timestamp = Number(msg.raw.createTime);
       if (msg.author.userId !== requester || !Number.isFinite(timestamp) || timestamp <= 0)
         return true;
@@ -264,6 +281,7 @@ export function createDeliveryQueue({
         return true;
       }
       if (timestamp <= guide.sent_at!) return true;
+      if (verify && !(yield* operation(verify))) return true;
       try {
         enqueue(root);
       } catch {
@@ -465,8 +483,12 @@ export function createDeliveryQueue({
     return execute(Fiber.awaitAll(active.values()).pipe(Effect.asVoid));
   }
   return {
+    enqueue,
+    forIssue,
+    claimKickoff,
     resume,
-    fromMessage: (root: string, msg: Incoming) => execute(fromMessageProgram(root, msg)),
+    fromMessage: (root: string, msg: Incoming, verify?: () => Promise<boolean>) =>
+      execute(fromMessageProgram(root, msg, verify)),
     guidance: (root: string) => execute(guidanceProgram(root)),
     reconcile,
     status,

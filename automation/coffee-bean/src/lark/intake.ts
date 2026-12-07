@@ -35,13 +35,15 @@ const demoQuestion = [
 ].join("\n");
 
 export function createIntake(db: DatabaseSync, send: Send, issues: Issues, grill?: Grill) {
-  db.exec(`CREATE TABLE IF NOT EXISTS intake_questions (
+  db.exec(
+    `CREATE TABLE IF NOT EXISTS intake_questions (
     root TEXT PRIMARY KEY, kind TEXT NOT NULL, requester TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS intake_answers (
     root TEXT NOT NULL, message_id TEXT NOT NULL, choice TEXT NOT NULL, ` +
-    `PRIMARY KEY(root,message_id));
+      `PRIMARY KEY(root,message_id));
     CREATE TABLE IF NOT EXISTS intake_mock_issues (
-    id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, choice TEXT NOT NULL);`);
+    id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, choice TEXT NOT NULL);`,
+  );
   const question = (root: string) =>
     db.prepare("SELECT * FROM intake_questions WHERE root=?").get(root) as QuestionRow | undefined;
 
@@ -103,10 +105,16 @@ export function createIntake(db: DatabaseSync, send: Send, issues: Issues, grill
         return yield* operation(() =>
           send(
             root,
-            "intake-question-v1",
-            "收到確認後，我會在 " +
-              issues.row(root)!.repo +
-              " 開一張 GitHub Issue。" +
+            issues.existing(root) && msg
+              ? "intake-linked-question-" + msg.id
+              : "intake-question-v1",
+            (issues.existing(root)
+              ? "正在釐清 GitHub Issue：" +
+                issues.row(root)!.url +
+                "\n" +
+                issues.row(root)!.title +
+                "\n"
+              : "收到確認後，我會在 " + issues.row(root)!.repo + " 開一張 GitHub Issue。") +
               goalQuestion,
           ),
         );
@@ -135,7 +143,7 @@ export function createIntake(db: DatabaseSync, send: Send, issues: Issues, grill
           if (!issues.enabledFor(saved!.requester)) return;
           if (isIssueConfirmation(text))
             return yield* operation(() => issues.answer(root, msg, text));
-          if (issues.row(root)?.confirmed) return;
+          if (issues.row(root)?.confirmed && !issues.existing(root)) return;
         }
         if (text === "開始實作") return;
         if (/^確認(?:需求)?[。!！]?$/u.test(text) || isIssueConfirmation(text)) {
@@ -209,6 +217,7 @@ export function createIntake(db: DatabaseSync, send: Send, issues: Issues, grill
     });
   }
   return {
+    recorded: (root: string) => Boolean(question(root)),
     ask: (root: string, requester: string, kind = "goal", request?: string, msg?: LarkMessage) =>
       execute(askProgram(root, requester, kind, request, msg)),
     answer: (root: string, msg: LarkMessage) => execute(answerProgram(root, msg)),

@@ -37,6 +37,7 @@ if (!command || !(command in arities) || args.length !== arities[command]) {
             : undefined,
           githubRequester: process.env.COFFEE_GITHUB_REQUESTER,
           deliveryStateDir: process.env.COFFEE_DELIVERY_STATE,
+          reportsEnabled: process.env.COFFEE_LARK_REPORTS === "1",
           grill: command === "listen" && process.env.COFFEE_LARK_GRILL_CONFIG
             ? createGrill(process.env.COFFEE_LARK_GRILL_CONFIG)
             : undefined,

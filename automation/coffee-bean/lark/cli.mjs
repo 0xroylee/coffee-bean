@@ -3839,6 +3839,13 @@ var runSpawn = (cmd, args, opts = {}) => scoped2(gen2(function* () {
 }));
 
 // src/lark/github.ts
+function issueReference(repo, value) {
+  const short = /^#([1-9]\d*)$/.exec(value);
+  const full = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/issues\/([1-9]\d*)$/i.exec(value);
+  const number = short?.[1] ?? (full?.[1]?.toLowerCase() === repo.toLowerCase() ? full[2] : null);
+  return number ? { number, url: "https://github.com/" + repo + "/issues/" + number } : null;
+}
+
 class GithubError extends TaggedError2("GithubError") {
 }
 var failure = (cause) => new GithubError({ message: cause.message, cause });
@@ -3888,6 +3895,22 @@ function githubTracker(repo, { timeout = 60000 } = {}) {
   }
   return {
     repo,
+    read(number) {
+      if (!/^[1-9]\d*$/.test(number))
+        throw new Error("Invalid GitHub issue number.");
+      return execute(gen2(function* () {
+        const output = yield* gh([
+          "api",
+          "--hostname",
+          "github.com",
+          "repos/" + repo + "/issues/" + number
+        ]);
+        const issue = JSON.parse(output);
+        if (issue.pull_request || issueUrl(issue.html_url).split("/").at(-1) !== number || typeof issue.title !== "string" || issue.body != null && typeof issue.body !== "string" || !["open", "closed"].includes(issue.state))
+          throw new Error("Invalid GitHub issue response.");
+        return { title: issue.title, body: issue.body ?? "", open: issue.state === "open" };
+      }));
+    },
     find(marker) {
       const query = '.[] | select(.pull_request == null and ((.body // "") | contains(' + JSON.stringify(marker) + "))) | .html_url";
       return execute(gen2(function* () {
@@ -3940,6 +3963,9 @@ function createIssueFlow(db, send, tracker, requester, namespace) {
     root TEXT PRIMARY KEY, repo TEXT NOT NULL, title TEXT NOT NULL, request TEXT NOT NULL,
     accepted TEXT, accepted_at INTEGER NOT NULL DEFAULT 0, summary_key TEXT, ` + `summary_sent INTEGER NOT NULL DEFAULT 0,
     confirmed INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0, url TEXT);
+    CREATE TABLE IF NOT EXISTS github_existing_issues (
+    root TEXT PRIMARY KEY, url TEXT NOT NULL COLLATE NOCASE UNIQUE, source_text TEXT);
+    CREATE INDEX IF NOT EXISTS github_intake_by_url ON github_intake(url COLLATE NOCASE);
     CREATE TABLE IF NOT EXISTS github_early_confirmations (
     root TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY(root,message_id));`);
   if (!db.prepare("PRAGMA table_info(github_intake)").all().some((column) => column.name === "summary_sent_at")) {
@@ -3949,6 +3975,40 @@ function createIssueFlow(db, send, tracker, requester, namespace) {
     db.exec("ALTER TABLE github_intake ADD COLUMN summary_message_id TEXT");
   }
   const row = (root) => db.prepare("SELECT * FROM github_intake WHERE root=?").get(root);
+  const existing = (root) => Boolean(db.prepare("SELECT 1 FROM github_existing_issues WHERE root=?").get(root));
+  function findRoot(url) {
+    const match = db.prepare("SELECT root FROM github_intake WHERE url=? COLLATE NOCASE ORDER BY rowid LIMIT 1").get(url);
+    return match?.root;
+  }
+  function existingClaim(url) {
+    return db.prepare("SELECT root,source_text FROM github_existing_issues WHERE url=?").get(url);
+  }
+  function claimExisting(root, url, sourceText = null) {
+    db.prepare("INSERT OR IGNORE INTO github_existing_issues(root,url,source_text) VALUES(?,?,?)").run(root, url, sourceText);
+    return existingClaim(url);
+  }
+  function setSnapshot(root, url, snapshot) {
+    const request = [snapshot.title, snapshot.body].join(`
+
+`);
+    const saved = row(root);
+    if (saved?.request === request && saved.title === snapshot.title)
+      return false;
+    db.exec("BEGIN");
+    try {
+      db.prepare(`INSERT INTO github_intake(root,repo,title,request,url) VALUES(?,?,?,?,?)
+        ON CONFLICT(root) DO UPDATE SET title=excluded.title,request=excluded.request,accepted=NULL,
+        accepted_at=0,summary_key=NULL,summary_sent=0,summary_sent_at=NULL,summary_message_id=NULL,
+        confirmed=0`).run(root, tracker.repo, snapshot.title, request, url);
+      db.prepare("DELETE FROM grill_turns WHERE root=?").run(root);
+      db.prepare("UPDATE grill_threads SET request=? WHERE root=?").run(request, root);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    return true;
+  }
   const enabledFor = (user) => Boolean(tracker && requester && user === requester);
   function begin(root, title, request) {
     db.prepare("INSERT OR IGNORE INTO github_intake(root,repo,title,request) VALUES(?,?,?,?)").run(root, tracker.repo, title, request);
@@ -3966,14 +4026,26 @@ function createIssueFlow(db, send, tracker, requester, namespace) {
       throw result.error.cause;
     return result.value;
   };
+  function issueBody(root, task) {
+    const hash = createHash("sha256").update(JSON.stringify([namespace, root, task.repo])).digest("hex");
+    const marker = "<!-- coffee-bean-intake " + hash + " -->";
+    return {
+      marker,
+      body: [task.request, "", "## Acceptance", "", task.accepted, "", marker].join(`
+`)
+    };
+  }
+  function matchesFiled(root, snapshot) {
+    const task = row(root);
+    return Boolean(task && snapshot.title === task.title && snapshot.body.trim() === issueBody(root, task).body.trim());
+  }
   function publish(root, event) {
     return gen2(function* () {
       const task = row(root);
       if (!task?.confirmed || !task.accepted || task.repo !== tracker.repo) {
         throw new Error("Missing confirmed brief for this repository.");
       }
-      const hash = createHash("sha256").update(JSON.stringify([namespace, root, task.repo])).digest("hex");
-      const marker = "<!-- coffee-bean-intake " + hash + " -->";
+      const { marker, body } = issueBody(root, task);
       let url = task.url;
       if (!url) {
         url = yield* operation(() => tracker.find(marker));
@@ -3984,8 +4056,6 @@ function createIssueFlow(db, send, tracker, requester, namespace) {
             if (!url)
               return { state: "pending", url: null };
           } else {
-            const body = [task.request, "", "## Acceptance", "", task.accepted, "", marker].join(`
-`);
             const created = yield* operation(() => tracker.create(task.title, body)).pipe(match4({
               onFailure: (error) => ({ ok: false, error }),
               onSuccess: (value) => ({ ok: true, value })
@@ -4010,6 +4080,9 @@ function createIssueFlow(db, send, tracker, requester, namespace) {
       const task = row(root);
       if (!task || !enabledFor(msg.author.userId) || task.repo !== tracker.repo) {
         return;
+      }
+      if (existing(root) && isIssueConfirmation(text)) {
+        return yield* operation(() => send(root, "existing-already-linked-" + msg.id, "此討論串已連結 GitHub Issue。請回「確認需求」儲存摘要，或回「開始實作」。"));
       }
       if (isIssueConfirmation(text)) {
         const early = db.prepare("SELECT 1 FROM github_early_confirmations WHERE root=? AND message_id=?").get(root, msg.id);
@@ -4050,16 +4123,20 @@ function createIssueFlow(db, send, tracker, requester, namespace) {
   function summarizeProgram(root, msg, text) {
     return gen2(function* () {
       const task = row(root);
-      if (!task || task.confirmed || !enabledFor(msg.author.userId) || task.repo !== tracker.repo)
+      const linked = existing(root);
+      if (!task || task.confirmed && !linked || !enabledFor(msg.author.userId) || task.repo !== tracker.repo)
         return;
       const key = "github-summary-" + msg.id;
       const stamp = Number(msg.raw.createTime);
       if (!Number.isFinite(stamp))
         return;
-      db.prepare("UPDATE github_intake SET accepted=?,accepted_at=?,summary_key=?,s" + "ummary_sent=0,summary_sent_at=NULL,summary_message_id=NULL WHERE " + "root=? AND confirmed=0 AND (summary_key IS NULL OR accepted_at<? " + "OR (accepted_at=? AND summary_key<?))").run(text, stamp, key, root, stamp, stamp, key);
+      db.prepare("UPDATE github_intake SET accepted=?,accepted_at=?,summary_key=?,s" + "ummary_sent=0,summary_sent_at=NULL,summary_message_id=NULL,confirmed=0 WHERE " + "root=? AND (confirmed=0 OR ?) AND (summary_key IS NULL OR accepted_at<? " + "OR (accepted_at=? AND summary_key<?))").run(text, stamp, key, root, Number(linked), stamp, stamp, key);
       if (row(root).summary_key !== key)
         return;
-      const receipt = yield* operation(() => send(root, key, "準備在 " + tracker.repo + ` 建立 GitHub Issue。
+      const receipt = yield* operation(() => send(root, key, linked ? "GitHub Issue：" + task.url + `
+需求摘要：
+` + text + `
+請在這裡 @我 回「確認需求」儲存摘要，或回「開始實作」。` : "準備在 " + tracker.repo + ` 建立 GitHub Issue。
 需求：` + task.request + `
 驗收條件：` + text + `
 如果正確，請在這裡 @我 回「確認，只建 Issue」。要修改就直接回覆新的驗收條件。`));
@@ -4069,7 +4146,16 @@ function createIssueFlow(db, send, tracker, requester, namespace) {
     });
   }
   function invalidateSummary(root) {
-    db.prepare("UPDATE github_intake SET summary_sent=0,summary_sent_at=NULL," + "summary_message_id=NULL WHERE root=? AND confirmed=0").run(root);
+    db.prepare("UPDATE github_intake SET summary_sent=0,summary_sent_at=NULL," + "summary_message_id=NULL,confirmed=0 WHERE root=? AND (confirmed=0 OR ?)").run(root, Number(existing(root)));
+  }
+  function confirmExisting(root, msg) {
+    const task = row(root);
+    const parent = msg.raw.replyToMessageId;
+    const stamp = Number(msg.raw.createTime);
+    if (!existing(root) || !task || !enabledFor(msg.author.userId) || !task.accepted || !task.summary_sent_at || !task.summary_message_id || !Number.isSafeInteger(stamp) || stamp <= task.summary_sent_at || parent && parent !== root && parent !== task.summary_message_id)
+      return false;
+    db.prepare("UPDATE github_intake SET confirmed=1 WHERE root=?").run(root);
+    return true;
   }
   return {
     begin,
@@ -4077,7 +4163,14 @@ function createIssueFlow(db, send, tracker, requester, namespace) {
     summarize: (root, msg, text) => execute(summarizeProgram(root, msg, text)),
     invalidateSummary,
     row,
-    enabledFor
+    enabledFor,
+    existing,
+    findRoot,
+    existingClaim,
+    claimExisting,
+    setSnapshot,
+    confirmExisting,
+    matchesFiled
   };
 }
 
@@ -4129,7 +4222,7 @@ function createGrillFlow(db, send, issues, grill) {
       const stamp = Number(msg.raw.createTime);
       if (!Number.isSafeInteger(stamp) || stamp <= 0)
         return;
-      if (kind === "github" && issues.row(root)?.confirmed)
+      if (kind === "github" && issues.row(root)?.confirmed && !issues.existing(root))
         return;
       const last = latest(root);
       if (last && (stamp < last.stamp || stamp === last.stamp && id < last.id))
@@ -4278,7 +4371,9 @@ function createIntake(db, send, issues, grill) {
         return;
       }
       if (saved.kind === "github") {
-        return yield* operation(() => send(root, "intake-question-v1", "收到確認後，我會在 " + issues.row(root).repo + " 開一張 GitHub Issue。" + goalQuestion));
+        return yield* operation(() => send(root, issues.existing(root) && msg ? "intake-linked-question-" + msg.id : "intake-question-v1", (issues.existing(root) ? "正在釐清 GitHub Issue：" + issues.row(root).url + `
+` + issues.row(root).title + `
+` : "收到確認後，我會在 " + issues.row(root).repo + " 開一張 GitHub Issue。") + goalQuestion));
       }
       return yield* operation(() => send(root, "intake-question-v1", saved.kind === "install-demo" ? installQuestion : saved.kind === "demo" ? demoQuestion : goalQuestion));
     });
@@ -4295,7 +4390,7 @@ function createIntake(db, send, issues, grill) {
             return;
           if (isIssueConfirmation(text))
             return yield* operation(() => issues.answer(root, msg, text));
-          if (issues.row(root)?.confirmed)
+          if (issues.row(root)?.confirmed && !issues.existing(root))
             return;
         }
         if (text === "開始實作")
@@ -4335,6 +4430,7 @@ function createIntake(db, send, issues, grill) {
     });
   }
   return {
+    recorded: (root) => Boolean(question(root)),
     ask: (root, requester, kind = "goal", request, msg) => execute(askProgram(root, requester, kind, request, msg)),
     answer: (root, msg) => execute(answerProgram(root, msg))
   };
@@ -4368,6 +4464,7 @@ function createDeliveryQueue({
     root TEXT PRIMARY KEY, issue_url TEXT NOT NULL, request TEXT NOT NULL, accepted TEXT NOT NULL,
     state TEXT NOT NULL DEFAULT 'queued', run_id TEXT, pr_url TEXT, reason TEXT, ` + `notified INTEGER NOT NULL DEFAULT 0,
     attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS implementation_jobs_by_issue ON implementation_jobs(issue_url COLLATE NOCASE);
     CREATE TABLE IF NOT EXISTS implementation_events (id TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS implementation_guidance (root TEXT PRIMARY KEY, sent_at INTEGER);`);
   if (!db.prepare("PRAGMA table_info(implementation_jobs)").all().some((c) => c.name === "notified")) {
@@ -4387,6 +4484,9 @@ function createDeliveryQueue({
     SET state='running', reason=NULL, notified=0, final_notice=NULL, next_at=0
     WHERE state='blocked' AND reason=? AND run_id IS NOT NULL AND trim(run_id)<>''`).run(WORKSPACE_AMBIGUITY);
   const row = (root) => db.prepare("SELECT * FROM implementation_jobs WHERE root=?").get(root);
+  function forIssue(url) {
+    return db.prepare("SELECT * FROM implementation_jobs WHERE issue_url=? COLLATE NOCASE ORDER BY rowid LIMIT 1").get(url);
+  }
   const active = new Map;
   let closed = false;
   const operation = (f) => tryPromise2({ try: async () => f(), catch: failure4 });
@@ -4418,8 +4518,11 @@ function createDeliveryQueue({
   }
   function enqueue(root) {
     const task = eligible(root);
-    db.prepare("INSERT OR IGNORE INTO implementation_jobs(root,issue_url,request,accepted) VALUES(?,?,?,?)").run(root, task.url, task.request, task.accepted);
-    return row(root);
+    db.prepare(`INSERT OR IGNORE INTO implementation_jobs(root,issue_url,request,accepted)
+       SELECT ?,?,?,? WHERE NOT EXISTS (
+         SELECT 1 FROM implementation_jobs WHERE issue_url=? COLLATE NOCASE
+       )`).run(root, task.url, task.request, task.accepted, task.url);
+    return forIssue(task.url);
   }
   function resume(root) {
     const job = row(root);
@@ -4460,11 +4563,14 @@ function createDeliveryQueue({
       return guide;
     });
   }
-  function fromMessageProgram(root, msg) {
+  function claimKickoff(id) {
+    return Boolean(db.prepare("INSERT OR IGNORE INTO implementation_events VALUES(?)").run(id).changes);
+  }
+  function fromMessageProgram(root, msg, verify) {
     return gen2(function* () {
       if (msg.text.trim().normalize("NFKC") !== "開始實作")
         return false;
-      if (!db.prepare("INSERT OR IGNORE INTO implementation_events VALUES(?)").run(msg.id).changes)
+      if (!claimKickoff(msg.id))
         return true;
       const timestamp = Number(msg.raw.createTime);
       if (msg.author.userId !== requester || !Number.isFinite(timestamp) || timestamp <= 0)
@@ -4479,6 +4585,8 @@ function createDeliveryQueue({
         return true;
       }
       if (timestamp <= guide.sent_at)
+        return true;
+      if (verify && !(yield* operation(verify)))
         return true;
       try {
         enqueue(root);
@@ -4611,8 +4719,11 @@ function createDeliveryQueue({
     return execute(awaitAll(active.values()).pipe(asVoid2));
   }
   return {
+    enqueue,
+    forIssue,
+    claimKickoff,
     resume,
-    fromMessage: (root, msg) => execute(fromMessageProgram(root, msg)),
+    fromMessage: (root, msg, verify) => execute(fromMessageProgram(root, msg, verify)),
     guidance: (root) => execute(guidanceProgram(root)),
     reconcile,
     status,
@@ -4736,8 +4847,161 @@ function createPaseoDelivery({ repo, stateDir }) {
   };
 }
 
+// src/lark/progress.ts
+var day = 24 * 60 * 60 * 1000;
+var hongKongOffset = 8 * 60 * 60 * 1000;
+var morning = 9 * 60 * 60 * 1000;
+var dateLabel = (stamp) => new Date(stamp + hongKongOffset).toISOString().slice(0, 10);
+function reportPeriod(cadence, now, scheduled = false) {
+  const today = Math.floor((now + hongKongOffset) / day) * day - hongKongOffset;
+  const weekly = cadence === "weekly";
+  const weekday = new Date(today + hongKongOffset).getUTCDay();
+  const span = weekly ? 7 * day : day;
+  const boundary = weekly ? today - (weekday + 6) % 7 * day : today;
+  const time = morning + (weekly ? 5 * 60 * 1000 : 0);
+  const end = scheduled && now < boundary + time ? boundary - span : boundary;
+  return { start: end - span, end, due: end + time };
+}
+var eventNames = {
+  filed: "建立 Issue",
+  linked: "接收既有 Issue",
+  started: "開始實作",
+  blocked: "遇到阻礙",
+  "review-ready": "PR 已就緒"
+};
+var states = {
+  clarifying: "待釐清或確認",
+  ready: "待開始實作",
+  queued: "已排隊",
+  running: "實作中",
+  blocked: "受阻",
+  "review-ready": "PR 已就緒"
+};
+function createProgress(db, repo) {
+  const jobsExist = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='implementation_jobs'").get());
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS issue_activity (
+      id INTEGER PRIMARY KEY, occurred_at INTEGER NOT NULL DEFAULT (unixepoch('subsec') * 1000),
+      kind TEXT NOT NULL, issue_url TEXT NOT NULL, pr_url TEXT
+    );
+    CREATE INDEX IF NOT EXISTS issue_activity_period ON issue_activity(occurred_at);
+    CREATE TABLE IF NOT EXISTS report_schedule (enabled_at INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS record_issue_url AFTER INSERT ON github_intake
+    WHEN NEW.url IS NOT NULL BEGIN
+      INSERT INTO issue_activity(kind,issue_url) VALUES (
+        CASE WHEN EXISTS(SELECT 1 FROM github_existing_issues WHERE root=NEW.root)
+             THEN 'linked' ELSE 'filed' END,NEW.url
+      );
+    END;
+    CREATE TRIGGER IF NOT EXISTS record_filed_issue AFTER UPDATE OF url ON github_intake
+    WHEN OLD.url IS NULL AND NEW.url IS NOT NULL BEGIN
+      INSERT INTO issue_activity(kind,issue_url) VALUES ('filed',NEW.url);
+    END;
+  `);
+  if (jobsExist)
+    db.exec(`
+    CREATE TRIGGER IF NOT EXISTS record_delivery_progress
+    AFTER UPDATE OF state,run_id ON implementation_jobs BEGIN
+      INSERT INTO issue_activity(kind,issue_url)
+      SELECT 'started',NEW.issue_url WHERE OLD.run_id IS NULL AND NEW.run_id IS NOT NULL;
+      INSERT INTO issue_activity(kind,issue_url,pr_url)
+      SELECT NEW.state,NEW.issue_url,NEW.pr_url
+      WHERE NEW.state IN ('blocked','review-ready') AND OLD.state<>NEW.state;
+    END;
+  `);
+  const jobByUrl = jobsExist ? db.prepare("SELECT * FROM implementation_jobs WHERE issue_url=? COLLATE NOCASE ORDER BY rowid LIMIT 1") : undefined;
+  const issueByUrl = db.prepare("SELECT * FROM github_intake WHERE url=? COLLATE NOCASE ORDER BY rowid LIMIT 1");
+  const issueByRoot = db.prepare("SELECT url FROM github_intake WHERE root=?");
+  function issueLink(raw) {
+    return typeof raw === "string" && raw.startsWith("https://") ? issueReference(repo, raw) : null;
+  }
+  function prLink(raw) {
+    if (typeof raw !== "string")
+      return null;
+    const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([1-9]\d*)$/i.exec(raw);
+    return match?.[1]?.toLowerCase() === repo.toLowerCase() ? raw : null;
+  }
+  function describe(url, issue, job) {
+    const readableIntake = !issue || [0, 1].includes(issue.confirmed) && [0, 1].includes(issue.summary_sent);
+    const state = job ? job.state : issue?.confirmed === 1 || issue?.summary_sent === 1 ? "ready" : "clarifying";
+    const pr = prLink(job?.pr_url ?? null);
+    const reason = job?.reason;
+    const needsReview = !job && !readableIntake || !Object.hasOwn(states, state) || state === "review-ready" && !pr || state === "blocked" && (typeof reason !== "string" || !reason.trim());
+    const details = [
+      url + " · " + (needsReview ? "需檢查 (Needs review)" : states[state]),
+      ...pr ? [pr] : [],
+      ...state === "blocked" && typeof reason === "string" && !needsReview ? [
+        reason.replace(/[\s\p{Cc}]+/gu, " ").trim().slice(0, 160)
+      ] : []
+    ].join(" · ");
+    return { state, needsReview, details };
+  }
+  function status(root, reference) {
+    const ref = reference === undefined ? issueLink(issueByRoot.get(root)?.url) : issueReference(repo, reference);
+    if (!ref)
+      return reference === undefined ? "請在已連結 Issue 的討論串查詢，或回「進度 #123」。" : "請提供設定的 GitHub repo 中的 Issue 編號或連結。";
+    const job = jobByUrl?.get(ref.url);
+    const issue = issueByUrl.get(ref.url);
+    return job || issue ? describe(ref.url, issue, job).details : ref.url + " · 尚未追蹤";
+  }
+  function list() {
+    const urls = new Map;
+    const jobs = jobsExist ? db.prepare("SELECT issue_url AS url FROM implementation_jobs ORDER BY rowid").all() : [];
+    for (const { url } of [
+      ...jobs,
+      ...db.prepare("SELECT url FROM github_intake WHERE url IS NOT NULL ORDER BY rowid").all()
+    ]) {
+      const ref = issueLink(url);
+      if (ref)
+        urls.set(ref.number, ref.url);
+    }
+    const items = Array.from(urls.values(), (url) => describe(url, issueByUrl.get(url), jobByUrl?.get(url))).filter((item) => item.state !== "review-ready" || item.needsReview);
+    return [
+      "目前工作清單（" + items.length + "）",
+      ...items.length ? items.slice(0, 20).map((item) => item.details) : ["目前沒有待處理項目。"],
+      ...items.length > 20 ? ["另有 " + (items.length - 20) + " 項。可用「進度 #123」查詢。"] : []
+    ].join(`
+`);
+  }
+  function report(cadence, period) {
+    const events = db.prepare("SELECT kind,issue_url,pr_url FROM issue_activity WHERE occurred_at>=? AND occurred_at<? ORDER BY id").all(period.start, period.end);
+    const groups = Object.entries(eventNames).map(([kind, label]) => {
+      const items = new Map;
+      for (const event of events) {
+        if (event.kind !== kind)
+          continue;
+        const ref = issueLink(event.issue_url);
+        if (!ref)
+          continue;
+        const pr = prLink(event.pr_url);
+        items.set(ref.number, pr ? ref.url + " · " + pr : ref.url);
+      }
+      return [
+        label + "（" + items.size + "）",
+        ...[...items.values()].slice(0, 10),
+        ...items.size > 10 ? ["另有 " + (items.size - 10) + " 項。"] : []
+      ].join(`
+`);
+    });
+    const dates = cadence === "daily" ? dateLabel(period.start) : dateLabel(period.start) + " 至 " + dateLabel(period.end - 1);
+    return [
+      (cadence === "daily" ? "日報 " : "週報 ") + dates + "（香港時間）",
+      ...groups,
+      list()
+    ].join(`
+
+`);
+  }
+  function enableSchedule(now) {
+    db.prepare("INSERT INTO report_schedule SELECT ? WHERE NOT EXISTS (SELECT 1 FROM report_schedule)").run(now);
+    return db.prepare("SELECT enabled_at FROM report_schedule").get().enabled_at;
+  }
+  return { status, list, report, enableSchedule };
+}
+
 // src/lark/bridge.ts
 var digest = (...fields) => createHash3("sha256").update(JSON.stringify(fields)).digest("hex");
+var rejectedGroupSends = new Set([230001, 230002, 230006, 230013, 230020, 230035]);
 function openBridge({
   appId,
   appSecret,
@@ -4749,7 +5013,9 @@ function openBridge({
   githubRequester,
   grill,
   deliveryStateDir,
-  deliveryBackend
+  deliveryBackend,
+  reportsEnabled,
+  now = Date.now
 }) {
   if (![appId, appSecret, chatId, stateDir].every((v) => typeof v === "string" && v.trim()))
     throw new Error("Missing Lark pilot settings.");
@@ -4757,11 +5023,43 @@ function openBridge({
   mkdirSync(dir, { recursive: true, mode: 448 });
   const scope = makeUnsafe2();
   try {
-    let startReconciliation = function() {
-      if (!queue || timer)
+    let postDueReports = function() {
+      if (!reportsEnabled)
+        return Promise.resolve();
+      if (reportTick)
+        return reportTick;
+      const stamp = now();
+      const enabledAt = progress.enableSchedule(stamp);
+      reportTick = Promise.allSettled(["daily", "weekly"].map(async (cadence) => {
+        const period = reportPeriod(cadence, stamp, true);
+        if (period.due < enabledAt)
+          return;
+        const key = digest("report", appId, chatId, cadence, period.end);
+        if (db.prepare("SELECT 1 FROM deliveries WHERE id=? AND claimed=1").get(key))
+          return;
+        const receipt = await deliver(null, key, progress.report(cadence, period), false, true);
+        if (receipt.state === "pending") {
+          console.error("Lark report delivery needs reconciliation:", cadence, new Date(period.end).toISOString(), key);
+        }
+      })).then((outcomes) => {
+        for (const result of outcomes) {
+          if (result.status === "rejected")
+            console.error("Lark report could not be sent:", result.reason);
+        }
+      }).finally(() => {
+        reportTick = undefined;
+      });
+      return reportTick;
+    }, startReconciliation = function() {
+      if (!queue && !reportsEnabled || timer)
         return;
       const tick = () => {
-        queue.reconcile().catch((error) => console.error("Delivery tick failed:", error.message));
+        queue?.reconcile().catch((error) => console.error("Delivery tick failed:", error.message));
+        const stamp = now();
+        if (reportsEnabled && stamp >= nextReportCheck) {
+          nextReportCheck = stamp + 30000;
+          postDueReports();
+        }
       };
       const clock = runSync2(Clock);
       const unrefClock = {
@@ -4790,6 +5088,15 @@ function openBridge({
         if (pending.get(root) === next)
           pending.delete(root);
       });
+    }, readCommand = function(root, text) {
+      if (text === "工作清單")
+        return progress.list();
+      if (text === "日報" || text === "週報") {
+        const cadence = text === "日報" ? "daily" : "weekly";
+        return progress.report(cadence, reportPeriod(cadence, now()));
+      }
+      const query = /^進度(?:\s+(.+))?$/u.exec(text);
+      return query ? progress.status(root, query[1]) : undefined;
     }, acknowledge = function(root, boardMessageId) {
       const boardRoot = lookup(root);
       if (!boardRoot || !boardMessageId) {
@@ -4808,8 +5115,12 @@ function openBridge({
     db.exec(`PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS threads(root TEXT PRIMARY KEY, board_id TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY, body_hash TEXT NOT NULL, ` + `claimed INTEGER NOT NULL DEFAULT 0, receipt TEXT);`);
-    if (!db.prepare("PRAGMA table_info(deliveries)").all().some((column) => column.name === "sent_at")) {
+    const deliveryColumns = db.prepare("PRAGMA table_info(deliveries)").all();
+    if (!deliveryColumns.some((column) => column.name === "sent_at")) {
       db.exec("ALTER TABLE deliveries ADD COLUMN sent_at INTEGER");
+    }
+    if (!deliveryColumns.some((column) => column.name === "body")) {
+      db.exec("ALTER TABLE deliveries ADD COLUMN body TEXT");
     }
     const backend = local({ dir: join5(dir, "board") });
     const team = board({ backend });
@@ -4849,9 +5160,137 @@ function openBridge({
         repo: deliveryRepo
       }
     }) : null;
+    const progress = createProgress(db, deliveryRepo);
+    let reportTick;
+    let nextReportCheck = 0;
     let timer;
     const pending = new Map;
+    const commandReply = (root, msg, text) => deliver(root, digest("command", appId, chatId, root, msg.id), text, false, true);
+    const readIssue = async (number) => {
+      try {
+        return await tracker?.read?.(number);
+      } catch {
+        return;
+      }
+    };
+    const alreadyTracked = (root, msg, reference) => commandReply(root, msg, progress.status(root, reference) + `
+請在原討論串繼續。`);
+    const preparing = new Map;
+    async function prepareExisting(root, msg, reference) {
+      if (!issues.enabledFor(msg.author.userId)) {
+        await commandReply(root, msg, "只有指定的請求者可以釐清或啟動 GitHub Issue。");
+        return;
+      }
+      const ref = issueReference(deliveryRepo, reference);
+      if (!ref) {
+        await commandReply(root, msg, "請提供設定的 GitHub repo 中的 Issue 編號或連結。");
+        return;
+      }
+      const previous = preparing.get(ref.url);
+      const next = (previous ?? Promise.resolve()).catch(() => {}).then(async () => {
+        const resume = issues.existingClaim(ref.url);
+        const prior = queue?.forIssue(ref.url)?.root ?? issues.findRoot(ref.url) ?? resume?.root;
+        if (prior && lookup(prior) && intake.recorded(prior)) {
+          if (prior !== root)
+            await alreadyTracked(root, msg, reference);
+          return;
+        }
+        const snapshot = await readIssue(ref.number);
+        if (!snapshot?.open) {
+          await commandReply(root, msg, snapshot ? "此 GitHub Issue 已關閉：" + ref.url : "暫時無法讀取 GitHub Issue：" + ref.url + "。請確認連結後再試。");
+          return;
+        }
+        const claim = resume ?? issues.claimExisting(prior ?? root, ref.url, msg.text);
+        const canonical = claim.root;
+        issues.setSnapshot(canonical, ref.url, snapshot);
+        const id = digest("message", appId, chatId, canonical);
+        const saved = await team.post("requests", {
+          id,
+          text: claim.source_text ?? msg.text,
+          noSync: true
+        });
+        db.prepare("INSERT OR IGNORE INTO threads VALUES(?,?)").run(canonical, saved.id);
+        await acknowledge(canonical, saved.id);
+        await intake.ask(canonical, msg.author.userId, "github", issues.row(canonical).request, msg);
+        if (canonical !== root)
+          await alreadyTracked(root, msg, reference);
+      });
+      preparing.set(ref.url, next);
+      try {
+        await next;
+      } finally {
+        if (preparing.get(ref.url) === next)
+          preparing.delete(ref.url);
+      }
+    }
+    async function verifyIssue(root, msg, linked) {
+      const url = issues.row(root)?.url;
+      const ref = url && issueReference(deliveryRepo, url);
+      if (!ref || !tracker?.read)
+        return !linked;
+      const snapshot = await readIssue(ref.number);
+      if (!snapshot?.open) {
+        await status(root, "kickoff-github-" + msg.id, snapshot ? "此 GitHub Issue 已關閉：" + ref.url : "暫時無法重新核對 GitHub Issue。請稍後回「開始實作」。");
+        return false;
+      }
+      if (!linked && issues.matchesFiled(root, snapshot))
+        return true;
+      if (!linked && issues.claimExisting(root, ref.url).root !== root)
+        return false;
+      if (!issues.setSnapshot(root, ref.url, snapshot))
+        return true;
+      await status(root, "kickoff-stale-" + msg.id, "GitHub Issue 已更新，請核對新的需求摘要。");
+      await intake.ask(root, msg.author.userId, "github", issues.row(root).request, msg);
+      return false;
+    }
+    async function handleExistingReply(root, msg, text) {
+      if (!issues.existing(root))
+        return false;
+      if (!issues.enabledFor(msg.author.userId))
+        return true;
+      const url = issues.row(root).url;
+      if (queue?.forIssue(url)) {
+        if (text === "開始實作")
+          await commandReply(root, msg, progress.status(root));
+        return true;
+      }
+      const kickoff = text === "開始實作";
+      if (!kickoff && text !== "確認需求")
+        return false;
+      if (kickoff && !queue) {
+        await commandReply(root, msg, "主機尚未啟用實作。可先回「確認需求」儲存摘要。");
+        return true;
+      }
+      if (kickoff && (!queue.claimKickoff(msg.id) || !await verifyIssue(root, msg, true)))
+        return true;
+      if (!issues.confirmExisting(root, msg)) {
+        await commandReply(root, msg, "請先核對最新的需求摘要，再回「確認需求」或「開始實作」。");
+        return true;
+      }
+      if (kickoff) {
+        const job = queue.enqueue(root);
+        await commandReply(root, msg, progress.status(root));
+        if (job?.root === root)
+          queue.reconcile();
+      } else {
+        await status(root, "existing-confirm-" + msg.id, "需求摘要已儲存。要開始實作時，請回「開始實作」。");
+      }
+      return true;
+    }
     async function saveMessage(root, msg) {
+      const text = msg.text.trim().normalize("NFKC");
+      if (msg.raw.mentionedBot || lookup(root)) {
+        const reply = readCommand(root, text);
+        if (reply !== undefined) {
+          await commandReply(root, msg, reply);
+          return;
+        }
+      }
+      const existing = /^(?:釐清|開始實作)\s+(.+)$/u.exec(text);
+      if (root === msg.id && msg.raw.mentionedBot && existing) {
+        await prepareExisting(root, msg, existing[1]);
+        return;
+      }
       const id = digest("message", appId, chatId, msg.id);
       let saved;
       if (root === msg.id && msg.raw.mentionedBot) {
@@ -4873,7 +5312,16 @@ function openBridge({
           const kind = msg.text.trim().toLowerCase() === "demo: readme install" ? "demo" : issues.enabledFor(msg.author.userId) ? "github" : "goal";
           await intake.ask(root, msg.author.userId, kind, msg.text.trim(), msg);
         } else {
-          if (queue && await queue.fromMessage(root, msg))
+          if (await handleExistingReply(root, msg, text))
+            return;
+          if (queue && await queue.fromMessage(root, msg, async () => {
+            const url = issues.row(root)?.url;
+            if (url && queue.forIssue(url)) {
+              await commandReply(root, msg, progress.status(root));
+              return false;
+            }
+            return verifyIssue(root, msg, false);
+          }))
             queue.reconcile();
           else {
             const result = await intake.answer(root, msg);
@@ -4892,19 +5340,19 @@ function openBridge({
       }
       return deliver(root, digest("status", appId, chatId, root, event), text, true);
     }
-    async function deliver(root, id, text, recordOnBoard) {
+    async function deliver(root, id, text, recordOnBoard, freezeText = false) {
       const program = gen2(function* () {
         const hash = digest(text);
-        const read = () => db.prepare("SELECT body_hash,claimed,receipt,sent_at FROM deliveries WHERE id=?").get(id);
+        const read = () => db.prepare("SELECT body_hash,claimed,receipt,sent_at,body FROM deliveries WHERE id=?").get(id);
         function result(row) {
-          if (row.body_hash !== hash) {
+          if (!freezeText && row.body_hash !== hash) {
             throw new Error("This event key already has different text.");
           }
           return row.receipt ? { state: "sent", messageId: row.receipt, sentAt: row.sent_at } : { state: "pending" };
         }
-        db.prepare("INSERT OR IGNORE INTO deliveries(id,body_hash) VALUES(?,?)").run(id, hash);
+        db.prepare("INSERT OR IGNORE INTO deliveries(id,body_hash,body) VALUES(?,?,?)").run(id, hash, freezeText ? text : null);
         const existing = read();
-        if (existing.body_hash !== hash || existing.claimed)
+        if (!freezeText && existing.body_hash !== hash || existing.claimed)
           return result(existing);
         const auth = yield* larkRequest(request, "https://open.larksuite.com/open-apis/auth/v3/tenant_access_token/internal", {
           method: "POST",
@@ -4923,7 +5371,7 @@ function openBridge({
         }
         if (!db.prepare("UPDATE deliveries SET claimed=1 WHERE id=? AND claimed=0").run(id).changes)
           return result(read());
-        yield* larkRequest(request, "https://open.larksuite.com/open-apis/im/v1/messages/" + encodeURIComponent(root) + "/reply", {
+        yield* larkRequest(request, "https://open.larksuite.com/open-apis/im/v1/messages" + (root ? "/" + encodeURIComponent(root) + "/reply" : "?receive_id_type=chat_id"), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -4931,10 +5379,14 @@ function openBridge({
           },
           body: JSON.stringify({
             msg_type: "text",
-            content: JSON.stringify({ text }),
-            reply_in_thread: true
+            content: JSON.stringify({ text: existing.body ?? text }),
+            ...root ? { reply_in_thread: true } : { receive_id: chatId }
           })
-        }, 15000).pipe(flatMap2((response) => tryPromise2({
+        }, 15000).pipe(tap2((response) => sync2(() => {
+          if (!root && response.status === 429) {
+            db.prepare("UPDATE deliveries SET claimed=0 WHERE id=? AND receipt IS NULL").run(id);
+          }
+        })), flatMap2((response) => tryPromise2({
           try: async () => ({ response, ack: await response.json() }),
           catch: (error) => error
         })), flatMap2((delivered) => sync2(() => {
@@ -4942,9 +5394,12 @@ function openBridge({
             const stamp = Number(delivered.ack.data.create_time);
             const sentAt = delivered.ack.data.create_time && Number.isSafeInteger(stamp) && stamp > 0 ? stamp : null;
             db.prepare("UPDATE deliveries SET receipt=?,sent_at=? WHERE id=?").run(delivered.ack.data.message_id, sentAt, id);
+          } else if (!root && rejectedGroupSends.has(delivered.ack?.code)) {
+            db.prepare("UPDATE deliveries SET claimed=0 WHERE id=? AND receipt IS NULL").run(id);
           }
         })), catch_2(() => void_3), catchDefect2(() => void_3));
-        return result(read());
+        const saved = read();
+        return saved.claimed ? result(saved) : { state: "unsent" };
       });
       const outcome = await runPromise2(program.pipe(catchDefect2((error) => fail4(error)), match4({
         onFailure: (error) => ({ ok: false, error }),
@@ -4974,11 +5429,13 @@ function openBridge({
           throw new Error("Delivery is not configured.");
         return queue.reconcile();
       },
+      postDueReports,
       startReconciliation,
       list: () => db.prepare("SELECT threads.root,threads.board_id,intake_questions.requester FROM threads " + "LEFT JOIN intake_questions USING(root) ORDER BY threads.rowid").all(),
       async close() {
         if (timer)
           await runPromise2(interrupt3(timer));
+        await reportTick;
         await Promise.allSettled(pending.values());
         await queue?.close();
         await backend.close();
@@ -5243,6 +5700,7 @@ if (!command || !(command in arities) || args2.length !== arities[command]) {
         tracker: process.env.COFFEE_GITHUB_REPO ? githubTracker(process.env.COFFEE_GITHUB_REPO) : undefined,
         githubRequester: process.env.COFFEE_GITHUB_REQUESTER,
         deliveryStateDir: process.env.COFFEE_DELIVERY_STATE,
+        reportsEnabled: process.env.COFFEE_LARK_REPORTS === "1",
         grill: command === "listen" && process.env.COFFEE_LARK_GRILL_CONFIG ? createGrill(process.env.COFFEE_LARK_GRILL_CONFIG) : undefined
       }),
       catch: failure6
