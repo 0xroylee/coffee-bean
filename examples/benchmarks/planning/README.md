@@ -1,6 +1,6 @@
 # Compare two planning skill revisions
 
-Run the same confirmed brief through both guides and inspect the plans before changing the skill again. Each pair uses two fresh Claude Code sessions. You need Python 3, Git and a signed-in Claude Code CLI with access to `claude-opus-5-5`.
+Run the same confirmed brief through both guides and inspect the plans before changing the skill again. Each pair uses two fresh Claude Code sessions. You need Python 3.9 or later, Git and a signed-in Claude Code CLI with access to `claude-opus-5-5`.
 
 From the repo root, reproduce the price-editor comparison:
 
