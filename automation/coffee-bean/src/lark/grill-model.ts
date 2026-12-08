@@ -13,6 +13,11 @@ const bundledSkills = resolve(root, "../../skills");
 class GrillError extends Data.TaggedError("GrillError")<{ message: string; cause: unknown }> {}
 const failure = (cause: unknown) => new GrillError({ message: (cause as Error).message, cause });
 
+// Lark shows each question and option as one line of a card; the model is told these
+// limits, and a decision that breaks one is rejected.
+const questionLimit = 360;
+const optionLimit = 180;
+
 function requireText(value: unknown, label: string, limit = 4000) {
   if (typeof value !== "string" || !value.trim() || value.length > limit) {
     throw new Error(`Expected non-empty ${label} (up to ${limit} characters).`);
@@ -44,8 +49,8 @@ export function validateDecision(value: any, maxQuestions = 3) {
   }
   return {
     questions: value.questions.map((item: any) => {
-      const question = requireText(item?.question, "question", 360);
-      const options = textList(item.options, "answer options", 3, 180);
+      const question = requireText(item?.question, "question", questionLimit);
+      const options = textList(item.options, "answer options", 3, optionLimit);
       if (options.length < 2 || new Set(options).size !== options.length) {
         throw new Error("Expected distinct answer options.");
       }
@@ -209,7 +214,8 @@ export function createGrill(
       maxQuestions,
       " independent questions. Offer 2 or 3 specific, distinct opti",
       "ons per question with their effects; put your recommendation",
-      " first. Allow free text. The requester decides eligibility a",
+      ` first. Keep each question within ${questionLimit} characters and each option within ${optionLimit} characters;`,
+      " do not restate attachment contents in a question. Allow free text. The requester decides eligibility a",
       "nd exceptions when they affect the outcome. Do not ask for f",
       "acts already stated or require a failure case for a typo fix",
       ".\nWhen enough is known, return a concise, testable brief inc",
@@ -237,14 +243,22 @@ export function createGrill(
     if (value !== undefined && (!Array.isArray(value) || value.length > 20 || value.some((path) => typeof path !== "string" || !isAbsolute(path)))) throw new Error("Invalid image paths.");
     const images: string[] = value === undefined ? [] : value as string[];
     const program = Effect.gen(function* () {
-      const input = { model, instructions, conversation, images };
-      const raw = yield* generate
-        ? Effect.tryPromise({ try: async () => generate(input), catch: failure })
-        : runPiEffect(input, piTimeout);
-      return yield* Effect.try({
-        try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions),
-        catch: failure,
-      });
+      const ask = (extra: string) => {
+        const input = { model, instructions: instructions + extra, conversation, images };
+        return generate
+          ? Effect.tryPromise({ try: async () => generate(input), catch: failure })
+          : runPiEffect(input, piTimeout);
+      };
+      const decide = (raw: string) =>
+        Effect.try({ try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions), catch: failure });
+      // A model that answered but broke the output contract gets one corrective turn
+      // naming the rule it broke. A failed model call is not retried here.
+      return yield* decide(yield* ask("")).pipe(
+        Effect.catch((rejected) =>
+          ask(`\n\nYour previous output was rejected: ${rejected.message} Return one corrected JSON decision that meets every rule above.`)
+            .pipe(Effect.flatMap(decide)),
+        ),
+      );
     });
     const outcome = await Effect.runPromise(
       program.pipe(
