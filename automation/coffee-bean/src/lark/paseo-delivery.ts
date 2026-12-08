@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
+  statSync,
   unlinkSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -36,7 +37,7 @@ type Job = {
   accepted: string;
   expectedRunId?: string;
 };
-type Config = { repo: string; stateDir: string };
+type Config = { repo: string; stateDir: string; base?: string | undefined };
 const route = "paseo-review-ready-pr-v1";
 const env = () =>
   Object.fromEntries(
@@ -130,6 +131,76 @@ function matchesRepo(remote: string, repo: string) {
     `ssh://git@github.com/${repo}`,
   ].some((x: any) => remote.replace(/\.git$/, "").toLowerCase() === x.toLowerCase());
 }
+function validBase(base: unknown) {
+  return (
+    base === undefined ||
+    (typeof base === "string" &&
+      /^[\w./-]+$/.test(base) &&
+      !base.startsWith("-") &&
+      !base.includes("..") &&
+      !base.endsWith("/") &&
+      !base.endsWith(".lock"))
+  );
+}
+const runsRoot = () => join(homedir(), ".local", "state", "paseo-plan-build-review");
+export function runDirName(repo: string, issue: string, attempt: string) {
+  return ["coffee-bean", ...repo.toLowerCase().split("/"), issue, attempt.slice(0, 8)].join("-");
+}
+type RunEndLookup = {
+  runId: string;
+  attempt: string;
+  // The run directory named in the assignment; older runs are found by agent ID or attempt.
+  name?: string | undefined;
+  // Only run records changed at or after this time can belong to this coordinator.
+  since?: number | undefined;
+  root?: string | undefined;
+};
+// Reads the run-paseo-workflow end marker (finish.md "Mark the run's end") for this
+// coordinator. Returns the blocked reason for a current waiting or finished marker.
+export function runEndReason({ runId, attempt, name, since = 0, root = runsRoot() }: RunEndLookup) {
+  const recordOf = (dir: string) => {
+    try {
+      return { dir, mtime: statSync(join(dir, "run-record.md")).mtimeMs };
+    } catch {
+      return undefined;
+    }
+  };
+  let run = name ? recordOf(join(root, name)) : undefined;
+  if (!run) {
+    let entries;
+    try {
+      entries = readdirSync(root, { withFileTypes: true });
+    } catch {
+      return undefined;
+    }
+    run = entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => recordOf(join(root, entry.name)))
+      .filter((found) => found !== undefined && found.mtime >= since)
+      .sort((a, b) => b!.mtime - a!.mtime)
+      .find((found) => {
+        const text = readFileSync(join(found!.dir, "run-record.md"), "utf8");
+        return text.includes(runId) || text.includes(attempt);
+      });
+  }
+  if (!run) return undefined;
+  let marker;
+  try {
+    const file = join(run.dir, "run-end.json");
+    // A run record updated after the marker means the run resumed.
+    if (run.mtime > statSync(file).mtimeMs) return undefined;
+    marker = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+  const reason =
+    typeof marker?.reason === "string" && marker.reason.trim()
+      ? marker.reason.trim().slice(0, 500)
+      : "（未說明原因）";
+  if (marker?.status === "waiting") return "等待決定：" + reason;
+  if (marker?.status === "finished") return "已結束，未開 PR：" + reason;
+  return undefined;
+}
 function claudeEvidence(runId: string, token: string, model: string, effort: string) {
   const root = join(homedir(), ".paseo", "agents");
   const agents = [];
@@ -182,12 +253,13 @@ function claudeEvidence(runId: string, token: string, model: string, effort: str
   )
     throw new Error("Coordinator effective route is unverified");
 }
-export function createPaseoDeliveryWorker({ repo, stateDir }: Config) {
+export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase }: Config) {
   if (
     !/^[a-z\d][a-z\d-]*\/[a-z\d_.-]+$/i.test(repo) ||
     [".", ".."].includes(repo.split("/")[1]!) ||
     typeof stateDir !== "string" ||
-    !stateDir
+    !stateDir ||
+    !validBase(configuredBase)
   )
     throw new Error("Invalid delivery configuration");
   const [owner, name] = repo.split("/") as [string, string];
@@ -248,11 +320,24 @@ export function createPaseoDeliveryWorker({ repo, stateDir }: Config) {
             reason: "Existing coordinator checkout is unavailable.",
           };
         }
+        // An ended run may have archived its agents and workspace, so read its end marker
+        // before any Paseo call. A published PR is still verified below.
+        if (job.expectedRunId !== undefined && !existsSync(join(dir, "release.json"))) {
+          const attempt = parse(claimFile).attempt;
+          const ended = runEndReason({
+            runId: job.expectedRunId,
+            attempt,
+            name: runDirName(repo, number, attempt),
+            since: statSync(receiptFile).mtimeMs,
+          });
+          if (ended) return { state: "blocked", reason: ended, runId: job.expectedRunId };
+        }
         mkdirSync(dir, { recursive: true, mode: 0o700 });
         const jobFile = join(dir, "job.json");
+        // A job keeps the base it was pinned with; COFFEE_GITHUB_BASE applies to new jobs.
         const base = existsSync(jobFile)
           ? parse(jobFile).base
-          : (yield* json("gh", ["api", "repos/" + repo])).default_branch;
+          : (configuredBase ?? (yield* json("gh", ["api", "repos/" + repo])).default_branch);
         if (typeof base !== "string" || !base || base === branch)
           throw new Error("Cannot determine the target base branch");
         const cloneClaim = join(dir, "clone.claim");
@@ -527,7 +612,12 @@ export function createPaseoDeliveryWorker({ repo, stateDir }: Config) {
             branch,
             "; repository ",
             repo,
-            ". Allow at most two review rounds per PR, including the first independent review.",
+            ". Open the PR with --base ",
+            base,
+            ". Keep the run record and run-end.json in ",
+            join(runsRoot(), runDirName(repo, number, parse(claimFile).attempt)),
+            ".",
+            " Allow at most two review rounds per PR, including the first independent review.",
             " Apply the replan rule in the review guide.",
             " Record an independent reviewer and the frozen tree. Keep required checks independent of results: ",
             join(dir, "required-checks.json"),
@@ -794,12 +884,13 @@ export function createPaseoDeliveryWorker({ repo, stateDir }: Config) {
   };
 }
 
-export function createPaseoDelivery({ repo, stateDir }: Config) {
+export function createPaseoDelivery({ repo, stateDir, base }: Config) {
   if (
     !/^[a-z\d][a-z\d-]*\/[a-z\d_.-]+$/i.test(repo) ||
     [".", ".."].includes(repo.split("/")[1]!) ||
     typeof stateDir !== "string" ||
-    !stateDir
+    !stateDir ||
+    !validBase(base)
   ) {
     throw new Error("Invalid delivery configuration");
   }
@@ -810,7 +901,7 @@ export function createPaseoDelivery({ repo, stateDir }: Config) {
         : resolve(root, "lark/delivery-worker.mjs");
       const worker = runSpawn(process.execPath, [path], {
         env: env(),
-        input: JSON.stringify({ repo, stateDir, job }),
+        input: JSON.stringify({ repo, stateDir, ...(base ? { base } : {}), job }),
       }).pipe(
         Effect.match({
           onFailure: (error) => ({ ok: false as const, error }),

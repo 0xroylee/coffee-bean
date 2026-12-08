@@ -34,6 +34,7 @@ type BridgeOptions = {
   grill?: Grill | undefined;
   download?: Parameters<typeof createAttachments>[0]["download"] | undefined;
   deliveryStateDir?: string | undefined;
+  deliveryBase?: string | undefined;
   deliveryBackend?: DeliveryBackend | undefined;
   reportsEnabled?: boolean | undefined;
   now?: (() => number) | undefined;
@@ -80,6 +81,7 @@ export function openBridge({
   grill,
   download,
   deliveryStateDir,
+  deliveryBase,
   deliveryBackend,
   reportsEnabled,
   now = Date.now,
@@ -165,6 +167,7 @@ export function openBridge({
             ...createPaseoDelivery({
               repo: deliveryRepo,
               stateDir: deliveryStateDir,
+              base: deliveryBase || undefined,
             }),
             repo: deliveryRepo,
           },

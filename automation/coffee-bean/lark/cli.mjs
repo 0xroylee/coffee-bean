@@ -3702,9 +3702,9 @@ import { createLarkChannel } from "@larksuite/channel";
 
 // src/lark/attachments.ts
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readSync, renameSync, statSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { access, chmod, mkdir, rename, rm } from "node:fs/promises";
-import { extname as extname2, join as join2, resolve } from "node:path";
+import { dirname, extname as extname2, join as join2, resolve } from "node:path";
 
 // src/lark/attachment-text.ts
 import { readFile } from "node:fs/promises";
@@ -9139,6 +9139,13 @@ function htmlText(html) {
     return n <= 1114111 && !(n >= 55296 && n <= 57343) ? String.fromCodePoint(n) : match;
   }).trim();
 }
+async function emailImages(path) {
+  const mail = await PostalMime.parse(await readFile(path));
+  return mail.attachments.filter((part) => part.mimeType?.toLowerCase().startsWith("image/")).map((part) => ({
+    name: part.filename ?? null,
+    content: typeof part.content === "string" ? new TextEncoder().encode(part.content) : new Uint8Array(part.content)
+  }));
+}
 async function pdfToText(path) {
   const { HOME, PATH, TMPDIR, LANG } = process.env;
   const result = await runPromise2(run("pdftotext", ["-layout", "-enc", "UTF-8", path, "-"], {
@@ -9244,8 +9251,39 @@ function createAttachments({ db, dir, download, send, extract: extract2 = extrac
     })));
     return rows(root).filter((row) => row.message_id === message.id);
   }
+  async function emailParts(row, text) {
+    let parts = [];
+    try {
+      parts = await emailImages(row.path);
+    } catch (error) {
+      console.error("Email image extraction failed", error);
+    }
+    runSync2(transaction(db, sync2(() => {
+      parts.forEach((part, i) => {
+        const key = `${row.file_key}#image-${i + 1}`;
+        if (db.prepare("SELECT 1 FROM lark_attachments WHERE message_id=? AND file_key=?").get(row.message_id, key))
+          return;
+        const ordinal = Number(db.prepare("SELECT COALESCE(MAX(ordinal),0)+1 AS n FROM lark_attachments WHERE root=?").get(row.root).n);
+        const type = sniffImage(part.content);
+        let partName = part.name?.trim() || `image-${i + 1}`;
+        if (type && !matchesExtension(partName, type))
+          partName += imageExt[type];
+        const name = `${row.name} › ${partName}`;
+        const size = part.content.byteLength;
+        const state = ordinal > maxFiles ? "over_count" : size > maxBytes ? "too_large" : "ready";
+        let path = null;
+        if (state === "ready") {
+          path = join2(dirname(row.path), `${ordinal}-${safeName(partName)}`);
+          writeFileSync(path, part.content, { mode: 384 });
+          chmodSync(path, 384);
+        }
+        db.prepare("INSERT INTO lark_attachments(root,message_id,file_key,ordinal,resource_type,kind,name,content_type,size,state,path) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(row.root, row.message_id, key, ordinal, "file", state === "ready" ? type ? "image" : "binary" : null, name, type, size, state, path);
+      });
+      db.prepare("UPDATE lark_attachments SET state='ready',kind='eml',text=? WHERE message_id=? AND file_key=?").run(text, row.message_id, row.file_key);
+    })));
+  }
   async function settle(root) {
-    for (const original of rows(root)) {
+    for (let i = 0, original = rows(root)[0];original; original = rows(root)[++i]) {
       let row = original;
       try {
         if (row.state === "downloaded" && row.path) {
@@ -9331,7 +9369,10 @@ function createAttachments({ db, dir, download, send, extract: extract2 = extrac
               }
             }
             const text = kind === "eml" || kind === "text" || kind === "pdf" ? await extract2(row.path, kind) : null;
-            db.prepare("UPDATE lark_attachments SET state='ready',kind=?,text=? WHERE message_id=? AND file_key=?").run(kind, text, row.message_id, row.file_key);
+            if (kind === "eml")
+              await emailParts(row, text);
+            else
+              db.prepare("UPDATE lark_attachments SET state='ready',kind=?,text=? WHERE message_id=? AND file_key=?").run(kind, text, row.message_id, row.file_key);
           } catch (error) {
             const reason = error instanceof AttachmentReadError ? error.reason : "內容無法讀取";
             db.prepare("UPDATE lark_attachments SET state='failed',kind=?,reason=? WHERE message_id=? AND file_key=?").run(kind, reason, row.message_id, row.file_key);
@@ -9536,7 +9577,7 @@ function githubTracker(repo, { timeout = 60000 } = {}) {
   };
 }
 var attachmentMarker = (namespace, root, part) => `<!-- coffee-bean-attachment ${createHash2("sha256").update(JSON.stringify([namespace, root, part])).digest("hex")} -->`;
-var escapeName = (name) => name.replace(/[\x00-\x1f\x7f<>]/g, "_").replace(/[\\`*_{}\[\]()#+.!|~-]/g, "\\$&");
+var escapeName = (name) => name.replace(/[\x00-\x1f\x7f<>]/g, "_").replace(/[\\`*_{}[\]()#+.!|~-]/g, "\\$&");
 function fenceFor(text) {
   const longest = (text.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
   return "`".repeat(Math.max(3, longest + 1));
@@ -10002,6 +10043,9 @@ function createGrillFlow(db, send, issues, grill, attachments) {
           onSuccess: (value) => ({ ok: true, value })
         }));
         if (!attempt.ok) {
+          const cause = attempt.error.cause;
+          const detail = typeof cause?.detail === "string" ? cause.detail : String(cause?.message ?? cause);
+          console.error("Grill turn failed for", root + ":", detail.replace(/\s+/g, " ").slice(0, 1000));
           db.prepare("UPDATE grill_turns SET failed=1 WHERE root=? AND id=?").run(root, id);
           return yield* operation(() => send(root, event + "-retry", retry2));
         }
@@ -10498,16 +10542,16 @@ class FileError extends TaggedError2("FileError") {
 
 // src/shared/paths.ts
 import { readFileSync } from "node:fs";
-import { dirname, join as join4 } from "node:path";
+import { dirname as dirname2, join as join4 } from "node:path";
 import { fileURLToPath } from "node:url";
 function packageRoot(url) {
-  let dir = dirname(fileURLToPath(url));
+  let dir = dirname2(fileURLToPath(url));
   for (;; ) {
     try {
       if (JSON.parse(readFileSync(join4(dir, "package.json"), "utf8")).name === "coffee-bean")
         return dir;
     } catch {}
-    const parent = dirname(dir);
+    const parent = dirname2(dir);
     if (parent === dir)
       throw new Error(`coffee-bean package root not found from ${url}`);
     dir = parent;
@@ -10575,8 +10619,11 @@ var env = () => Object.fromEntries([
   "PASEO_HOME",
   "LANG"
 ].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
-function createPaseoDelivery({ repo, stateDir }) {
-  if (!/^[a-z\d][a-z\d-]*\/[a-z\d_.-]+$/i.test(repo) || [".", ".."].includes(repo.split("/")[1]) || typeof stateDir !== "string" || !stateDir) {
+function validBase(base) {
+  return base === undefined || typeof base === "string" && /^[\w./-]+$/.test(base) && !base.startsWith("-") && !base.includes("..") && !base.endsWith("/") && !base.endsWith(".lock");
+}
+function createPaseoDelivery({ repo, stateDir, base }) {
+  if (!/^[a-z\d][a-z\d-]*\/[a-z\d_.-]+$/i.test(repo) || [".", ".."].includes(repo.split("/")[1]) || typeof stateDir !== "string" || !stateDir || !validBase(base)) {
     throw new Error("Invalid delivery configuration");
   }
   return {
@@ -10584,7 +10631,7 @@ function createPaseoDelivery({ repo, stateDir }) {
       const path = process.versions.bun ? resolve2(root, "src/lark/delivery-worker-main.ts") : resolve2(root, "lark/delivery-worker.mjs");
       const worker = runSpawn(process.execPath, [path], {
         env: env(),
-        input: JSON.stringify({ repo, stateDir, job })
+        input: JSON.stringify({ repo, stateDir, ...base ? { base } : {}, job })
       }).pipe(match4({
         onFailure: (error) => ({ ok: false, error }),
         onSuccess: (value) => ({ ok: true, value })
@@ -10766,6 +10813,7 @@ function openBridge({
   grill,
   download,
   deliveryStateDir,
+  deliveryBase,
   deliveryBackend,
   reportsEnabled,
   now = Date.now
@@ -10929,7 +10977,8 @@ function openBridge({
       backend: deliveryBackend ?? {
         ...createPaseoDelivery({
           repo: deliveryRepo,
-          stateDir: deliveryStateDir
+          stateDir: deliveryStateDir,
+          base: deliveryBase || undefined
         }),
         repo: deliveryRepo
       }
@@ -11268,7 +11317,7 @@ function openBridge({
 // src/lark/grill-model.ts
 import { readFileSync as readFileSync2 } from "node:fs";
 import { homedir, tmpdir as tmpdir2 } from "node:os";
-import { dirname as dirname2, isAbsolute as isAbsolute2, resolve as resolve3 } from "node:path";
+import { dirname as dirname3, isAbsolute as isAbsolute2, resolve as resolve3 } from "node:path";
 var root2 = packageRoot(import.meta.url);
 var intake = resolve3(root2, "skills/intake-task");
 var selector = resolve3(intake, "scripts/skill-scope.mjs");
@@ -11361,6 +11410,15 @@ function loadInstructions(config, directory) {
 `);
   });
 }
+function redact2(text) {
+  return text.replace(/\b(Bearer|Basic|token)\s+[\w.~+/=-]{8,}/gi, "$1 [redacted]").replace(/((?:api[_-]?key|secret|password|passwd|token|authorization|cookie)["']?\s*[:=]\s*["']?)[^\s"',;}]+/gi, "$1[redacted]").replace(/\b(?:sk|pk|rk)-[\w-]{8,}/g, "[redacted]").replace(/\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|xox[abpr]-[\w-]{10,})/g, "[redacted]").replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, "[redacted]").replace(/[\w+/=-]{40,}/g, "[redacted]").replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]");
+}
+function piFailureDetail(error, timeout) {
+  const cause = error.cause ?? {};
+  const kind = cause.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" || cause.code === "ENOBUFS" ? "output too large" : cause.killed || cause.code === "ETIMEDOUT" ? `timeout after ${timeout} ms` : typeof cause.code === "number" ? `exit code ${cause.code}` : cause.signal ? `signal ${cause.signal}` : `spawn error ${cause.code ?? cause.message ?? "unknown"}`;
+  const tail = redact2((error.stderr ?? "").slice(-2000)).replace(/\s+/g, " ").trim().slice(-500);
+  return `Pi ${kind}; stderr: ${tail || "(empty)"}`;
+}
 function runPiEffect({ model, instructions, conversation, images }, timeout) {
   const env = {};
   for (const key of ["HOME", "PATH", "TMPDIR", "LANG", "PI_CODING_AGENT_DIR", "XDG_CONFIG_HOME"]) {
@@ -11396,7 +11454,9 @@ function runPiEffect({ model, instructions, conversation, images }, timeout) {
     killSignal: "SIGKILL",
     maxBuffer: 128 * 1024,
     input: JSON.stringify(conversation)
-  }).pipe(map2((result) => result.stdout), mapError2(() => failure5(new Error("Pi intake request failed."))));
+  }).pipe(map2((result) => result.stdout), mapError2((error) => failure5(Object.assign(new Error("Pi intake request failed."), {
+    detail: piFailureDetail(error, timeout)
+  }))));
 }
 function createGrill(configPath, generate, { piTimeout = 90000 } = {}) {
   const configured = gen2(function* () {
@@ -11422,7 +11482,7 @@ function createGrill(configPath, generate, { piTimeout = 90000 } = {}) {
       throw new Error("maxQuestions must be 1, 2, or 3.");
     }
     const focus = textList(config.focus ?? ["User outcome", "Scope boundaries", "Failure cases"], "focus", 12, 200);
-    const directory = dirname2(resolve3(configPath));
+    const directory = dirname3(resolve3(configPath));
     const localPrompt = yield* try_2({
       try: () => config.promptFile === undefined ? "" : readFileSync2(resolve3(directory, requireText(config.promptFile, "promptFile")), "utf8"),
       catch: failure5
@@ -11493,7 +11553,12 @@ When enough is known, return a concise, testable brief inc`,
         const input = { model, instructions: instructions + extra, conversation, images };
         return generate ? tryPromise2({ try: async () => generate(input), catch: failure5 }) : runPiEffect(input, piTimeout);
       };
-      const decide = (raw) => try_2({ try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions), catch: failure5 });
+      const decide = (raw) => try_2({
+        try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions),
+        catch: (cause) => failure5(Object.assign(cause, {
+          detail: "invalid decision: " + redact2(cause.message).slice(0, 500)
+        }))
+      });
       return yield* decide(yield* ask("")).pipe(catch_2((rejected) => ask(`
 
 Your previous output was rejected: ${rejected.message} Return one corrected JSON decision that meets every rule above.`).pipe(flatMap2(decide))));
@@ -11538,6 +11603,7 @@ if (!command || !(command in arities) || args2.length !== arities[command]) {
         tracker: process.env.COFFEE_GITHUB_REPO ? githubTracker(process.env.COFFEE_GITHUB_REPO) : undefined,
         githubRequester: process.env.COFFEE_GITHUB_REQUESTER,
         deliveryStateDir: process.env.COFFEE_DELIVERY_STATE,
+        deliveryBase: process.env.COFFEE_GITHUB_BASE,
         reportsEnabled: process.env.COFFEE_LARK_REPORTS === "1",
         grill: command === "listen" && process.env.COFFEE_LARK_GRILL_CONFIG ? createGrill(process.env.COFFEE_LARK_GRILL_CONFIG) : undefined
       }),

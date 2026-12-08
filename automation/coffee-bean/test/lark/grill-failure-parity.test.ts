@@ -121,6 +121,11 @@ async function observe(kind: Failure, baselineRoot?: string) {
     } else if (kind === "selector-stderr-no-newline") {
       expect(normalizedStderr).toContain("fixture errorCommand failed: git ");
       expect(normalizedStderr.endsWith("\nfixture error\n")).toBe(true);
+    } else if (!baselineRoot && ["nonzero", "timeout", "missing"].includes(kind)) {
+      // The host log names the Pi failure class; the Lark text stays the same.
+      expect(normalizedStderr).toBe("Grill turn failed for root: Pi " +
+        { nonzero: "exit code 7", timeout: "timeout after 300 ms", missing: "spawn error ENOENT" }[
+          kind as "nonzero" | "timeout" | "missing"] + "; stderr: (empty)\n");
     } else {
       expect(normalizedStderr).toBe(kind === "selector" ?
         "No on-demand rule for not-an-intake-skill on intake.\n" : "");

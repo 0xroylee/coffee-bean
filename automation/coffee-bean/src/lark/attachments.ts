@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readSync, renameSync, statSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, readSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { access, chmod, mkdir, rename, rm } from "node:fs/promises";
-import { extname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Effect } from "effect";
 import { transaction } from "../shared/sqlite.ts";
-import { AttachmentReadError, classify, extract as extractText, sniffImage, type AttachmentKind, type ImageType } from "./attachment-text.ts";
+import { AttachmentReadError, classify, emailImages, extract as extractText, sniffImage, type AttachmentKind, type ImageType } from "./attachment-text.ts";
 import type { Send } from "./github.ts";
 
 type Resource = { type: string; fileKey: string; fileName?: string };
@@ -69,8 +69,37 @@ export function createAttachments({ db, dir, download, send, extract = extractTe
     })));
     return rows(root).filter((row) => row.message_id === message.id);
   }
+  // Images inside an .eml become rows of their own beside the email, so the model sees
+  // them and the issue index lists them. The email's row turns ready in the same step.
+  async function emailParts(row: Row, text: string | null) {
+    let parts: Awaited<ReturnType<typeof emailImages>> = [];
+    try { parts = await emailImages(row.path!); } catch (error) { console.error("Email image extraction failed", error); }
+    Effect.runSync(transaction(db, Effect.sync(() => {
+      parts.forEach((part, i) => {
+        const key = `${row.file_key}#image-${i + 1}`;
+        if (db.prepare("SELECT 1 FROM lark_attachments WHERE message_id=? AND file_key=?").get(row.message_id, key)) return;
+        const ordinal = Number((db.prepare("SELECT COALESCE(MAX(ordinal),0)+1 AS n FROM lark_attachments WHERE root=?").get(row.root) as { n: number }).n);
+        const type = sniffImage(part.content);
+        let partName = part.name?.trim() || `image-${i + 1}`;
+        if (type && !matchesExtension(partName, type)) partName += imageExt[type];
+        const name = `${row.name} › ${partName}`;
+        const size = part.content.byteLength;
+        const state = ordinal > maxFiles ? "over_count" : size > maxBytes ? "too_large" : "ready";
+        let path: string | null = null;
+        if (state === "ready") {
+          path = join(dirname(row.path!), `${ordinal}-${safeName(partName)}`);
+          writeFileSync(path, part.content, { mode: 0o600 });
+          chmodSync(path, 0o600);
+        }
+        db.prepare("INSERT INTO lark_attachments(root,message_id,file_key,ordinal,resource_type,kind,name,content_type,size,state,path) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+          .run(row.root, row.message_id, key, ordinal, "file", state === "ready" ? type ? "image" : "binary" : null, name, type, size, state, path);
+      });
+      db.prepare("UPDATE lark_attachments SET state='ready',kind='eml',text=? WHERE message_id=? AND file_key=?").run(text, row.message_id, row.file_key);
+    })));
+  }
   async function settle(root: string): Promise<void> {
-    for (const original of rows(root)) {
+    // Rows added while settling (images inside an email) are settled in the same pass.
+    for (let i = 0, original = rows(root)[0]; original; original = rows(root)[++i]) {
       let row = original;
       try {
         if (row.state === "downloaded" && row.path) {
@@ -142,7 +171,8 @@ export function createAttachments({ db, dir, download, send, extract = extractTe
               }
             }
             const text = kind === "eml" || kind === "text" || kind === "pdf" ? await extract(row.path!, kind) : null;
-            db.prepare("UPDATE lark_attachments SET state='ready',kind=?,text=? WHERE message_id=? AND file_key=?").run(kind, text, row.message_id, row.file_key);
+            if (kind === "eml") await emailParts(row, text);
+            else db.prepare("UPDATE lark_attachments SET state='ready',kind=?,text=? WHERE message_id=? AND file_key=?").run(kind, text, row.message_id, row.file_key);
           } catch (error) {
             const reason = error instanceof AttachmentReadError ? error.reason : "內容無法讀取";
             db.prepare("UPDATE lark_attachments SET state='failed',kind=?,reason=? WHERE message_id=? AND file_key=?").run(kind, reason, row.message_id, row.file_key);
