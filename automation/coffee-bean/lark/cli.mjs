@@ -10876,6 +10876,7 @@ function openBridge({
     const db = opened.value;
     db.exec(`PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS threads(root TEXT PRIMARY KEY, board_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS reply_receipts(message_id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY, body_hash TEXT NOT NULL, ` + `claimed INTEGER NOT NULL DEFAULT 0, receipt TEXT);`);
     const deliveryColumns = db.prepare("PRAGMA table_info(deliveries)").all();
     if (!deliveryColumns.some((column) => column.name === "sent_at")) {
@@ -11097,36 +11098,54 @@ function openBridge({
           attachments.record(root, resourceMessage);
           await attachments.settle(root);
         }
-        const receipt = await acknowledge(root, saved.id);
-        if (receipt.state === "pending") {
-          console.error("Lark acknowledgement has no delivery receipt for Board message", saved.id);
-        }
+        const receive = async () => {
+          const receipt = await acknowledge(root, saved.id);
+          if (receipt.state === "pending") {
+            console.error("Lark acknowledgement has no delivery receipt for Board message", saved.id);
+          }
+        };
         if (root === msg.id) {
+          await receive();
           const kind = msg.text.trim().toLowerCase() === "demo: readme install" ? "demo" : issues.enabledFor(msg.author.userId) ? "github" : "goal";
           await intake.ask(root, msg.author.userId, kind, msg.text.trim(), msg);
         } else {
-          if (await handleExistingReply(root, msg, text))
-            return;
-          if (queue && await queue.fromMessage(root, msg, async () => {
-            const url = issues.row(root)?.url;
-            if (url && queue.forIssue(url)) {
-              await commandReply(root, msg, progress.status(root));
-              return false;
+          const decided = () => db.prepare("SELECT 1 FROM reply_receipts WHERE message_id=?").get(msg.id);
+          const before = outbound.get(root) ?? 0;
+          const firstTime = !decided();
+          try {
+            await reply();
+          } finally {
+            if (firstTime && !decided()) {
+              if ((outbound.get(root) ?? 0) === before)
+                await receive();
+              db.prepare("INSERT OR IGNORE INTO reply_receipts VALUES(?)").run(msg.id);
             }
-            return verifyIssue(root, msg, false);
-          }))
-            queue.reconcile();
-          else {
-            const result = await intake.answer(root, msg);
-            if (queue && result?.url && result.state === "sent") {
-              await queue.guidance(root);
-            }
+          }
+        }
+      }
+      async function reply() {
+        if (await handleExistingReply(root, msg, text))
+          return;
+        if (queue && await queue.fromMessage(root, msg, async () => {
+          const url = issues.row(root)?.url;
+          if (url && queue.forIssue(url)) {
+            await commandReply(root, msg, progress.status(root));
+            return false;
+          }
+          return verifyIssue(root, msg, false);
+        }))
+          queue.reconcile();
+        else {
+          const result = await intake.answer(root, msg);
+          if (queue && result?.url && result.state === "sent") {
+            await queue.guidance(root);
           }
         }
       }
     }
     chat.onNewMention((thread, message) => ingest(thread, message));
     chat.onNewMessage(/./s, (thread, message) => ingest(thread, message));
+    const outbound = new Map;
     async function status(root, event, text) {
       if (!lookup(root) || !event?.trim() || !text?.trim()) {
         throw new Error("Supply a known root, event key and status text.");
@@ -11134,6 +11153,8 @@ function openBridge({
       return deliver(root, digest("status", appId, chatId, root, event), text, true);
     }
     async function deliver(root, id, text, recordOnBoard, freezeText = false) {
+      if (root)
+        outbound.set(root, (outbound.get(root) ?? 0) + 1);
       const program = gen2(function* () {
         const hash = digest(text);
         const read = () => db.prepare("SELECT body_hash,claimed,receipt,sent_at,body FROM deliveries WHERE id=?").get(id);

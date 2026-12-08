@@ -104,6 +104,7 @@ export function openBridge({
     db.exec(
       `PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS threads(root TEXT PRIMARY KEY, board_id TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS reply_receipts(message_id TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY, body_hash TEXT NOT NULL, ` +
         `claimed INTEGER NOT NULL DEFAULT 0, receipt TEXT);`,
     );
@@ -461,11 +462,14 @@ export function openBridge({
           attachments.record(root, resourceMessage);
           await attachments.settle(root);
         }
-        const receipt = await acknowledge(root, saved.id);
-        if (receipt.state === "pending") {
-          console.error("Lark acknowledgement has no delivery receipt for Board message", saved.id);
-        }
+        const receive = async () => {
+          const receipt = await acknowledge(root, saved!.id);
+          if (receipt.state === "pending") {
+            console.error("Lark acknowledgement has no delivery receipt for Board message", saved!.id);
+          }
+        };
         if (root === msg.id) {
+          await receive();
           const kind =
             msg.text.trim().toLowerCase() === "demo: readme install"
               ? "demo"
@@ -474,24 +478,41 @@ export function openBridge({
                 : "goal";
           await intake.ask(root, msg.author.userId, kind, msg.text.trim(), msg);
         } else {
-          if (await handleExistingReply(root, msg, text)) return;
-          if (
-            queue &&
-            (await queue.fromMessage(root, msg, async () => {
-              const url = issues.row(root)?.url;
-              if (url && queue.forIssue(url)) {
-                await commandReply(root, msg, progress.status(root));
-                return false;
-              }
-              return verifyIssue(root, msg, false);
-            }))
-          )
-            void queue.reconcile();
-          else {
-            const result = await intake.answer(root, msg);
-            if (queue && result?.url && result.state === "sent") {
-              await queue.guidance(root);
+          // A reply in the thread gets the generic receipt only when its handling sent nothing of its own:
+          // an answer, command result or status already tells the requester that the message arrived.
+          // The decision is stored once per message, so a replayed message never adds a receipt that its first
+          // handling did not need. A crash before the row is written can at most resend the deduplicated receipt.
+          const decided = () => db.prepare("SELECT 1 FROM reply_receipts WHERE message_id=?").get(msg.id);
+          const before = outbound.get(root) ?? 0;
+          const firstTime = !decided();
+          try {
+            await reply();
+          } finally {
+            if (firstTime && !decided()) {
+              if ((outbound.get(root) ?? 0) === before) await receive();
+              db.prepare("INSERT OR IGNORE INTO reply_receipts VALUES(?)").run(msg.id);
             }
+          }
+        }
+      }
+      async function reply() {
+        if (await handleExistingReply(root, msg, text)) return;
+        if (
+          queue &&
+          (await queue.fromMessage(root, msg, async () => {
+            const url = issues.row(root)?.url;
+            if (url && queue.forIssue(url)) {
+              await commandReply(root, msg, progress.status(root));
+              return false;
+            }
+            return verifyIssue(root, msg, false);
+          }))
+        )
+          void queue.reconcile();
+        else {
+          const result = await intake.answer(root, msg);
+          if (queue && result?.url && result.state === "sent") {
+            await queue.guidance(root);
           }
         }
       }
@@ -499,6 +520,8 @@ export function openBridge({
     chat.onNewMention((thread, message) => ingest(thread, message as unknown as Incoming));
     chat.onNewMessage(/./s, (thread, message) => ingest(thread, message as unknown as Incoming));
 
+    // Outbound attempts per thread root in this process; a thread reply compares it before and after handling.
+    const outbound = new Map<string, number>();
     function acknowledge(root: string, boardMessageId: string) {
       const boardRoot = lookup(root);
       if (!boardRoot || !boardMessageId) {
@@ -524,6 +547,7 @@ export function openBridge({
       recordOnBoard: boolean,
       freezeText = false,
     ) {
+      if (root) outbound.set(root, (outbound.get(root) ?? 0) + 1);
       const program = Effect.gen(function* () {
         const hash = digest(text);
         const read = () =>
