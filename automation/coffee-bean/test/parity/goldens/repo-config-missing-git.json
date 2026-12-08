@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "spawnSync git ENOENT\n"
+}

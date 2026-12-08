@@ -29,7 +29,7 @@ Give the worker a brief with six sections:
 
 ### Visible UI captures
 
-Before the first freeze, the coordinator can run one capture pass on the built candidate and send the defects it finds to the implementer. This fix round does not count as a correction. After that pass, captures run in parallel with review, so review does not wait for them:
+Before the first freeze, the coordinator can run one capture pass on the built candidate and send the defects it finds to the implementer. Review counting starts at the first independent review. After that pass, captures run in parallel with review, so review does not wait for them:
 
 - Freeze and dispatch the reviewer as soon as the coordinator's checks pass.
 - After a correction, recapture only the screens and states that the correction changed. Give these captures to the reviewer as evidence. A defect that a capture finds goes to the review as a finding, not to an extra fix round.
@@ -59,6 +59,8 @@ On a nonzero exit, mismatched receipt, or unverified archive scope or file metad
 
 For a verified packet, send the open blockers, correction diff and current check results. Link the full frozen diff and prior report for on-demand access. For historical criteria, identify the relevant file at the recorded baseline (`git show <base>:<path>`) or link a readable excerpt labeled with its revision and path.
 
+Include the violated rule and the [regression test results](implement.md#correction-assignment) for each correction. Check that the intentional fault failed the expected assertion and the same test passed on the candidate.
+
 Include these instructions in the reviewer's **Scope** section.
 
 > Recheck each blocker on the current candidate. Inspect affected callers first, including unchanged consumers. If acceptance explicitly depends on documented baseline behavior, read the relevant baseline evidence and current callers together in the first batch. Open the full diff or prior report only for a specific acceptance question the correction and current evidence leave unresolved.
@@ -69,25 +71,26 @@ The verdict covers the whole current unit. Cite prior verified evidence only whe
 
 | On the frozen candidate | Verdict and action |
 | --- | --- |
-| Identity mismatch | `INSUFFICIENT_EVIDENCE`. Freeze again. |
-| Confirmed blocker | `NEEDS_CHANGES`. In an implementation run assign only confirmed blockers. |
-| Required evidence missing, no confirmed blocker | `INSUFFICIENT_EVIDENCE`. Collect evidence and obtain a fresh verdict. |
-| Required checks pass, no confirmed blocker | `PASS`. Record advisory items separately. |
+| Identity mismatch | `INSUFFICIENT_EVIDENCE`. Hold publication and reconcile the frozen identity under the limits below. |
+| Confirmed blocker | `NEEDS_CHANGES`. On implementation runs, use the correction or replan decision below. |
+| Required evidence missing, no confirmed blocker | `INSUFFICIENT_EVIDENCE`. Hold publication and collect the evidence. |
+| Required checks pass, no confirmed blocker | `PASS`. Record advisories separately and continue to the authorized handoff. |
 
-Round 0 is the initial build. A confirmed failed acceptance check can start a correction even when the worker could not produce a reviewable candidate. Before each correction record its number and attempt token. Replacing a worker on that assignment keeps the number. Evidence collection and infrastructure recovery spend no correction. User adoption of an advisory item needs a scope revision and acceptance criterion. Preserve the count for original findings.
+Count independent reviews per PR, or per unit for local delivery. Before first dispatch, record round 1 and the frozen identity in the run record. Record the attempt token, violated rules, evidence and verdict against that round. Resume from that record. Verify the candidate identity before dispatching a replacement or accepting new evidence.
 
-After two review-fix rounds, defer new P2 findings outside the change. If a round finds only new P2 findings outside the change, defer them earlier. Record each finding with `path:line`. If the run authorization names issue writes, put the findings in one follow-up issue. Otherwise save one pending follow-up in the run record and name the pending operation in the report. If no blockers remain and required checks pass, ask the requester for merge under the existing rules. Do not merge without separate authorization. Do not start a third round or replan for these findings.
+- A fix or other change to the reviewed candidate needs a new freeze and uses round 2. After round 2, a changed candidate has no review available. Leave it unpublished and report the exhausted budget.
+- Supplementing evidence or replacing an interrupted reviewer on the same frozen candidate keeps the round. Apply the existing time, token and recovery budgets. If the evidence stays incomplete, leave the unit pending.
+- A confirmed failed build or acceptance check can require a correction before a first review. Record the failed rule, including for pre-freeze fixes. If a check or review on the corrected candidate finds that rule violated again, stop immediately and use the failed-unit handoff. A different input, file or entry point can violate the same rule.
+- On a round 1 blocker, assign the [correction](implement.md#correction-assignment) unless recurrence already requires replanning. Any confirmed blocker at round 2, including a new one or a failed acceptance check after the verdict, goes straight to the failed-unit handoff.
 
-Confirmed blockers in changed code and new P0 or P1 confirmed blockers cannot be deferred. Apply the existing correction and replan limits to those blockers.
-
-After the second correction, or earlier if consecutive reviews find the same defect class, send unresolved blockers to the handoff below. A confirmed failed acceptance check qualifies even without a reviewable candidate. A tooling outage follows recovery. Before an authorized commit, recompute identity; compare committed bytes, including new files and any hook changes, with the frozen copy.
+Defer new advisory P2 findings outside the change. Confirmed blockers take the correction or replan route above. Record their locations together in one authorized follow-up issue or one pending follow-up in the run record. If only advisories remain and required checks pass, ask the requester for merge under the existing authorization rules. If the requester adopts an advisory, record the scope revision and acceptance criterion. Retain the review count for the original unit. Before an authorized commit, recompute identity and compare the committed bytes with the frozen copy.
 
 ## Failed-unit sub-issue and replan
 
 1. Stop the unit. Save the candidate, failed checks or verdict, attempted fixes and unresolved blockers.
 2. Locate the parent in the task or run record. Record a stable run/unit marker. On resume check the saved child ID, parent and repository for that marker.
 3. Create one native child with the marker in its body, expected and observed behavior, evidence, attempts and acceptance criteria. Save its ID before attaching it. Verify the relationship. Retry a partial attach using that child.
-4. Replan with the requester in the long-run coordinator session, or dispatch a fresh planner on the short route. Check for [growth into a long run](kickoff.md#when-a-short-run-grows) at this decision. For recurring defects, name the assumption the failed fixes shared and a probe whose outcome distinguishes competing explanations. Use available evidence or run the authorized probe. If blocked, mark the cause unresolved and make the probe the child's first step. Require a revised approach, bounded work and a check that detects the original failure. Accept under `plan.md`, save the plan locally and in the child body, and verify the link and plan. Reuse an accepted plan on resume.
+4. Replan with the requester in the long-run coordinator session, or dispatch a fresh planner on the short route. Check for [growth into a long run](kickoff.md#when-a-short-run-grows) at this decision. For recurring defects, name the assumption that allowed the rule to fail again and a probe whose outcome distinguishes competing explanations. Use available evidence or run the authorized probe. If blocked, mark the cause unresolved and make the probe the child's first step. Require a revised approach, bounded work and a check that detects the original failure. Accept under `plan.md`, save the plan locally and in the child body, and verify the link and plan. Reuse an accepted plan on resume. The child unit keeps the parent unit's worktree ([Reuse worktrees](kickoff.md#reuse-worktrees), option 1).
 5. If the parent is unclear or tracker writes are unavailable or restricted, save the issue body, run the replan locally and record the exact pending tracker operation.
 
 Leave the original unit unresolved. The handoff is complete only with a verified child relationship and accepted plan on the child. End the unit after step 4, or after step 5 when the tracker operation is pending. Implementing that plan is a separately scoped unit. Do not dispatch it without the requester's words. A replan does not give the original unit more corrections.

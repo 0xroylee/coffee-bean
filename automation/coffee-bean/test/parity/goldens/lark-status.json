@@ -1,0 +1,5 @@
+{
+  "stdout": "{\"url\":\"https://github.com/demo/product/issues/17\",\"delivery\":{\"state\":\"queued\",\"issueUrl\":\"https://github.com/demo/product/issues/17\",\"runId\":null,\"prUrl\":null,\"reason\":null,\"startNotification\":null,\"finalNotification\":null}}\n",
+  "exitCode": 0,
+  "stderr": "(node:<PID>) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+}

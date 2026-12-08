@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "Command failed: git -C /private<TMP>/repo cat-file -t cee6579855e039425145209e6944c41248a3244f\nfatal: bad object\n\n"
+}

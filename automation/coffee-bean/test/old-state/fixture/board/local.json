@@ -1,0 +1,698 @@
+{
+  "schema": [
+    {
+      "type": "table",
+      "name": "a2_clears",
+      "sql": "CREATE TABLE a2_clears (\n  session_id  text    not null primary key,\n  clear_index integer not null\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "a2_cursors",
+      "sql": "CREATE TABLE a2_cursors (\n  session_id   text    not null,\n  consumer     text    not null,\n  cursor_key   text    not null,\n  lane         text,\n  kind         text    not null,\n  position     integer not null,\n  head         integer,\n  types        text,\n  attempt_count integer not null default 0,\n  first_claimed_at integer,\n  last_claimed_at integer,\n  claim_holder text,\n  claim_expires_at integer,\n  failure_count integer not null default 0,\n  last_failed_at integer,\n  last_failed_attempt integer,\n  last_error   text,\n  failed_at    integer,\n  completed_idx integer,\n  completed_attempt integer,\n  returned_event_ids text,\n  primary key (session_id, consumer, cursor_key)\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "a2_events",
+      "sql": "CREATE TABLE a2_events (\n  session_id   text    not null,\n  idx          integer not null,\n  event_type   text    not null,\n  payload      text    not null,\n  event_id     text    not null,\n  created_at   integer not null,\n  cause        text,\n  primary key (session_id, idx)\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "a2_lane_events",
+      "sql": "CREATE TABLE a2_lane_events (\n  session_id   text    not null,\n  consumer     text    not null,\n  lane         text    not null,\n  idx          integer not null,\n  done         integer not null default 0,\n  completed_attempt integer,\n  returned_event_ids text,\n  primary key (session_id, consumer, lane, idx)\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "a2_meta",
+      "sql": "CREATE TABLE a2_meta (\n  key   text not null primary key,\n  value text not null\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "a2_presence",
+      "sql": "CREATE TABLE a2_presence (\n  ns          text    not null,\n  participant text    not null,\n  field       text    not null,\n  value       text    not null,\n  seen        integer not null,\n  at          integer not null,\n  expires_at  integer not null,\n  primary key (ns, participant, field)\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "a2_snapshot_history",
+      "sql": "CREATE TABLE a2_snapshot_history (\n  session_id   text    not null,\n  reducer_name text    not null,\n  up_to_index  integer not null,\n  state        text    not null,\n  updated_at   integer not null,\n  primary key (session_id, reducer_name, up_to_index)\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "a2_snapshot_pins",
+      "sql": "CREATE TABLE a2_snapshot_pins (\n  session_id   text    not null,\n  consumer     text    not null,\n  cursor_key   text    not null,\n  event_index  integer not null,\n  reducer_name text    not null,\n  up_to_index  integer not null,\n  primary key (session_id, consumer, cursor_key, event_index, reducer_name, up_to_index)\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "a2_snapshots",
+      "sql": "CREATE TABLE a2_snapshots (\n  session_id   text    not null,\n  reducer_name text    not null,\n  up_to_index  integer not null,\n  state        text    not null,\n  updated_at   integer not null,\n  primary key (session_id, reducer_name)\n) strict"
+    },
+    {
+      "type": "table",
+      "name": "board_copies",
+      "sql": "CREATE TABLE board_copies (\n  message_id integer not null,\n  target text not null,\n  data text not null,\n  primary key (message_id, target)\n)"
+    },
+    {
+      "type": "table",
+      "name": "board_external_messages",
+      "sql": "CREATE TABLE board_external_messages (\n  key text primary key,\n  message_id integer not null\n)"
+    },
+    {
+      "type": "table",
+      "name": "board_external_threads",
+      "sql": "CREATE TABLE board_external_threads (\n  external text primary key,\n  thread text not null\n)"
+    },
+    {
+      "type": "table",
+      "name": "board_messages",
+      "sql": "CREATE TABLE board_messages (\n  id integer primary key,\n  event_id text not null unique,\n  channel text not null,\n  re integer,\n  by_actor text not null,\n  by_principal text not null,\n  by_profile text,\n  from_key text,\n  no_sync integer not null,\n  text_lower text not null,\n  deleted integer not null,\n  created_at integer not null,\n  replies integer not null default 0,\n  at integer,\n  data text not null\n)"
+    },
+    {
+      "type": "table",
+      "name": "board_meta",
+      "sql": "CREATE TABLE board_meta (\n  key text primary key,\n  value text not null\n)"
+    },
+    {
+      "type": "table",
+      "name": "board_positions",
+      "sql": "CREATE TABLE board_positions (\n  consumer text primary key,\n  log_index integer not null\n)"
+    },
+    {
+      "type": "table",
+      "name": "board_sync_threads",
+      "sql": "CREATE TABLE board_sync_threads (\n  thread text primary key,\n  data text not null\n)"
+    },
+    {
+      "type": "table",
+      "name": "board_terms",
+      "sql": "CREATE TABLE board_terms (\n  message_id integer not null,\n  term text not null,\n  value text not null,\n  primary key (message_id, term, value)\n)"
+    },
+    {
+      "type": "table",
+      "name": "board_versions",
+      "sql": "CREATE TABLE board_versions (\n  log_index integer primary key,\n  message_id integer not null,\n  data text not null\n)"
+    },
+    {
+      "type": "index",
+      "name": "a2_cursors_heads",
+      "sql": "CREATE INDEX a2_cursors_heads\n  on a2_cursors (session_id, head) where head is not null"
+    },
+    {
+      "type": "index",
+      "name": "a2_events_session_event_id",
+      "sql": "CREATE UNIQUE INDEX a2_events_session_event_id\n  on a2_events (session_id, event_id)"
+    },
+    {
+      "type": "index",
+      "name": "a2_events_types",
+      "sql": "CREATE INDEX a2_events_types on a2_events (session_id, event_type, idx)"
+    },
+    {
+      "type": "index",
+      "name": "a2_snapshot_pins_checkpoint",
+      "sql": "CREATE INDEX a2_snapshot_pins_checkpoint\n  on a2_snapshot_pins (session_id, reducer_name, up_to_index)"
+    },
+    {
+      "type": "index",
+      "name": "board_messages_by_actor",
+      "sql": "CREATE INDEX board_messages_by_actor on board_messages (by_actor, id)"
+    },
+    {
+      "type": "index",
+      "name": "board_messages_by_principal",
+      "sql": "CREATE INDEX board_messages_by_principal on board_messages (by_principal, id)"
+    },
+    {
+      "type": "index",
+      "name": "board_messages_channel",
+      "sql": "CREATE INDEX board_messages_channel on board_messages (channel, id)"
+    },
+    {
+      "type": "index",
+      "name": "board_messages_re",
+      "sql": "CREATE INDEX board_messages_re on board_messages (re, id)"
+    },
+    {
+      "type": "index",
+      "name": "board_terms_term",
+      "sql": "CREATE INDEX board_terms_term on board_terms (term, value, message_id)"
+    },
+    {
+      "type": "index",
+      "name": "board_threads_at",
+      "sql": "CREATE INDEX board_threads_at on board_messages (at) where re is null"
+    },
+    {
+      "type": "index",
+      "name": "board_threads_channel",
+      "sql": "CREATE INDEX board_threads_channel on board_messages (channel, at) where re is null"
+    },
+    {
+      "type": "index",
+      "name": "board_versions_message",
+      "sql": "CREATE INDEX board_versions_message on board_versions (message_id, log_index)"
+    }
+  ],
+  "tables": [
+    {
+      "name": "a2_clears",
+      "rows": []
+    },
+    {
+      "name": "a2_cursors",
+      "rows": [
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "cursor_key": "Lthread:78698557-633c-895e-a0e0-dc68511e7cc2",
+          "lane": "thread:78698557-633c-895e-a0e0-dc68511e7cc2",
+          "kind": "lane",
+          "position": 9,
+          "head": null,
+          "types": null,
+          "attempt_count": 0,
+          "first_claimed_at": null,
+          "last_claimed_at": null,
+          "claim_holder": null,
+          "claim_expires_at": null,
+          "failure_count": 0,
+          "last_failed_at": null,
+          "last_failed_attempt": null,
+          "last_error": null,
+          "failed_at": null,
+          "completed_idx": null,
+          "completed_attempt": null,
+          "returned_event_ids": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-tables",
+          "cursor_key": "Ltables",
+          "lane": "tables",
+          "kind": "log",
+          "position": 10,
+          "head": null,
+          "types": null,
+          "attempt_count": 0,
+          "first_claimed_at": null,
+          "last_claimed_at": null,
+          "claim_holder": null,
+          "claim_expires_at": null,
+          "failure_count": 0,
+          "last_failed_at": null,
+          "last_failed_attempt": null,
+          "last_error": null,
+          "failed_at": null,
+          "completed_idx": 10,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "cursor_key": "Lthread:ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f",
+          "lane": "thread:ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f",
+          "kind": "lane",
+          "position": 10,
+          "head": null,
+          "types": null,
+          "attempt_count": 0,
+          "first_claimed_at": null,
+          "last_claimed_at": null,
+          "claim_holder": null,
+          "claim_expires_at": null,
+          "failure_count": 0,
+          "last_failed_at": null,
+          "last_failed_attempt": null,
+          "last_error": null,
+          "failed_at": null,
+          "completed_idx": null,
+          "completed_attempt": null,
+          "returned_event_ids": null
+        }
+      ]
+    },
+    {
+      "name": "a2_events",
+      "rows": [
+        {
+          "session_id": "board\u001fboard",
+          "idx": 1,
+          "event_type": "actor.seen",
+          "payload": "{\"actor\":\"board:client\",\"kind\":\"deployment\",\"handle\":\"client\",\"name\":\"client\",\"avatar\":null}",
+          "event_id": "dc4e3b6a-4a3a-45ec-b907-7e71aa76da0c",
+          "created_at": 1796371783139,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 2,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"Deliver the fixture request\",\"re\":null,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "78698557-633c-895e-a0e0-dc68511e7cc2",
+          "created_at": 1796371783139,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 3,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"收到確認後，我會在 fixture/product 開一張 GitHub Issue。你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：A.「使用者能完成……」 B.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "bc27ea66-594d-8e66-a79d-07d36d132d19",
+          "created_at": 1796371783148,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 4,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"Deliver the reviewed request\",\"re\":null,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f",
+          "created_at": 1796371783151,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 5,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"收到確認後，我會在 fixture/product 開一張 GitHub Issue。你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：A.「使用者能完成……」 B.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。\",\"re\":4,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "74c89684-b6df-8089-8ffb-73a08364305d",
+          "created_at": 1796371783154,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 6,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"開始實作\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "af28b98c-c382-806c-9c5b-4e3c45ab1400",
+          "created_at": 1796371783156,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 7,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"Saved progress\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "b717ff76-565f-8128-8436-8b9efea45e9c",
+          "created_at": 1796371783159,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 8,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"已開始實作，完成審查後會在這裡貼出 PR\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "87c11427-29ed-8e76-ae8a-9639a4c5220c",
+          "created_at": 1796371783162,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 9,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"Pending status\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "5f102d58-41e5-80b1-b00a-7850b74e568a",
+          "created_at": 1796371783164,
+          "cause": null
+        },
+        {
+          "session_id": "board\u001fboard",
+          "idx": 10,
+          "event_type": "message.posted",
+          "payload": "{\"channel\":\"requests\",\"text\":\"實作與驗證已完成，PR 已準備好供審查：https://github.com/fixture/product/pull/18\",\"re\":4,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"noSync\":true,\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"origin\":null,\"from\":null}",
+          "event_id": "afa603fd-95d8-88ca-b875-e7197f24d088",
+          "created_at": 1796371783167,
+          "cause": null
+        }
+      ]
+    },
+    {
+      "name": "a2_lane_events",
+      "rows": [
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:78698557-633c-895e-a0e0-dc68511e7cc2",
+          "idx": 2,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:78698557-633c-895e-a0e0-dc68511e7cc2",
+          "idx": 3,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f",
+          "idx": 4,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f",
+          "idx": 5,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:78698557-633c-895e-a0e0-dc68511e7cc2",
+          "idx": 6,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:78698557-633c-895e-a0e0-dc68511e7cc2",
+          "idx": 7,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:78698557-633c-895e-a0e0-dc68511e7cc2",
+          "idx": 8,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:78698557-633c-895e-a0e0-dc68511e7cc2",
+          "idx": 9,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        },
+        {
+          "session_id": "board\u001fboard",
+          "consumer": "board-watchers",
+          "lane": "thread:ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f",
+          "idx": 10,
+          "done": 1,
+          "completed_attempt": 1,
+          "returned_event_ids": "[]"
+        }
+      ]
+    },
+    {
+      "name": "a2_meta",
+      "rows": [
+        {
+          "key": "layout",
+          "value": "cursors-1"
+        }
+      ]
+    },
+    {
+      "name": "a2_presence",
+      "rows": []
+    },
+    {
+      "name": "a2_snapshot_history",
+      "rows": []
+    },
+    {
+      "name": "a2_snapshot_pins",
+      "rows": []
+    },
+    {
+      "name": "a2_snapshots",
+      "rows": [
+        {
+          "session_id": "board\u001fboard",
+          "reducer_name": "board.actors.v2",
+          "up_to_index": 9,
+          "state": "{\"byId\":{\"board:client\":{\"id\":\"board:client\",\"kind\":\"deployment\",\"handle\":\"client\",\"name\":\"client\",\"avatar\":null}},\"byHandle\":{\"client\":[\"board:client\"]}}",
+          "updated_at": 1796371783167
+        }
+      ]
+    },
+    {
+      "name": "board_copies",
+      "rows": []
+    },
+    {
+      "name": "board_external_messages",
+      "rows": []
+    },
+    {
+      "name": "board_external_threads",
+      "rows": []
+    },
+    {
+      "name": "board_messages",
+      "rows": [
+        {
+          "id": 2,
+          "event_id": "78698557-633c-895e-a0e0-dc68511e7cc2",
+          "channel": "requests",
+          "re": null,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "deliver the fixture request",
+          "deleted": 0,
+          "created_at": 1796371783139,
+          "replies": 5,
+          "at": 9,
+          "data": "{\"id\":2,\"channel\":\"requests\",\"text\":\"Deliver the fixture request\",\"re\":null,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.139Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":2,\"revision\":2}"
+        },
+        {
+          "id": 3,
+          "event_id": "bc27ea66-594d-8e66-a79d-07d36d132d19",
+          "channel": "requests",
+          "re": 2,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "收到確認後，我會在 fixture/product 開一張 github issue。你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：a.「使用者能完成……」 b.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。",
+          "deleted": 0,
+          "created_at": 1796371783148,
+          "replies": 0,
+          "at": null,
+          "data": "{\"id\":3,\"channel\":\"requests\",\"text\":\"收到確認後，我會在 fixture/product 開一張 GitHub Issue。你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：A.「使用者能完成……」 B.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.148Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":3,\"revision\":3}"
+        },
+        {
+          "id": 4,
+          "event_id": "ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f",
+          "channel": "requests",
+          "re": null,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "deliver the reviewed request",
+          "deleted": 0,
+          "created_at": 1796371783151,
+          "replies": 2,
+          "at": 10,
+          "data": "{\"id\":4,\"channel\":\"requests\",\"text\":\"Deliver the reviewed request\",\"re\":null,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.151Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":4,\"revision\":4}"
+        },
+        {
+          "id": 5,
+          "event_id": "74c89684-b6df-8089-8ffb-73a08364305d",
+          "channel": "requests",
+          "re": 4,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "收到確認後，我會在 fixture/product 開一張 github issue。你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：a.「使用者能完成……」 b.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。",
+          "deleted": 0,
+          "created_at": 1796371783154,
+          "replies": 0,
+          "at": null,
+          "data": "{\"id\":5,\"channel\":\"requests\",\"text\":\"收到確認後，我會在 fixture/product 開一張 GitHub Issue。你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：A.「使用者能完成……」 B.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。\",\"re\":4,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.154Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":5,\"revision\":5}"
+        },
+        {
+          "id": 6,
+          "event_id": "af28b98c-c382-806c-9c5b-4e3c45ab1400",
+          "channel": "requests",
+          "re": 2,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "開始實作",
+          "deleted": 0,
+          "created_at": 1796371783156,
+          "replies": 0,
+          "at": null,
+          "data": "{\"id\":6,\"channel\":\"requests\",\"text\":\"開始實作\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.156Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":6,\"revision\":6}"
+        },
+        {
+          "id": 7,
+          "event_id": "b717ff76-565f-8128-8436-8b9efea45e9c",
+          "channel": "requests",
+          "re": 2,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "saved progress",
+          "deleted": 0,
+          "created_at": 1796371783159,
+          "replies": 0,
+          "at": null,
+          "data": "{\"id\":7,\"channel\":\"requests\",\"text\":\"Saved progress\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.159Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":7,\"revision\":7}"
+        },
+        {
+          "id": 8,
+          "event_id": "87c11427-29ed-8e76-ae8a-9639a4c5220c",
+          "channel": "requests",
+          "re": 2,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "已開始實作，完成審查後會在這裡貼出 pr",
+          "deleted": 0,
+          "created_at": 1796371783162,
+          "replies": 0,
+          "at": null,
+          "data": "{\"id\":8,\"channel\":\"requests\",\"text\":\"已開始實作，完成審查後會在這裡貼出 PR\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.162Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":8,\"revision\":8}"
+        },
+        {
+          "id": 9,
+          "event_id": "5f102d58-41e5-80b1-b00a-7850b74e568a",
+          "channel": "requests",
+          "re": 2,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "pending status",
+          "deleted": 0,
+          "created_at": 1796371783164,
+          "replies": 0,
+          "at": null,
+          "data": "{\"id\":9,\"channel\":\"requests\",\"text\":\"Pending status\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.164Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":9,\"revision\":9}"
+        },
+        {
+          "id": 10,
+          "event_id": "afa603fd-95d8-88ca-b875-e7197f24d088",
+          "channel": "requests",
+          "re": 4,
+          "by_actor": "board:client",
+          "by_principal": "board:client",
+          "by_profile": null,
+          "from_key": null,
+          "no_sync": 1,
+          "text_lower": "實作與驗證已完成，pr 已準備好供審查：https://github.com/fixture/product/pull/18",
+          "deleted": 0,
+          "created_at": 1796371783167,
+          "replies": 0,
+          "at": null,
+          "data": "{\"id\":10,\"channel\":\"requests\",\"text\":\"實作與驗證已完成，PR 已準備好供審查：https://github.com/fixture/product/pull/18\",\"re\":4,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.167Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":10,\"revision\":10}"
+        }
+      ]
+    },
+    {
+      "name": "board_meta",
+      "rows": []
+    },
+    {
+      "name": "board_positions",
+      "rows": [
+        {
+          "consumer": "board-tables",
+          "log_index": 10
+        }
+      ]
+    },
+    {
+      "name": "board_sync_threads",
+      "rows": [
+        {
+          "thread": "78698557-633c-895e-a0e0-dc68511e7cc2",
+          "data": "{\"root\":2,\"channel\":\"requests\",\"targets\":[],\"external\":{}}"
+        },
+        {
+          "thread": "ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f",
+          "data": "{\"root\":4,\"channel\":\"requests\",\"targets\":[],\"external\":{}}"
+        }
+      ]
+    },
+    {
+      "name": "board_terms",
+      "rows": []
+    },
+    {
+      "name": "board_versions",
+      "rows": [
+        {
+          "log_index": 2,
+          "message_id": 2,
+          "data": "{\"id\":2,\"channel\":\"requests\",\"text\":\"Deliver the fixture request\",\"re\":null,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.139Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":2,\"revision\":2}"
+        },
+        {
+          "log_index": 3,
+          "message_id": 3,
+          "data": "{\"id\":3,\"channel\":\"requests\",\"text\":\"收到確認後，我會在 fixture/product 開一張 GitHub Issue。你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：A.「使用者能完成……」 B.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.148Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":3,\"revision\":3}"
+        },
+        {
+          "log_index": 4,
+          "message_id": 4,
+          "data": "{\"id\":4,\"channel\":\"requests\",\"text\":\"Deliver the reviewed request\",\"re\":null,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.151Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":4,\"revision\":4}"
+        },
+        {
+          "log_index": 5,
+          "message_id": 5,
+          "data": "{\"id\":5,\"channel\":\"requests\",\"text\":\"收到確認後，我會在 fixture/product 開一張 GitHub Issue。你希望使用者看到什麼結果，才算這項需求完成？可以選一種方式回答：A.「使用者能完成……」 B.「遇到……時，使用者會看到……」。請在這個討論串 @我，補上具體例子。\",\"re\":4,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.154Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":5,\"revision\":5}"
+        },
+        {
+          "log_index": 6,
+          "message_id": 6,
+          "data": "{\"id\":6,\"channel\":\"requests\",\"text\":\"開始實作\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.156Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":6,\"revision\":6}"
+        },
+        {
+          "log_index": 7,
+          "message_id": 7,
+          "data": "{\"id\":7,\"channel\":\"requests\",\"text\":\"Saved progress\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.159Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":7,\"revision\":7}"
+        },
+        {
+          "log_index": 8,
+          "message_id": 8,
+          "data": "{\"id\":8,\"channel\":\"requests\",\"text\":\"已開始實作，完成審查後會在這裡貼出 PR\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.162Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":8,\"revision\":8}"
+        },
+        {
+          "log_index": 9,
+          "message_id": 9,
+          "data": "{\"id\":9,\"channel\":\"requests\",\"text\":\"Pending status\",\"re\":2,\"replyTo\":null,\"thread\":\"78698557-633c-895e-a0e0-dc68511e7cc2\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.164Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":9,\"revision\":9}"
+        },
+        {
+          "log_index": 10,
+          "message_id": 10,
+          "data": "{\"id\":10,\"channel\":\"requests\",\"text\":\"實作與驗證已完成，PR 已準備好供審查：https://github.com/fixture/product/pull/18\",\"re\":4,\"replyTo\":null,\"thread\":\"ea696f47-46c1-8c52-a3cd-ab1e30bf3b5f\",\"labels\":{},\"reactions\":{},\"by\":{\"actor\":\"board:client\",\"principal\":\"board:client\",\"profile\":null},\"noSync\":true,\"origin\":null,\"from\":null,\"createdAt\":\"2026-12-04T08:09:43.167Z\",\"editedAt\":null,\"deleted\":false,\"undelivered\":{},\"attachments\":[],\"links\":[],\"version\":10,\"revision\":10}"
+        }
+      ]
+    }
+  ]
+}

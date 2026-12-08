@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "Usage: repo-config.mjs --repo DIR --base SHA --task FILE [--out FILE]\n"
+}

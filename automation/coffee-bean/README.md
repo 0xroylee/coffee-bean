@@ -45,9 +45,10 @@ flowchart TD
     run --> build["Plan, make the change, and test it"]
     build --> review["An independent reviewer checks the same version"]
     review -->|Review and required checks pass| pr["Open the PR and share the link"]
-    review -->|A fix is needed| fix["Fix and test again, up to twice"]
-    fix --> review
-    review -->|Still blocked after two fixes| child["Open a sub-issue and make a new plan"]
+    review -->|First review finds a blocker| fix["Fix the rule and test the correction"]
+    fix -->|Checks pass| review
+    fix -->|The same rule fails again| child["Open a sub-issue and make a new plan"]
+    review -->|Second review finds a blocker| child
 ```
 
 ### What has been tested?
@@ -56,8 +57,8 @@ flowchart TD
 | --- | --- |
 | Lark request to reviewed PR | In the Lark desktop app, repeating the filing confirmation returned the same [issue #40](https://github.com/0xroylee/skill-mono/issues/40). The requester sent **開始實作**. After one host recovery, the original run posted the independently reviewed [PR #41](https://github.com/0xroylee/skill-mono/pull/41) in the same thread. The [run report](https://github.com/0xroylee/skill-mono/pull/36) records the interruption and recovery. |
 | Issue to PR | A supervised live run went from [issue #17](https://github.com/0xroylee/skill-mono/issues/17) to [PR #21](https://github.com/0xroylee/skill-mono/pull/21). The PR contained the exact version the reviewer passed. The controller handled permissions, the commit, push and PR. |
-| Lost reply | Separate live Paseo tests recovered the original run after a lost launch reply and confirmed the original assignment after a lost send reply. Concurrent confirmations and missing evidence also have [automated tests with a simulated dispatcher](test/dispatch-once.test.mjs). |
-| Fix and review again | [PR #41's review record](https://github.com/0xroylee/skill-mono/pull/41) shows that the first review found two problems. One correction fixed both and the second review passed. A live run that reaches the two-fix limit and opens a sub-issue remains unverified. |
+| Lost reply | Separate live Paseo tests recovered the original run after a lost launch reply and confirmed the original assignment after a lost send reply. Concurrent confirmations and missing evidence also have [automated tests with a simulated dispatcher](test/dispatch-once.test.ts). |
+| Fix and review again | [PR #41's review record](https://github.com/0xroylee/skill-mono/pull/41) shows that the first review found two problems. One correction fixed both and the second review passed. A live run that ends with a blocker in round 2 and opens a sub-issue remains unverified. |
 
 The [benchmark](bench/initial-delivery.mjs) measures local handoff and retry time. A fully unattended issue-to-PR run is still unverified.
 
@@ -71,7 +72,7 @@ You can also ask Coffee Bean to file an issue from chat. To offer a form, copy [
 | Intake | [intake-task](skills/intake-task/SKILL.md) finds or files the issue. The host’s `grilling` skill or the interview steps in `intake-task` resolve open decisions. |
 | Automation design | For automation requests, [design-automation-flow](skills/design-automation-flow/SKILL.md) identifies triggers, effects, failure recovery and acceptance scenarios during intake and planning. |
 | Confirmation | The requester confirms the outcome, scope, route, acceptance check and permitted actions. Intake-only ends with the brief. |
-| Delivery | [run-paseo-workflow](../../skills/run-paseo-workflow/SKILL.md#route-the-request) receives the confirmed brief once. Design returns a specification and dry-run scenarios. Review returns a verdict. For implementation, confirm commit, branch push and PR creation once. The coordinator [loops through independent review and opens the PR](skills/intake-task/references/review-to-pr.md), with [up to two fix rounds before a sub-issue and replan](../../skills/run-paseo-workflow/references/review.md#failed-unit-sub-issue-and-replan). |
+| Delivery | [run-paseo-workflow](../../skills/run-paseo-workflow/SKILL.md#route-the-request) receives the confirmed brief once. Design returns a specification and dry-run scenarios. Review returns a verdict. For implementation, confirm commit, branch push and PR creation once. The coordinator [loops through independent review and opens the PR](skills/intake-task/references/review-to-pr.md), with [at most two independent review rounds per PR, including the first review](../../skills/run-paseo-workflow/references/review.md#failed-unit-sub-issue-and-replan). |
 
 </details>
 
@@ -92,11 +93,17 @@ Commit an optional [`.coffee-bean/config.json`](skills/intake-task/references/re
 | The same confirmation arrives twice | The [managed handoff](skills/intake-task/references/handoff.md) returns the same coordinator ID to both deliveries. One caller owns the initial assignment. |
 | The initial assignment reaches the coordinator but the send receipt is lost | Reconcile the exact user message from the recorded coordinator’s activity. Missing evidence leaves delivery pending. |
 | A launch succeeds but its receipt is lost | Reconcile with the existing worker before dispatching again. |
-| A confirmed implementation needs one correction, then passes | Fix and re-review automatically. Commit and push the reviewed tree, open one PR, and record its verified URL. |
+| A staging-only price editor changes calculation, storage and display | Confirm rounding and unreadable-price handling. For example, edit, save and reopen one USD invoice. Rounding a total of 2.005 half up once gives 201 stored cents and a displayed $2.01. Resolve any mismatch before extending the editor. Then check the one-time migration of retained staging data, including an unreadable total shown as “Needs review” with the raw value removed. Rerun the original invoice check. |
+| A typo changes only help text | Confirm the corrected wording and check the displayed text. |
+| Make a CSV export 100× faster and simplify its writer | The [optimization plan](../../skills/run-paseo-workflow/references/module-optimization.md) fixes the workload and checks row order, duplicate rows and write failures. Review the measured speedup and code removed as separate results. |
+| First review and required checks pass | Publish the authorized PR in round 1. |
+| A confirmed implementation needs one correction, then passes | Check the regression on a deliberately faulty copy and on the corrected candidate. Accept the second review. Commit and push the reviewed tree, open one PR, and record its verified URL. |
 | PR creation succeeds but the worker loses the response | Resume from publication and verify the existing PR and head SHA. |
-| Two corrections leave blockers | Link one sub-issue and its new plan. End the unit without publishing a passing PR or dispatching the child. |
+| After a correction, a build check finds the same rule fails for another input | Stop before dispatching another reviewer. Link one sub-issue and its new plan. |
+| The second review finds a new blocker | End the unit with a linked replan and leave the PR unpublished. |
+| The reviewer is interrupted or evidence is missing in round 2 | Keep the round for the same frozen tree. Hold publication until a current pass and all required checks. A changed tree has exhausted its rounds. |
 
-Run `node automation/coffee-bean/bench/initial-delivery.mjs` from the repo root to [benchmark managed delivery](bench/initial-delivery.mjs) with Node and Bun on the same local mock transport. The benchmark checks send counts and message IDs before reporting latency.
+Run `bun run bench` from `automation/coffee-bean` to [benchmark managed delivery](bench/initial-delivery.mjs) with Node and Bun on the same local mock transport. The Node entry `node bench/initial-delivery.mjs` works from that directory too. The benchmark checks send counts and message IDs before reporting latency.
 
 ## Worker context
 
@@ -111,7 +118,7 @@ Edit the [skill allowlist](skills/intake-task/references/skill-policy.json) to c
 From the repository root, list every source and its exact file without loading any instructions:
 
 ```sh
-node skills/intake-task/scripts/skill-scope.mjs --catalog
+node automation/coffee-bean/skills/intake-task/scripts/skill-scope.mjs --catalog
 ```
 
 [Worker launch controls](../../skills/run-paseo-workflow/references/worker-context.md) explain how to load just the selected files and verify a hard host limit. The host may still advertise other installed skills.

@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "Paseo launch receipt unavailable; reconciling the same attempt.\nCommand failed: paseo ls --all --global --json\nfixture error\n\n"
+}

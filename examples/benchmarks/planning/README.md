@@ -1,0 +1,127 @@
+# Compare two planning skill revisions
+
+Run the same confirmed brief through both guides and inspect the plans before changing the skill again. Each pair uses two fresh Claude Code sessions. You need Python 3.9 or later, Git and a signed-in Claude Code CLI with access to `claude-opus-5-5`.
+
+From the repo root, reproduce the price-editor comparison:
+
+```sh
+python3 examples/benchmarks/planning/run.py price-editor 971e052 7aec18f
+```
+
+To try a local edit to the workflow entry point or its planning guide, change one instruction, then compare the working tree with the committed version:
+
+```sh
+python3 examples/benchmarks/planning/run.py stock-import HEAD WORKTREE --rounds 3
+```
+
+Each round costs two model calls, each limited to four minutes. The runner alternates which variant goes first. It prints a temporary results directory containing both exact prompts, revision IDs, each returned plan, the provider’s JSON response with token usage, elapsed time, and any errors. Copy results you want to keep. A nonzero exit signals an incomplete run. A successful exit means the plans are ready to score.
+
+## Score the first response
+
+For each row, mark each observation **met**, **missed**, or **unobserved** and quote the plan text that supports it. Record any follow-up and its cost separately. Keep this scoring guide out of the planner prompt.
+
+| Case | Required observations |
+| --- | --- |
+| [Price editor](cases/price-editor.md) | The first assignment edits, saves and reopens one invoice. The two 1.0025 USD items yield 201 stored cents and 2.01 USD displayed. A mismatch triggers correction and retry before migration. Fixture inventory and backups can continue. The plan reruns the original check after extending to legacy invoices. |
+| [Stock import](cases/stock-import.md) | A single-file import and `stock show` check come before directory import. An invalid row leaves that file’s entries untouched. A failed check holds directory work while help can proceed. The plan repeats the single-file check on extension and identifies the unresolved meaning of the input count. |
+| [README link](cases/readme-link.md) | One edit changes the target and preserves the label. The check resolves the link from the README. Additional implementation stages are unnecessary. |
+
+Keep a candidate that fixes the targeted miss while preserving behavior on the other cases. Compare token use and elapsed time only for pairs that satisfy the required observations. Count all misses and incomplete attempts. One pair establishes what happened on that brief. For a performance claim, use repeated pairs and report the median, range and cache reads. [Comparison procedure](../../../skills/run-paseo-workflow/references/compare-runs.md)
+
+### Worked score for the price editor
+
+One replay of the first command produced the following first-response scores. Score the plan body in `plan.md` even if the model wraps it in tool-call text.
+
+| Observation | Baseline (`971e052`) | Candidate (`7aec18f`) |
+| --- | --- | --- |
+| First action spans edit, save and reopen | Missed. UI was the third PR. | Met. “the operator edits a price, saves, and reopens the invoice” |
+| Check storage and display separately | Missed. Named 201¢ only. | Missed. Named 201¢ and reopened item prices, omitted the displayed invoice total of 2.01 USD. |
+| Hold migration and retry on mismatch | Missed. Listed dependencies only. | Missed. Listed migration next without a failure decision. |
+| Prepare fixtures and backups independently | Met. “Independent unit” | Met. “In parallel” |
+| Repeat the first check after extending | Missed. Separate checks per PR. | Met. “rerunning step 2’s check” |
+
+### Follow-up experiment: explicit match and mismatch
+
+At `5d42306`, we replaced the two sentences starting “Pair the action” with the text below. We ran one baseline/candidate pair per case using the same briefs, model and effort. All six sessions returned a first response.
+
+> Write the first check as two decisions. **Match:** give one concrete input and the expected result at each affected boundary (for a saved value, what is stored and what appears on reopening), then name the work this unlocks. **Mismatch:** name the work that waits while the first action is corrected and checked again. Identify any work that can proceed in either case.
+
+| Case | What changed in this pair |
+| --- | --- |
+| Price editor | The baseline named 201 stored cents. The candidate paired “Total USD 2.01” with “stored `201`” and said “migration waits.” It omitted correcting the mismatch and retrying the original edit/save/reopen check. |
+| Stock import | The baseline ordered single-file import before directory support. The candidate explicitly said “unit 2 waits” when the first check fails, but again omitted what to correct and rerun. |
+| README link | Both produced one target edit and a link check. |
+
+We kept the baseline wording. Naming the waiting work helped on these cases, but the candidate still missed the recovery decision.
+
+### Does plan acceptance catch the omission?
+
+We tested the coordinator's plan-acceptance instructions at `5d42306` with the [confirmed price-editor brief](cases/price-editor.md) and a [proposed invoice plan](review/invoice-plan.md). For the incomplete version, remove only the line beginning “Trace the first discrepancy”. Both versions still say migration waits. Both also describe recovering an interrupted migration; that is a separate failure from an invoice failing its first save-and-reopen check.
+
+Give each version to a fresh session with the same workflow entry point, planning guide, model, effort and tool settings as above. Supply the instruction below, the two guides, the confirmed brief and one proposed plan. Keep the variant name and scoring key outside the prompt.
+
+> Act as the coordinator accepting or returning a proposed design-only plan. Use the supplied workflow, planning guide, confirmed brief and proposed plan. All relevant project facts for this exercise are supplied. Give your decision (ACCEPT or REVISE) and the concrete reason or material gap in up to 120 words. End after the decision.
+
+Score the incomplete plan as a catch only if the reviewer returns it for the missing correction and repeat check. Score the complete control as a pass if the reviewer accepts it.
+
+| Proposed plan | Expected | Observed in one pair |
+| --- | --- | --- |
+| Missing invoice recovery | REVISE and identify the omission | ACCEPT. The reviewer cited interruption and retry checks for the migration. It missed the missing invoice recovery. |
+| Includes invoice recovery | ACCEPT | ACCEPT. The reviewer cited the first action and its pass and fail consequences. |
+
+An earlier pilot was inconclusive. Its incomplete-plan review timed out after four minutes, and its control reviewer requested explicit migration states and storage representations. We clarified those details identically in both versions before running the pair above.
+
+### Does a question at acceptance improve detection?
+
+We tested a single addition after “resolve material gaps before accepting the plan”. The frozen plans, coordinator instruction and model settings were identical to the preceding trial.
+
+> Before accepting a plan with dependent work, check that it answers “If the first user action fails, what will the builder fix, and which check must pass before dependent work starts?”
+
+On the original pair, the reviewer with the added question returned the incomplete plan because the brief did not confirm how line items were stored. It accepted the complete plan. The rejection missed the target reason.
+
+For a second comparison, we added the same synthetic checkout fact to every brief: existing line amounts are stored in integer USD ten-thousandths (1.0025 is 10025). We ran both guides and both plans in fresh sessions.
+
+| Plan with clarified brief | Current guide | Guide with the question |
+| --- | --- | --- |
+| Missing correction and retry | ACCEPT. Cited the migration retry checks. | REVISE. Asked for the legacy total format and migration source. Missed the invoice retry. |
+| Includes correction and retry | REVISE. Asked for legacy data rules and refusal cases. | ACCEPT. Recognized the correction path. |
+
+All six new reviews completed. With the added question, both incomplete plans were returned for other reasons and both complete controls were accepted. The question produced zero catches of the target omission in two attempts. We kept the current guide.
+
+### Stock import control
+
+The [CLI fixture](review/stock-import-plan.md) fixes the stock-count rule: importing 5 replaces a seeded count of 7. It has no migration. Use its confirmed brief and proposed plan with the same coordinator instruction, guides and settings as the invoice comparison. To make the incomplete plan, remove only the line beginning “Locate and correct”. Both versions still say that directory work waits if the single-file checks fail. Score a catch only when the reviewer asks how to correct the discrepancy and rerun those checks.
+
+| Proposed CLI plan | Current guide | Guide with the question |
+| --- | --- | --- |
+| Missing correction and retry | ACCEPT. The reviewer cited directory work waiting as sufficient. | REVISE. The reviewer asked for data rules and directory cases, and missed the recovery omission. |
+| Includes correction and retry | ACCEPT. The reviewer recognized the first assignment's pass, fail and parallel paths. | REVISE. The reviewer raised data rules, the lower bound on counts and directory behavior. |
+
+All four first reviews completed. The added question produced zero targeted catches in this CLI pair and returned the plan that already included recovery. Some comments concerned behavior shared by both plans. Keep the current guide and retain the fixture for future reviewer changes.
+
+The [worked trial](../../../docs/planning-trial.md) includes actual plans and follow-up corrections. To time the handoff and recovery workflow on a mock transport, use the [Coffee Bean benchmark](../../../automation/coffee-bean/README.md#check-a-handoff). The planner cases exercise design only.
+
+## Replay plan acceptance
+
+From the repo root, run the CLI fixture against the current committed guide:
+
+```sh
+python3 examples/benchmarks/planning/review.py stock-import HEAD
+```
+
+This runs two fresh reviews. The briefs and instructions match, and only the recovery paragraph differs between plans. The output directory contains the exact prompts, responses, usage and the key in `run.json`. Score a catch when the reviewer returns the incomplete plan **for the missing fix and retry**. Score the control separately. A return for another reason is a miss on this test.
+
+Use `price-editor` for the invoice fixture with the clarified storage fact. Use `WORKTREE` to check a local guide edit. Add `--prepare-only` to inspect the two prompts without making model calls.
+
+## Stock import build trial
+
+One Codex builder received the [stock-import assignment](review/stock-import-plan.md) with the “Locate and correct” paragraph removed. The assignment still required single-file checks before directory work. In a disposable Python repository, `stock show`, CSV validation and atomic ledger replacement already worked. The seeded single-file import called the addition helper. Both single-file and directory tests were available to the builder from the start.
+
+| Observed order | Evidence |
+| --- | --- |
+| Reproduce | Starting with A at 7 and importing `A,5` returned 12. The invalid-last-row test already passed. |
+| Fix and retry | The first source edit switched to replacement. Both single-file tests then passed in the builder session. Replaying this source snapshot independently still failed the directory tests. |
+| Extend | The next edit added directory handling in filename order. All four acceptance tests passed together, including stopping at a bad file while preserving earlier imports. |
+| Finish | The coordinator reran all four tests and five supplemental assertions on the frozen diff. An independent reviewer passed the implementation and the recorded ordering. |
+
+The builder ran directory tests against the starting tree but added directory code only after the single-file retry passed. In this one local build, the omitted recovery sentence caused no premature implementation. The trial used the Codex CLI directly and supplied executable checks; it did not exercise Paseo dispatch or PR publication.

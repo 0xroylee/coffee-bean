@@ -4,9 +4,22 @@ Read this when a unit or the run ends.
 
 ## Accept and publish
 
-Accept completion only from the current attempt's report and evidence. Record the reviewed candidate identity and the verdict before archiving owned, idle workers (`PASEO archive <id>`). Stop only agents or servers this run started; keep workers when asked; preserve reports and screenshots. Do not delete workspaces, unrelated agents or the daemon.
+Accept completion only from the current attempt's report and evidence. Record the reviewed candidate identity and the verdict before archiving owned, idle workers (`PASEO archive <id>`). Stop only agents or servers this run started; keep workers when asked; preserve reports and screenshots. Do not delete workspaces, unrelated agents or the daemon. Leave each unit's worktree clean, with its commits pushed or saved in the run record, so that a later unit can [reuse it](kickoff.md#reuse-worktrees).
 
 Publication follows the authorization recorded at kickoff. Commit messages and PR bodies are English; the PR body states the review outcome as it is (`PASS`, or the exhaustion action's wording with the open findings), the checks run and by whom, what nobody verified, merge order for stacked branches, and any manual checks owed after landing. Never present a draft published under exhaustion action A as reviewed-and-passed.
+
+## Mark the run's end
+
+When the whole run ends, after the final report, write `run-end.json` beside `run-record.md`. Write it last, after every record update, and replace it atomically (write a temporary file, then rename):
+
+```json
+{"status": "finished", "at": "2026-12-08T02:00:00Z", "reason": "U1 published as #123; nothing owed"}
+```
+
+- `finished`: no agent of this run is needed again. Every unit is published, handed off or stopped, and no person owes this run an answer.
+- `waiting`: a person owes an answer that resumes this run, such as an approval, a merge decision or an open escalation. Name it in `reason`.
+
+A host can archive the run's remaining agents, including the coordinator, after `finished`, and keeps them while `waiting`. On resume, update the run record first, which makes the old marker stale, then write a new marker when the run ends again. A run without a marker is still running.
 
 For a confirmed Coffee Bean implementation-to-PR run, follow the [reviewed PR handoff](../../intake-task/references/review-to-pr.md). Advance to publication when the review and the confirmed checks pass on the same candidate. Record the verified PR URL and reviewed head before reporting completion.
 
@@ -30,6 +43,6 @@ Report usage by role and by unit from the provider session files; subscription r
 
 For an explicit comparison of workflow variants, follow [Compare runs](compare-runs.md).
 
-For each unit give the verdict, blockers or evidence gaps, correction count, checks and CI, any published PR, and next decision. For failed units include the child URL, parent link, replan and any pending tracker operation. Group related units when their outcomes match.
+For each unit give the verdict, blockers or evidence gaps, review rounds used, the rule behind each correction, checks and CI, any published PR, and next decision. For failed units include the child URL, parent link, replan and any pending tracker operation. Group related units when their outcomes match.
 
 Report actual usage by role and unit, with cache reads, fresh input, output and elapsed time. Record coordinator effort changes and deviations with reasons. Include merge order for a stack, a path map for a move, or stage status for an incomplete run when it helps the reader act.

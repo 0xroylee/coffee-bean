@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "Command failed: gh api repos/demo/product/branches/delivery%2F17\nfixture error\n\n"
+}

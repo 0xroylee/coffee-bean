@@ -1,0 +1,5 @@
+{
+  "stdout": "{\"verdict\":\"NEEDS_CHANGES\",\"reason\":\"Required checks failed.\",\"checks\":[\"cli.first-row\"]}\n",
+  "exitCode": 1,
+  "stderr": ""
+}

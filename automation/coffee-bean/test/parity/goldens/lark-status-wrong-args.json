@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 2,
+  "stderr": "Usage: node cli.mjs listen | list | reply ROOT_MESSAGE_ID EVENT_KEY \"status text\" | status ROOT_MESSAGE_ID | deliver ROOT_MESSAGE_ID | reconcile\n"
+}

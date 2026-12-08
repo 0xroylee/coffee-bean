@@ -61,30 +61,42 @@ Resolve the Paseo CLI once: the execution host's configured CLI or `paseo` on PA
 
 Read installed `run`, `send`, `inspect`, `wait`, and workspace help. Run `PASEO provider diagnostic <provider> --json` and `PASEO provider models <provider> --thinking --json` for each selected provider. When Fast is selected, check the development model's Fast capability and verify the actual turn at launch. For Pi roles, also require `pi auth check --provider openai-codex --model <bare GPT model ID> --json` to report ready on the same host. If login is needed, ask the user to complete it without exposing credentials.
 
-Resolve the caller's workspace or match the requested directory with `PASEO workspace ls --json`. Pass the exact workspace ID at launch. For a Git change, create an isolated worktree from the recorded base (`PASEO workspace create --isolation worktree --mode branch-off --base <ref> --new-branch <name>`). Read the target repo’s instructions, manifests, lockfiles and CI for the affected package. If the assigned checks need the project's documented setup, run it in each new unit worktree before the first implementer starts, because implementers have no network (`safety-boundaries.md` §3). A documentation or binary-only change may need no dependency installation. Keep remote workspace paths and agent identities on their owning host.
+Resolve the caller's workspace or match the requested directory with `PASEO workspace ls --json`. Pass the exact workspace ID at launch. For a Git change, give each unit one worktree for its whole life and [reuse a worktree before creating one](#reuse-worktrees). Read the target repo’s instructions, manifests, lockfiles and CI for the affected package. If the assigned checks need the project's documented setup, run it in each new or switched unit worktree before the first implementer starts, because implementers have no network (`safety-boundaries.md` §3). A documentation or binary-only change may need no dependency installation. Keep remote workspace paths and agent identities on their owning host.
 
 Before creating anything, inspect the run record and recorded agents. Resume completed stages from accepted reports; inspect unknown launch or send outcomes before retrying so uncertainty cannot create a duplicate writer. Resume with the coordinator recorded in the run record.
 
+## Reuse worktrees
+
+Each new worktree repeats the dependency install, adds build output and makes the host scan many new files. On a shared host, worktrees are the main source of disk growth and of memory spikes. For each unit, take the first option that applies. Record the workspace ID, path, previous branch and the option in the run record.
+
+1. **The unit's own worktree.** Corrections, re-reviews, recovery attempts and resume use the worktree recorded for the unit. A replanned child unit starts a new branch in its parent unit's worktree, from the recorded base or the saved candidate.
+2. **An idle worktree of the same repository.** It qualifies when its Paseo workspace has no unarchived agent, terminal or pin, `git status --porcelain` prints nothing, and `git rev-list HEAD --not --remotes` prints nothing. Fetch, then run `git switch -c <new-branch> <base>`. Run the documented dependency setup only when a lockfile or manifest differs between the previous HEAD and the base.
+3. **A new worktree.** Run `PASEO workspace create --isolation worktree --mode branch-off --base <ref> --new-branch <name>`, then the documented setup.
+
+Planners, reviewers and map reviewers read code and never get a worktree of their own. Launch a planner in the caller's workspace or in the unit's worktree at the recorded base. Launch a reviewer in the unit's worktree on the frozen candidate. A review-only request for a PR takes a worktree under option 2 and checks out the head with `git switch --detach <head>`.
+
+Keep at most three unit worktrees with active writers on one host, unless the run record states a different limit for that host. Queue the other ready units. When a unit ends, leave its worktree clean, with every commit pushed or saved in the run record, so that the next unit can take it under option 2.
+
 ## Run record
 
-Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, correction count, and the budget table below.
+Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, the review round and violated rules per unit, and the budget table below. When the run ends, [mark its end](finish.md#mark-the-runs-end) in `run-end.json` in the same directory.
 
 ## Budgets and the exhaustion action (set before the first implementer starts)
 
 For every unit write a line like:
 
 ```
-unit <key>: corrections ≤ 2 | tokens ≤ <N>M (implement + review) | wall clock ≤ <H>h
+unit <key>: review rounds ≤ 2 (first review included) | tokens ≤ <N>M (implement + review) | wall clock ≤ <H>h
 on token/time exhaustion: A or B | parent tracking issue: <repo and number, if known>
 ```
 
-- The correction limit in `review.md` is fixed. Record tokens and wall time separately. The default token estimate is about 10× the first implementation's usage. For review-only work use the requested allowance, or estimate from a comparable review. Label estimates provisional.
-- If a token or time budget runs out first, use the following action. Default to B unless the user authorized A. If unresolved findings already qualify for the sub-issue handoff under `review.md`, follow that handoff instead.
+- Apply the fixed [review limit](review.md#decide-and-act) separately to each unit. Record tokens and wall time separately. The default token estimate is about 10× the first implementation's usage. For review-only work use the requested allowance, or estimate from a comparable review. Label estimates provisional.
+- If a token or time budget runs out first, use the following action. Use B for missing evidence or a changed candidate with no remaining review. Otherwise default to B unless the user authorized A. If unresolved findings already qualify for the sub-issue handoff under `review.md`, follow that handoff instead.
   - **A** — commit the last reviewed candidate as it is, open a **draft** PR whose body states the verdict and lists the open findings with locations and a suggested direction, post the same on the tracking issue, stop the unit.
   - **B** — commit nothing further, report the verdict and findings to the user, stop the unit.
-- Change a token or time budget only when the user names the unit and the new value. Record the change. A larger resource budget does not buy another correction.
+- Change a token or time budget only when the user names the unit and the new value. Record the change. The review limit still applies.
 - Before each review or correction, tally completed implementer and reviewer sessions once by provider session ID (see `finish.md`). Record used and remaining tokens and wall time under the unit's existing budget. Separate cache reads from fresh input and output. Reconcile missing usage against provider records. If still unavailable, record known usage and the gap; keep the wall-clock limit. For a hard token cap, dispatch only within a verified remaining allowance. On confirmed exhaustion apply the recorded action. Use the remaining allowance in the assignment. Sample live usage during normal status checks when available.
-- Post one status line when the unit reaches its second correction or crosses half its token budget.
+- Post one status line when the unit starts review round 2 or crosses half its token budget.
 
 ## What the coordinator can do itself
 
@@ -94,7 +106,7 @@ At kickoff, list the project-specific commands the coordinator must run outside 
 
 ## Parallel units
 
-Parallel work needs disjoint files, isolated worktrees from the same recorded baseline, and one owner per shared file. Start every ready unit before waiting. When two units touch adjacent lines, finish both, then stack the later one on the earlier one with a merge commit (coordinator exception 2) and say "stacked on #N" in the PR. A guard whose baseline is keyed by file path is assembled last, on top of every file-moving unit.
+Parallel work needs disjoint files, a separate worktree per unit at the same recorded baseline (chosen under [Reuse worktrees](#reuse-worktrees)), and one owner per shared file. Start every ready unit within the worktree limit before waiting. When two units touch adjacent lines, finish both, then stack the later one on the earlier one with a merge commit (coordinator exception 2) and say "stacked on #N" in the PR. A guard whose baseline is keyed by file path is assembled last, on top of every file-moving unit.
 
 ## Consume the confirmed intake
 

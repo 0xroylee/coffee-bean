@@ -74,7 +74,7 @@ This file is the single source for every boundary statement in this workflow. Co
 ## 5. The candidate
 
 1. A candidate has one writer at a time.
-2. CAUTION: A candidate that changes after its freeze loses its verdict. Freeze again and review again.
+2. CAUTION: A candidate that changes after its freeze loses its verdict. Apply the round limit in §6 before another review.
 3. Before a commit, recompute the identity and compare the commit with the frozen copy byte for byte.
 4. Keep edits that the user made and that do not belong to the unit. Do not revert them. Do not commit them.
 5. Do not delete or overwrite a file that the unit does not own.
@@ -82,14 +82,14 @@ This file is the single source for every boundary statement in this workflow. Co
 ## 6. Budgets
 
 1. Every unit has a budget line in the run record before its first implementer starts.
-2. The user can change the token or time budget for a named unit. Each unit permits at most two corrections.
+2. The user can change the token or time budget for a named unit. Each unit permits at most two review rounds. The first independent review counts as round 1.
 3. CAUTION: Stop implementation when the token or time budget is spent. Use the resource exhaustion action unless the failed unit already qualifies for the sub-issue handoff.
-4. If blocking findings remain after two corrections, stop the unit. Open the linked sub-issue and replan under `review.md`. Do not implement the replan without the user's words. A replan does not give the original unit more corrections. Use the same handoff earlier if two consecutive reviews identify the same defect class.
+4. Stop the unit if a check or review confirms the same rule fails again after a correction. Stop the unit for any confirmed blocker in round 2. Follow the sub-issue and replan procedure in `review.md`. Do not implement the new plan without the user's words.
 
 ## 7. Publication
 
 1. A commit message and a pull request body are in English. They end with the attribution lines that the user's instructions require.
-2. A pull request body states the review verdict as it is. If the verdict is not `PASS`, the pull request is a draft, and the body lists the open findings.
+2. A pull request body states the review verdict as it is. Hold publication if evidence is missing. For an authorized draft under the exhaustion action, list the open findings.
 3. A pull request body says which checks ran, who ran them, and what nobody verified.
 4. WARNING: Do not push to a shared branch. Push only to the unit's own branch.
 5. Do not rerun a CI job more than once for the same cause.

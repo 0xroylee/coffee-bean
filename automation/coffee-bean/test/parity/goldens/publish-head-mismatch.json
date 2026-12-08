@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": "The published head differs from the reviewed candidate. Reconcile before opening a PR.\n"
+}

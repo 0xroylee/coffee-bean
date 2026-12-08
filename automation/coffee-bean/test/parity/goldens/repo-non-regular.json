@@ -1,0 +1,5 @@
+{
+  "stdout": "",
+  "exitCode": 1,
+  "stderr": ".coffee-bean/config.json must be a regular file at the baseline.\n"
+}

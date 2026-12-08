@@ -1,0 +1,5 @@
+{
+  "stdout": "{\"verdict\":\"INSUFFICIENT_EVIDENCE\",\"reason\":\"The final review must identify the current candidate tree.\"}\n",
+  "exitCode": 2,
+  "stderr": ""
+}

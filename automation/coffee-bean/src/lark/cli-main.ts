@@ -1,0 +1,100 @@
+import { Cause, Data, Effect, Exit } from "effect";
+import { openBridge } from "./bridge.ts";
+import { githubTracker } from "./github.ts";
+import { createGrill } from "./grill-model.ts";
+
+class CliError extends Data.TaggedError("CliError")<{ message: string }> {}
+
+const failure = (error: unknown) => new CliError({
+  message: error instanceof Error ? error.message : String(error),
+});
+const [command, ...args] = process.argv.slice(2);
+const arities: Record<string, number> = {
+  listen: 0,
+  list: 0,
+  reply: 3,
+  status: 1,
+  deliver: 1,
+  reconcile: 0,
+};
+const usage = 'Usage: node cli.mjs listen | list | reply ROOT_MESSAGE_ID EVENT_KEY "status text"' +
+  ' | status ROOT_MESSAGE_ID | deliver ROOT_MESSAGE_ID | reconcile';
+
+if (!command || !(command in arities) || args.length !== arities[command]) {
+  console.error(usage);
+  process.exit(2);
+} else {
+  const program = Effect.gen(function* () {
+    const bridge = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () => openBridge({
+          appId: process.env.LARK_APP_ID,
+          appSecret: process.env.LARK_APP_SECRET,
+          chatId: process.env.COFFEE_LARK_CHAT_ID,
+          stateDir: process.env.COFFEE_LARK_STATE,
+          tracker: process.env.COFFEE_GITHUB_REPO
+            ? githubTracker(process.env.COFFEE_GITHUB_REPO)
+            : undefined,
+          githubRequester: process.env.COFFEE_GITHUB_REQUESTER,
+          deliveryStateDir: process.env.COFFEE_DELIVERY_STATE,
+          reportsEnabled: process.env.COFFEE_LARK_REPORTS === "1",
+          grill: command === "listen" && process.env.COFFEE_LARK_GRILL_CONFIG
+            ? createGrill(process.env.COFFEE_LARK_GRILL_CONFIG)
+            : undefined,
+        }),
+        catch: failure,
+      }),
+      (value) => Effect.promise(() => value.close()),
+    );
+    if (command === "listen") {
+      yield* Effect.acquireRelease(
+        Effect.tryPromise({ try: () => bridge.chat.initialize(), catch: failure }),
+        () => Effect.promise(() => bridge.chat.shutdown()),
+      );
+      bridge.startReconciliation();
+      console.log("Listening for mentions in the configured Lark group.");
+      yield* Effect.callback<void>((resume) => {
+        const stop = () => resume(Effect.interrupt);
+        process.once("SIGTERM", stop);
+        process.once("SIGINT", stop);
+        return Effect.sync(() => {
+          process.off("SIGTERM", stop);
+          process.off("SIGINT", stop);
+        });
+      });
+    } else if (command === "status") {
+      console.log(JSON.stringify({
+        url: bridge.issueUrl(args[0]!),
+        delivery: bridge.deliveryStatus(args[0]!),
+      }));
+    } else if (command === "deliver") {
+      yield* Effect.try({ try: () => bridge.startDelivery(args[0]!), catch: failure });
+      yield* Effect.tryPromise({ try: () => bridge.reconcile(), catch: failure });
+      console.log(JSON.stringify(bridge.deliveryStatus(args[0]!)));
+    } else if (command === "reconcile") {
+      yield* Effect.tryPromise({ try: () => bridge.reconcile(), catch: failure });
+    } else if (command === "reply") {
+      const result = yield* Effect.tryPromise({
+        try: () => bridge.status(args[0]!, args[1]!, args[2]!),
+        catch: failure,
+      });
+      console.log(JSON.stringify(result));
+      if (result.state === "pending") process.exitCode = 2;
+    } else {
+      console.log(JSON.stringify(bridge.list(), null, 2));
+    }
+  });
+  const exit = await Effect.runPromiseExit(Effect.scoped(program).pipe(
+    Effect.match({
+      onFailure: (error) => ({ ok: false as const, error }),
+      onSuccess: () => ({ ok: true as const }),
+    }),
+  ));
+  if (Exit.isFailure(exit)) {
+    if (!Cause.hasInterruptsOnly(exit.cause)) {
+      await Effect.runPromise(Effect.failCause(exit.cause));
+    }
+  } else if (!exit.value.ok) {
+    throw new Error(exit.value.error.message);
+  }
+}

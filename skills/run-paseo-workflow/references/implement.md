@@ -4,7 +4,7 @@ Read this when writing an implementer assignment.
 
 ## Implementer assignment
 
-Give the implementer: the objective, the accepted plan text (including its `## Module design` section or N/A line) or the bounded unit, the exact workspace and baseline (commit hash or equivalent frozen revision), ownership (the files it may change and nothing else), acceptance criteria, authorized checks, the report contract. Run checks only when the user requested them or the task's authorization covers them; do not add tests by default. The implementer builds the interfaces the Module design names; a needed interface outside it goes in the report as a design question.
+Give the implementer: the objective, the accepted plan text (including its `## Module design` section or N/A line) or the bounded unit, the exact workspace and baseline (commit hash or equivalent frozen revision), ownership (the files it may change and nothing else), acceptance criteria, authorized checks, the report contract. Use the authorized checks. Include the regression tests below for defect corrections. For other work, keep the project’s existing tests unless the brief or project calls for more. The implementer builds the interfaces the Module design names; a needed interface outside it goes in the report as a design question.
 
 Copy `safety-boundaries.md` §3 into the assignment's Rules section. Add the unit's own list of files that the implementer must not touch (sibling units' files, checker files that another unit owns).
 
@@ -22,9 +22,13 @@ For a reported bug, check the target repo's troubleshooting guide for a matching
 
 Use the initial development route, reasoning effort and speed. Assign only the confirmed blockers selected under `review.md`. For each, give the violated requirement, expected and observed behavior, evidence, owned files and acceptance check. Link the full review as context. A should-fix or note stays advisory unless the user adopts it as a scope revision.
 
+For every correction, name the rule that failed and trace the inputs and entry points that share the cause. Fix the shared behavior. Add a regression test for the reproduction and at least one other case that would escape a fix limited to that example.
+
+In a disposable copy of the corrected code, deliberately break the rule, for example by handling only the reported input. Run the regression test and verify that the expected behavioral assertion fails. Run the same test on the clean candidate and verify that it passes. Report the mutation, command and both results. If the sandbox cannot host the copy, pass the check to the coordinator. Missing results leave the correction unverified.
+
 ## Accepting implementation
 
-Read the report and actual diff. For document-heavy candidates, verify changed path and line references, reproduce reported measurements with the stated command when authorized, and compare consequential claims with the source before the first freeze.
+Read the report and actual diff. If a build or acceptance check on the corrected candidate confirms that the same rule still fails, go directly to the [failed-unit handoff](review.md#failed-unit-sub-issue-and-replan). For document-heavy candidates, verify changed path and line references, reproduce reported measurements with the stated command when authorized, and compare consequential claims with the source before the first freeze.
 
 ## Sync an existing product map
 
@@ -32,7 +36,7 @@ When an implementation changes a mapped outcome, entry point, check or shared re
 
 ## Parallel units
 
-Create isolated workspaces from the same recorded baseline, including relevant uncommitted inputs. Give shared files and integration one owner. Start all ready units before waiting; serialize when isolation or ownership cannot be established. Do not start from a remote default branch merely because it is the tool's default.
+Give each unit its own worktree at the same recorded baseline, chosen under [Reuse worktrees](kickoff.md#reuse-worktrees), including relevant uncommitted inputs. Give shared files and integration one owner. Start all ready units before waiting; serialize when isolation or ownership cannot be established. Do not start from a remote default branch merely because it is the tool's default.
 
 ## Checkpoints
 
