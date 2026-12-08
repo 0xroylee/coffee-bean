@@ -160,3 +160,10 @@ test('an over-long question gets one corrective turn naming the broken limit', a
   await assert.rejects(grill({ request: 'Debug the cart', history: [], answer: 'Read the email' }), /up to 360 characters/);
   assert.equal(prompts.length, 2);
 });
+
+test('a plain reply stands alone and is bounded', () => {
+  assert.deepEqual(validateDecision({ reply: '你好！' }), { reply: '你好！' });
+  assert.throws(() => validateDecision({ reply: '你好！', brief: 'x' }), /no other fields/);
+  assert.throws(() => validateDecision({ reply: '' }), /reply/);
+  assert.throws(() => validateDecision({ reply: 'x'.repeat(1501) }), /up to 1500 characters/);
+});

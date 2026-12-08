@@ -151,22 +151,24 @@ async function* bridgeCases() {
     await b.emit("om_task");
     const first = b.lookup("om_task");
     assert.ok(first);
-    assert.equal(remote.length, 2, "accepting a new request sends a receipt and a question");
-    assert.equal(JSON.parse(remote[0].body.content).text, "已收到，已在 Board 建立這項需求。");
-    const goalQuestion = JSON.parse(remote[1].body.content).text;
+    assert.equal(remote.length, 1, "a new request gets its question and no generic receipt");
+    assert.ok(
+      remote.every((r) => JSON.parse(r.body.content).text !== "已收到，已在 Board 建立這項需求。"),
+    );
+    const goalQuestion = JSON.parse(remote[0].body.content).text;
     assert.match(goalQuestion, /怎麼|怎樣|什麼結果/);
     assert.equal(await rootCount(), 1);
     yield 0;
     await b.emit("om_task");
     assert.equal(await rootCount(), 1);
-    assert.equal(remote.length, 2, "duplicate request sends no second receipt or question");
+    assert.equal(remote.length, 1, "duplicate request sends no second receipt or question");
     await b.emit("om_follow", {
       rootId: "om_task",
       mention: true,
       content: "Only fix the typo.",
     });
-    assert.equal(remote.length, 3, "accepting a follow-up sends a receipt");
-    assert.equal(JSON.parse(remote[2].body.content).text, "已收到，已把補充加進原本的需求。");
+    assert.equal(remote.length, 2, "accepting a follow-up sends a receipt");
+    assert.equal(JSON.parse(remote[1].body.content).text, "已收到，已把補充加進原本的需求。");
     assert.ok(
       remote.every(
         (r) =>
@@ -179,9 +181,9 @@ async function* bridgeCases() {
     yield 2;
     assert.equal((await b.status("om_task", "reviewed", "Review passed")).state, "sent");
     assert.equal((await b.status("om_task", "reviewed", "Review passed")).state, "sent");
-    assert.equal(remote.length, 4);
-    assert.equal(remote[3].path, "/open-apis/im/v1/messages/om_task/reply");
-    assert.equal(remote[3].body.reply_in_thread, true);
+    assert.equal(remote.length, 3);
+    assert.equal(remote[2].path, "/open-apis/im/v1/messages/om_task/reply");
+    assert.equal(remote[2].body.reply_in_thread, true);
     yield 3;
     loseReply = true;
     assert.equal((await b.status("om_task", "pr-open", "PR ready")).state, "pending");
@@ -197,7 +199,7 @@ async function* bridgeCases() {
     });
     yield 4;
     assert.equal((await b.status("om_task", "pr-open", "PR ready")).state, "pending");
-    assert.equal(remote.length, 5);
+    assert.equal(remote.length, 4);
     yield 5;
     const all = (await b.team.channel("requests").messages()).messages;
     assert.equal(all.length, 5);
@@ -216,13 +218,13 @@ async function* bridgeCases() {
       senderId: botId,
       content: "已收到",
     });
-    assert.equal(remote.length, 5, "the bot does not acknowledge its own reply");
+    assert.equal(remote.length, 4, "the bot does not acknowledge its own reply");
     await b.emit("om_uncertain", { rootId: "om_task", content: "An extra detail" });
-    assert.equal(remote.length, 6);
+    assert.equal(remote.length, 5);
     await b.close();
     b = await start();
     await b.emit("om_uncertain", { rootId: "om_task", content: "An extra detail" });
-    assert.equal(remote.length, 6, "lost acknowledgement does not trigger a duplicate send");
+    assert.equal(remote.length, 5, "lost acknowledgement does not trigger a duplicate send");
     assert.equal(
       (await b.team.channel("requests").messages()).messages.filter(
         (m) => m.text === "An extra detail",
@@ -1012,6 +1014,29 @@ async function* bridgeCases() {
       assert.equal(downloads - beforeDownload, state === "pending" ? 1 : 0);
     }
     yield 21;
+    // A greeting is answered directly: no generic receipt, no summary, and nothing that a confirmation can file.
+    await b.close();
+    const greeting = "你好！我是需求助手，可以幫你整理 OSU 的需求。";
+    b = await start({
+      ...deliveryConfig,
+      async grill({ answer }: { answer: string | null }) {
+        return answer === null ? { reply: greeting } : { reply: "目前還沒有要整理的需求。" };
+      },
+    });
+    const greetRoot = "om_greeting";
+    const greetStart = remote.length;
+    const greetTexts = () =>
+      remote
+        .slice(greetStart)
+        .filter((r) => r.path.endsWith("/" + greetRoot + "/reply"))
+        .map((r) => JSON.parse(r.body.content).text);
+    await b.emit(greetRoot, { content: "你好" });
+    assert.deepEqual(greetTexts(), [greeting], "a greeting gets only the model's reply");
+    const filedBeforeGreeting = created.length;
+    await reply(greetRoot, "om_greeting_confirm", confirm);
+    assert.equal(created.length, filedBeforeGreeting, "a plain reply leaves no summary to file");
+    assert.ok(!greetTexts().some((text) => text.startsWith("需求摘要")));
+    yield 22;
   } finally {
     if (b) {
       try {
@@ -1053,6 +1078,7 @@ const names = [
     "approval files it",
   "rich text follows the text path and replaces resource tokens",
   "attachments enter interviews once and survive restart",
+  "a greeting gets a direct reply with no receipt and nothing to file",
 ];
 for (const [index, name] of names.entries()) {
   test(
