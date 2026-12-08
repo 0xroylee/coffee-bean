@@ -82,6 +82,8 @@ In Codex, run `$review-skill Review skills/intake-task for how it handles depend
 
 ### Try a workflow comparison
 
+Use the [planning benchmark examples](examples/benchmarks/planning/README.md) to compare two skill revisions on a price editor, an inventory CLI, or a one-link README fix. Each run saves the plans for scoring against the same case.
+
 Open `skill-mono` in Codex and paste this prompt. In Claude Code, use `/run-paseo-workflow`.
 
 ```text
