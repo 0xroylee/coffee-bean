@@ -8,6 +8,19 @@ Accept completion only from the current attempt's report and evidence. Record th
 
 Publication follows the authorization recorded at kickoff. Commit messages and PR bodies are English; the PR body states the review outcome as it is (`PASS`, or the exhaustion action's wording with the open findings), the checks run and by whom, what nobody verified, merge order for stacked branches, and any manual checks owed after landing. Never present a draft published under exhaustion action A as reviewed-and-passed.
 
+## Mark the run's end
+
+When the whole run ends, after the final report, write `run-end.json` beside `run-record.md`. Write it last, after every record update, and replace it atomically (write a temporary file, then rename):
+
+```json
+{"status": "finished", "at": "2026-12-08T02:00:00Z", "reason": "U1 published as #123; nothing owed"}
+```
+
+- `finished`: no agent of this run is needed again. Every unit is published, handed off or stopped, and no person owes this run an answer.
+- `waiting`: a person owes an answer that resumes this run, such as an approval, a merge decision or an open escalation. Name it in `reason`.
+
+A host can archive the run's remaining agents, including the coordinator, after `finished`, and keeps them while `waiting`. On resume, update the run record first, which makes the old marker stale, then write a new marker when the run ends again. A run without a marker is still running.
+
 For a confirmed Coffee Bean implementation-to-PR run, follow the [reviewed PR handoff](../../intake-task/references/review-to-pr.md). Advance to publication when the review and the confirmed checks pass on the same candidate. Record the verified PR URL and reviewed head before reporting completion.
 
 For CI failures, inspect the affected job's steps, logs, annotations and documented timeout. Record the observed cause or mark it unknown. Retry a confirmed transient failure only within the run's existing authorization and retry limit.
