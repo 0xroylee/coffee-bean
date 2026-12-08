@@ -79,7 +79,7 @@ Keep at most three unit worktrees with active writers on one host, unless the ru
 
 ## Run record
 
-Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, the review round and violated rules per unit, and the budget table below.
+Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, the review round and violated rules per unit, and the budget table below. When the run ends, [mark its end](finish.md#mark-the-runs-end) in `run-end.json` in the same directory.
 
 ## Budgets and the exhaustion action (set before the first implementer starts)
 
