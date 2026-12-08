@@ -71,6 +71,19 @@ function htmlText(html: string): string {
     }).trim();
 }
 
+// Image parts of an email, inline (cid) or attached, in message order.
+export async function emailImages(path: string): Promise<Array<{ name: string | null; content: Uint8Array }>> {
+  const mail = await PostalMime.parse(await readFile(path));
+  return mail.attachments
+    .filter((part) => part.mimeType?.toLowerCase().startsWith("image/"))
+    .map((part) => ({
+      name: part.filename ?? null,
+      content: typeof part.content === "string"
+        ? new TextEncoder().encode(part.content)
+        : new Uint8Array(part.content),
+    }));
+}
+
 async function pdfToText(path: string): Promise<string> {
   const { HOME, PATH, TMPDIR, LANG } = process.env;
   const result = await Effect.runPromise(run("pdftotext", ["-layout", "-enc", "UTF-8", path, "-"], {

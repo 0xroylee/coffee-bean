@@ -58,7 +58,7 @@ Each model call receives the task, this interview's earlier replies and decision
 
 ## Send files and rich text
 
-Reply with rich text just as you would with text. In a request thread, the requester can attach `.eml`, `.txt`, `.md`, `.csv`, PDF, and images. The bot acknowledges each file; the next reply's interview reads the attachments. Images go to the model when it accepts images; other unsupported files are listed by name. Only the original requester's attachments count.
+Reply with rich text just as you would with text. In a request thread, the requester can attach `.eml`, `.txt`, `.md`, `.csv`, PDF, and images. The bot acknowledges each file; the next reply's interview reads the attachments. Images go to the model when it accepts images. Images inside an `.eml`, inline or attached, are saved beside the email, named `<email> › <image>`, and count toward the limits below. Other unsupported files are listed by name. Only the original requester's attachments count.
 
 Keep each file within 25 MB and each request within 20 attachments. The bot replies when a file cannot be processed. A file that cannot be downloaded or read is marked **Needs review (需检查)**; a file over a limit is listed as not processed. Originals stay on the host under `COFFEE_LARK_STATE/<group hash>/attachments/` and are never uploaded. The issue includes full extracted text, in comments when the body would exceed GitHub's limit.
 
@@ -78,9 +78,9 @@ Install Poppler for PDF text extraction, for example with `brew install poppler`
 
 ## Take the issue to a reviewable PR
 
-On the listener host, [install the delivery skills](../../../README.md#install-on-a-paseo-host), sign in to the model providers, and check that `paseo daemon status` reports a running daemon. The GitHub account needs permission to push a branch and open a PR. Set `COFFEE_DELIVERY_STATE` to a second full, private path in the settings file, then restart the listener.
+On the listener host, [install the delivery skills](../../../README.md#install-on-a-paseo-host), sign in to the model providers, and check that `paseo daemon status` reports a running daemon. The GitHub account needs permission to push a branch and open a PR. Set `COFFEE_DELIVERY_STATE` to a second full, private path in the settings file. If the repo takes feature PRs on a branch other than its default branch, set `COFFEE_GITHUB_BASE` to that branch, for example `integration`. Then restart the listener. A job keeps the base and baseline it started with.
 
-After the issue link and the bot's invitation appear, the original requester can mention Coffee Bean and send **開始實作**. Coffee Bean implements the task, tests it, and gets an independent review. Open the PR link it posts in that thread.
+After the issue link and the bot's invitation appear, the original requester can mention Coffee Bean and send **開始實作**. Coffee Bean implements the task, tests it, and gets an independent review. Open the PR link it posts in that thread. If the run ends without a PR, the thread gets its reason once: **等待決定：** when a person owes a decision, or **已結束，未開 PR：** when the run finished.
 
 For an existing issue, mention Coffee Bean in a new group message and send **釐清 #123** or **開始實作 #123**. You can use the full GitHub issue URL in place of `#123`. Reply **確認需求** to save the brief for later, or reply **開始實作** after reviewing the latest brief to start the run. If the issue closes, kickoff stops. If the title or body changes, the bot asks you to check an updated brief.
 

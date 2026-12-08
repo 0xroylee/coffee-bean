@@ -230,7 +230,8 @@ export function githubTracker(
 
 const attachmentMarker = (namespace: string, root: string, part: number) =>
   `<!-- coffee-bean-attachment ${createHash("sha256").update(JSON.stringify([namespace, root, part])).digest("hex")} -->`;
-const escapeName = (name: string) => name.replace(/[\x00-\x1f\x7f<>]/g, "_").replace(/[\\`*_{}\[\]()#+.!|~-]/g, "\\$&");
+// oxlint-disable-next-line no-control-regex -- control characters in a file name are replaced
+const escapeName = (name: string) => name.replace(/[\x00-\x1f\x7f<>]/g, "_").replace(/[\\`*_{}[\]()#+.!|~-]/g, "\\$&");
 function fenceFor(text: string) {
   const longest = (text.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
   return "`".repeat(Math.max(3, longest + 1));

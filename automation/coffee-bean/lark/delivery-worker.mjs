@@ -2342,6 +2342,7 @@ import {
   readdirSync,
   readFileSync as readFileSync4,
   realpathSync as realpathSync2,
+  statSync as statSync2,
   unlinkSync as unlinkSync2
 } from "node:fs";
 import { homedir } from "node:os";
@@ -2619,6 +2620,52 @@ function matchesRepo(remote, repo) {
     `ssh://git@github.com/${repo}`
   ].some((x) => remote.replace(/\.git$/, "").toLowerCase() === x.toLowerCase());
 }
+function validBase(base) {
+  return base === undefined || typeof base === "string" && /^[\w./-]+$/.test(base) && !base.startsWith("-") && !base.includes("..") && !base.endsWith("/") && !base.endsWith(".lock");
+}
+var runsRoot = () => join4(homedir(), ".local", "state", "paseo-plan-build-review");
+function runDirName(repo, issue, attempt) {
+  return ["coffee-bean", ...repo.toLowerCase().split("/"), issue, attempt.slice(0, 8)].join("-");
+}
+function runEndReason({ runId, attempt, name, since = 0, root = runsRoot() }) {
+  const recordOf = (dir) => {
+    try {
+      return { dir, mtime: statSync2(join4(dir, "run-record.md")).mtimeMs };
+    } catch {
+      return;
+    }
+  };
+  let run = name ? recordOf(join4(root, name)) : undefined;
+  if (!run) {
+    let entries;
+    try {
+      entries = readdirSync(root, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    run = entries.filter((entry) => entry.isDirectory()).map((entry) => recordOf(join4(root, entry.name))).filter((found) => found !== undefined && found.mtime >= since).sort((a, b) => b.mtime - a.mtime).find((found) => {
+      const text = readFileSync4(join4(found.dir, "run-record.md"), "utf8");
+      return text.includes(runId) || text.includes(attempt);
+    });
+  }
+  if (!run)
+    return;
+  let marker;
+  try {
+    const file = join4(run.dir, "run-end.json");
+    if (run.mtime > statSync2(file).mtimeMs)
+      return;
+    marker = JSON.parse(readFileSync4(file, "utf8"));
+  } catch {
+    return;
+  }
+  const reason = typeof marker?.reason === "string" && marker.reason.trim() ? marker.reason.trim().slice(0, 500) : "（未說明原因）";
+  if (marker?.status === "waiting")
+    return "等待決定：" + reason;
+  if (marker?.status === "finished")
+    return "已結束，未開 PR：" + reason;
+  return;
+}
 function claudeEvidence(runId, token, model, effort) {
   const root = join4(homedir(), ".paseo", "agents");
   const agents = [];
@@ -2658,8 +2705,8 @@ function claudeEvidence(runId, token, model, effort) {
   if (request.length !== 1 || row.message.model !== model || request[0].params?.output_config?.effort !== effort)
     throw new Error("Coordinator effective route is unverified");
 }
-function createPaseoDeliveryWorker({ repo, stateDir }) {
-  if (!/^[a-z\d][a-z\d-]*\/[a-z\d_.-]+$/i.test(repo) || [".", ".."].includes(repo.split("/")[1]) || typeof stateDir !== "string" || !stateDir)
+function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase }) {
+  if (!/^[a-z\d][a-z\d-]*\/[a-z\d_.-]+$/i.test(repo) || [".", ".."].includes(repo.split("/")[1]) || typeof stateDir !== "string" || !stateDir || !validBase(configuredBase))
     throw new Error("Invalid delivery configuration");
   const [owner, name] = repo.split("/");
   return {
@@ -2696,9 +2743,20 @@ function createPaseoDeliveryWorker({ repo, stateDir }) {
             reason: "Existing coordinator checkout is unavailable."
           };
         }
+        if (job.expectedRunId !== undefined && !existsSync2(join4(dir, "release.json"))) {
+          const attempt = parse(claimFile).attempt;
+          const ended = runEndReason({
+            runId: job.expectedRunId,
+            attempt,
+            name: runDirName(repo, number, attempt),
+            since: statSync2(receiptFile).mtimeMs
+          });
+          if (ended)
+            return { state: "blocked", reason: ended, runId: job.expectedRunId };
+        }
         mkdirSync(dir, { recursive: true, mode: 448 });
         const jobFile = join4(dir, "job.json");
-        const base = existsSync2(jobFile) ? parse(jobFile).base : (yield* json("gh", ["api", "repos/" + repo])).default_branch;
+        const base = existsSync2(jobFile) ? parse(jobFile).base : configuredBase ?? (yield* json("gh", ["api", "repos/" + repo])).default_branch;
         if (typeof base !== "string" || !base || base === branch)
           throw new Error("Cannot determine the target base branch");
         const cloneClaim = join4(dir, "clone.claim");
@@ -2934,7 +2992,12 @@ Authorization: implement, test, commit, push the isolate`,
             branch,
             "; repository ",
             repo,
-            ". Allow at most two review rounds per PR, including the first independent review.",
+            ". Open the PR with --base ",
+            base,
+            ". Keep the run record and run-end.json in ",
+            join4(runsRoot(), runDirName(repo, number, parse(claimFile).attempt)),
+            ".",
+            " Allow at most two review rounds per PR, including the first independent review.",
             " Apply the replan rule in the review guide.",
             " Record an independent reviewer and the frozen tree. Keep required checks independent of results: ",
             join4(dir, "required-checks.json"),
@@ -3142,8 +3205,8 @@ var input = "";
 try {
   for await (const chunk of process.stdin)
     input += chunk;
-  const { repo, stateDir, job } = JSON.parse(input);
-  const result = await runPromise2(createPaseoDeliveryWorker({ repo, stateDir }).advance(job).pipe(match3({
+  const { repo, stateDir, base, job } = JSON.parse(input);
+  const result = await runPromise2(createPaseoDeliveryWorker({ repo, stateDir, base }).advance(job).pipe(match3({
     onFailure: (error) => ({ ok: false, error }),
     onSuccess: (value) => ({ ok: true, value })
   })));

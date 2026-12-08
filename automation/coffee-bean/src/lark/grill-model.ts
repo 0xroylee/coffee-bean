@@ -103,6 +103,39 @@ function loadInstructions(config: any, directory: string) {
   });
 }
 
+// Masks credentials and addresses before a model process's stderr reaches the host log.
+export function redact(text: string) {
+  return text
+    .replace(/\b(Bearer|Basic|token)\s+[\w.~+/=-]{8,}/gi, "$1 [redacted]")
+    .replace(/((?:api[_-]?key|secret|password|passwd|token|authorization|cookie)["']?\s*[:=]\s*["']?)[^\s"',;}]+/gi, "$1[redacted]")
+    .replace(/\b(?:sk|pk|rk)-[\w-]{8,}/g, "[redacted]")
+    .replace(/\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|xox[abpr]-[\w-]{10,})/g, "[redacted]")
+    .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, "[redacted]")
+    .replace(/[\w+/=-]{40,}/g, "[redacted]")
+    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]");
+}
+
+// One log line: the failure class and a bounded, redacted stderr tail.
+function piFailureDetail(error: { cause?: unknown; stderr?: string | undefined }, timeout: number) {
+  const cause = (error.cause ?? {}) as NodeJS.ErrnoException & {
+    code?: string | number;
+    signal?: string | null;
+    killed?: boolean;
+  };
+  const kind =
+    cause.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" || cause.code === "ENOBUFS"
+      ? "output too large"
+      : cause.killed || cause.code === "ETIMEDOUT"
+        ? `timeout after ${timeout} ms`
+        : typeof cause.code === "number"
+          ? `exit code ${cause.code}`
+          : cause.signal
+            ? `signal ${cause.signal}`
+            : `spawn error ${cause.code ?? cause.message ?? "unknown"}`;
+  const tail = redact((error.stderr ?? "").slice(-2000)).replace(/\s+/g, " ").trim().slice(-500);
+  return `Pi ${kind}; stderr: ${tail || "(empty)"}`;
+}
+
 type GenerateInput = { model: string; instructions: string; conversation: unknown; images: string[] };
 function runPiEffect({ model, instructions, conversation, images }: GenerateInput, timeout: number) {
   // Only the selected model provider and host paths are needed here. The listener
@@ -141,7 +174,12 @@ function runPiEffect({ model, instructions, conversation, images }: GenerateInpu
     input: JSON.stringify(conversation),
   }).pipe(
     Effect.map((result) => result.stdout),
-    Effect.mapError(() => failure(new Error("Pi intake request failed."))),
+    // The Lark thread only learns that the request failed; the host log gets the cause.
+    Effect.mapError((error) =>
+      failure(Object.assign(new Error("Pi intake request failed."), {
+        detail: piFailureDetail(error, timeout),
+      })),
+    ),
   );
 }
 
@@ -256,7 +294,13 @@ export function createGrill(
           : runPiEffect(input, piTimeout);
       };
       const decide = (raw: string) =>
-        Effect.try({ try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions), catch: failure });
+        Effect.try({
+          try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions),
+          catch: (cause) =>
+            failure(Object.assign(cause as Error, {
+              detail: "invalid decision: " + redact((cause as Error).message).slice(0, 500),
+            })),
+        });
       // A model that answered but broke the output contract gets one corrective turn
       // naming the rule it broke. A failed model call is not retried here.
       return yield* decide(yield* ask("")).pipe(
