@@ -7,7 +7,7 @@ import type { Message, Send, createIssueFlow } from "./github.ts";
 
 const retry = "暫時無法整理需求。你的補充已保留。請在這個討論串 @我 回「重試」，或直接補充細節。";
 type Question = { question: string; options: string[] };
-type Decision = { questions?: Question[]; brief?: string; runLength?: string };
+type Decision = { questions?: Question[]; brief?: string; runLength?: string; reply?: string };
 type Turn = {
   id: string;
   stamp: number;
@@ -139,6 +139,8 @@ export function createGrillFlow(db: DatabaseSync, send: Send, issues: Issues, gr
           id,
         );
       }
+      // A plain reply answers a message that is not a request; it leaves no summary to confirm.
+      if (decision.reply) return yield* operation(() => send(root, event, decision!.reply!));
       if (decision.questions)
         return yield* operation(() => send(root, event, questionsText(decision!.questions!)));
       if (kind === "github") {
