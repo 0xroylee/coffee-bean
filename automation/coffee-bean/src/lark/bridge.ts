@@ -12,6 +12,8 @@ import { local } from "@vercel/board/backend-local";
 import { Chat } from "chat";
 import { createMemoryState } from "@chat-adapter/state-memory";
 import { createLarkAdapter } from "@larksuite/vercel-chat-adapter";
+import { createLarkChannel } from "@larksuite/channel";
+import { createAttachments } from "./attachments.ts";
 import { createIntake } from "./intake.ts";
 import { createIssueFlow, issueReference } from "./github.ts";
 import { createDeliveryQueue } from "./delivery-queue.ts";
@@ -30,6 +32,7 @@ type BridgeOptions = {
   tracker?: Tracker | undefined;
   githubRequester?: string | undefined;
   grill?: Grill | undefined;
+  download?: Parameters<typeof createAttachments>[0]["download"] | undefined;
   deliveryStateDir?: string | undefined;
   deliveryBackend?: DeliveryBackend | undefined;
   reportsEnabled?: boolean | undefined;
@@ -43,6 +46,8 @@ type Incoming = {
   raw: {
     chatType: string;
     rawContentType: string;
+    resources?: Array<{ type: string; fileKey: string; fileName?: string }> | undefined;
+    content?: string | undefined;
     senderIsBot?: boolean | undefined;
     senderType?: string | undefined;
     mentionedBot?: boolean | undefined;
@@ -73,6 +78,7 @@ export function openBridge({
   tracker,
   githubRequester,
   grill,
+  download,
   deliveryStateDir,
   deliveryBackend,
   reportsEnabled,
@@ -115,7 +121,9 @@ export function openBridge({
       appSecret: appSecret!,
       domain: "lark",
       userName: "CoffeeBean",
-      ...(channelFactory ? { channelFactory } : {}),
+      channelFactory: (opts) => (channelFactory ?? createLarkChannel)({
+        ...opts, policy: { ...opts.policy, requireMention: false, groupAllowlist: [chatId!] },
+      }),
     });
     const chat = new Chat({
       userName: "CoffeeBean",
@@ -131,8 +139,13 @@ export function openBridge({
           | { board_id: string }
           | undefined
       )?.board_id;
-    const issues = createIssueFlow(db, status, tracker, githubRequester, digest(appId, chatId));
-    const intake = createIntake(db, status, issues, grill);
+    const attachments = createAttachments({ db, dir, send: status, download: download ?? (async (messageId, fileKey, type, dest) => {
+      const channel = adapter._getChannel();
+      if (!channel) throw new Error("Lark channel is not ready.");
+      return channel.downloadResourceToFile(messageId, fileKey, type, dest);
+    }) });
+    const issues = createIssueFlow(db, status, tracker, githubRequester, digest(appId, chatId), attachments, now);
+    const intake = createIntake(db, status, issues, grill, attachments);
     const deliveryRepo = tracker?.repo ?? "";
     const queue = deliveryStateDir
       ? createDeliveryQueue({
@@ -232,13 +245,24 @@ export function openBridge({
       if (
         source.chatId !== chatId ||
         msg.raw.chatType !== "group" ||
-        msg.raw.rawContentType !== "text" ||
+        (["text", "post"].includes(msg.raw.rawContentType) && !msg.raw.mentionedBot) ||
+        !["text", "post", "file", "image"].includes(msg.raw.rawContentType) ||
         msg.author.isMe ||
         msg.raw.senderIsBot ||
         (msg.raw.senderType && msg.raw.senderType !== "user") ||
-        !msg.text.trim()
+        (!msg.text.trim() && !["file", "image"].includes(msg.raw.rawContentType))
       )
         return;
+      if (msg.raw.rawContentType === "post") {
+        msg = {
+          ...msg,
+          text: msg.text
+            .replace(/!\[image\]\([^)]*\)/g, "[圖片]")
+            .replace(/<file\s+key="[^"]*"(?:\s+name="([^"]*)")?\s*\/>/g, (_match, name: string | undefined) =>
+              name ? `[附件：${name}]` : "[附件]",
+            ),
+        };
+      }
       const root = source.rootId;
       // Keep a reply behind its root or preceding revision, including their Lark receipts.
       const previous = pending.get(root) ?? Promise.resolve();
@@ -385,7 +409,28 @@ export function openBridge({
       }
       return true;
     }
+    function attachmentRequester(root: string, msg: Incoming) {
+      if (root === msg.id) return true;
+      const row = db.prepare("SELECT requester FROM intake_questions WHERE root=?").get(root) as { requester: string } | undefined;
+      return row?.requester === msg.author.userId;
+    }
     async function saveMessage(root: string, msg: Incoming) {
+      const type = msg.raw.rawContentType;
+      const resourceMessage = { id: msg.id, rawContentType: type, resources: msg.raw.resources ?? [], content: msg.raw.content ?? msg.text };
+      if (type === "file" || type === "image") {
+        if (root === msg.id || !lookup(root) || !attachmentRequester(root, msg)) return;
+        const recorded = attachments.record(root, resourceMessage);
+        await attachments.settle(root);
+        for (const item of recorded) {
+          const row = attachments.rows(root).find((r) => r.message_id === item.message_id && r.file_key === item.file_key);
+          if (row?.state === "ready") await status(root, `attachment-received-${msg.id}-${row.file_key}`, `已收到附件：${row.name}。下次回覆時我會一併參考。`);
+        }
+        return;
+      }
+      if (type === "post" && msg.raw.resources?.length && root !== msg.id && lookup(root) && attachmentRequester(root, msg)) {
+        attachments.record(root, resourceMessage);
+        await attachments.settle(root);
+      }
       const text = msg.text.trim().normalize("NFKC");
       if (msg.raw.mentionedBot || lookup(root)) {
         const reply = readCommand(root, text);
@@ -412,6 +457,10 @@ export function openBridge({
         });
       }
       if (saved) {
+        if (type === "post" && root === msg.id && msg.raw.resources?.length) {
+          attachments.record(root, resourceMessage);
+          await attachments.settle(root);
+        }
         const receipt = await acknowledge(root, saved.id);
         if (receipt.state === "pending") {
           console.error("Lark acknowledgement has no delivery receipt for Board message", saved.id);

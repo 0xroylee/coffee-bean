@@ -80,3 +80,34 @@ test("lost create response reconciles the existing claim without creating twice"
     expect(creates).toBe(1);
   } finally { db.close(); }
 });
+
+test("GitHub comment API uses validated URL, marker and private body file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "coffee-github-comments-"));
+  const previousPath = process.env.PATH;
+  try {
+    const record = join(dir, "record.json");
+    writeFileSync(join(dir, "gh"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const post = args.includes("POST");
+const entry = { args };
+if (post) { const file = args[args.indexOf("-F") + 1].slice(6); entry.body = fs.readFileSync(file, "utf8"); entry.mode = fs.statSync(file).mode & 511; entry.file = file; }
+fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify(entry) + "\\n");
+console.log("https://github.com/demo/product/issues/17#issuecomment-123");
+`, { mode: 0o700 });
+    process.env.PATH = dir + delimiter + (previousPath ?? "");
+    const tracker = githubTracker("demo/product");
+    const url = "https://github.com/demo/product/issues/17";
+    expect(await tracker.findComment!(url, 'marker "x"')).toBe(url + "#issuecomment-123");
+    expect(await tracker.comment!(url, "Body")).toBe(url + "#issuecomment-123");
+    const [find, post] = readFileSync(record, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(find.args.slice(0, 5)).toEqual(["api", "--hostname", "github.com", "--paginate", "repos/demo/product/issues/17/comments"]);
+    expect(find.args.at(-1)).toContain('contains("marker \\"x\\"")');
+    expect(post.args.slice(0, 6)).toEqual(["api", "--hostname", "github.com", "-X", "POST", "repos/demo/product/issues/17/comments"]);
+    expect(post.body).toBe("Body"); expect(post.mode).toBe(0o600); expect(existsSync(post.file)).toBe(false);
+    expect(() => tracker.findComment!(url + "?bad", "marker")).toThrow();
+  } finally {
+    if (previousPath === undefined) delete process.env.PATH; else process.env.PATH = previousPath;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

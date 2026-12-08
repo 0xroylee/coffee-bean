@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -93,6 +93,8 @@ async function* bridgeCases() {
         createTime = ++timestamp,
         senderType,
         replyToMessageId,
+        rawContentType = "text",
+        resources = [],
       }: {
         chatId?: string;
         mention?: boolean;
@@ -102,6 +104,8 @@ async function* bridgeCases() {
         createTime?: number;
         senderType?: string;
         replyToMessageId?: string;
+        rawContentType?: string;
+        resources?: Array<{ type: string; fileKey: string; fileName?: string }>;
       } = {},
     ) {
       await handlers.get("message")!({
@@ -112,12 +116,12 @@ async function* bridgeCases() {
         senderId,
         content,
         chatType: "group",
-        rawContentType: "text",
+        rawContentType,
         mentionedBot: mention,
         createTime,
         senderType,
         mentions: [],
-        resources: [],
+        resources,
       });
       await Promise.all(pending.splice(0));
     }
@@ -158,7 +162,7 @@ async function* bridgeCases() {
     assert.equal(remote.length, 2, "duplicate request sends no second receipt or question");
     await b.emit("om_follow", {
       rootId: "om_task",
-      mention: false,
+      mention: true,
       content: "Only fix the typo.",
     });
     assert.equal(remote.length, 3, "accepting a follow-up sends a receipt");
@@ -895,6 +899,111 @@ async function* bridgeCases() {
     assert.ok(created.at(-1).body.includes(finalBrief));
     assert.ok(!created.at(-1).body.includes(firstBrief));
     yield 19;
+    await b.close();
+    const postCalls: any[] = [];
+    b = await start({
+      ...deliveryConfig,
+      async grill(input: any) {
+        postCalls.push(structuredClone(input));
+        return input.answer === null ? teamQuestion : { brief: "Saved answer" };
+      },
+    });
+    const answer = "First line\nSecond line";
+    await b.emit("om_text_compare", { content: teamRequest });
+    const textStart = remote.length;
+    await b.emit("om_text_answer", { rootId: "om_text_compare", content: answer });
+    const textReplies = remote.slice(textStart).map((r) => JSON.parse(r.body.content).text);
+    const textInput = postCalls.at(-1);
+    await b.emit("om_post_compare", { content: teamRequest, rawContentType: "post" });
+    assert.ok(b.lookup("om_post_compare"));
+    const postStart = remote.length;
+    await b.emit("om_post_answer", { rootId: "om_post_compare", content: answer, rawContentType: "post" });
+    assert.deepEqual(remote.slice(postStart).map((r) => JSON.parse(r.body.content).text), textReplies);
+    assert.deepEqual(postCalls.at(-1), textInput);
+    assert.ok(JSON.stringify(await b.team.thread(b.lookup("om_post_compare")!)).includes("First line\\nSecond line"));
+    await b.emit("om_post_image", { rootId: "om_post_compare", content: 'Look ![image](secret_key) <file key="file_key" name="example.txt"/> <file key="other"/>', rawContentType: "post" });
+    assert.equal(postCalls.at(-1).answer, "Look [圖片] [附件:example.txt] [附件]");
+    assert.ok(JSON.stringify(await b.team.thread(b.lookup("om_post_compare")!)).includes("[附件：example.txt]"));
+    const beforeFile = { calls: postCalls.length, replies: remote.length };
+    await b.emit("om_file_ignored", { rootId: "om_post_compare", content: "file", rawContentType: "file" });
+    assert.deepEqual({ calls: postCalls.length, replies: remote.length }, beforeFile);
+    yield 20;
+    await b.close();
+    let downloads = 0;
+    const attachmentCalls: any[] = [];
+    const email = "From: alice@example.com\r\nTo: bob@example.com\r\nDate: Tue, 01 Dec 2026 00:00:00 +0000\r\nSubject: Fixture\r\n\r\nSynthetic body";
+    const attachmentConfig = {
+      ...deliveryConfig,
+      async download(_id: string, key: string, _type: "file" | "image", dest: string) {
+        downloads++;
+        if (key === "bad") throw new Error("download failed");
+        const data = key === "img" ? Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64") : email;
+        writeFileSync(dest, data);
+        return { bytesWritten: Buffer.byteLength(data), contentType: key === "img" ? "image/png" : "message/rfc822" };
+      },
+      async grill(input: any) { attachmentCalls.push(structuredClone(input)); return input.answer === null ? teamQuestion : { brief: "Attachment brief" }; },
+    };
+    b = await start(attachmentConfig);
+    await b.emit("om_attachment_root", { content: "Attachment request" });
+    const fileEvent = { rootId: "om_attachment_root", rawContentType: "file", content: '<file key="mail" name="mail.eml"/>', resources: [{ type: "file", fileKey: "mail", fileName: "mail.eml" }] };
+    const callsBeforeFile = attachmentCalls.length;
+    const repliesBeforeFile = remote.length;
+    await b.emit("om_attachment_file", fileEvent);
+    await b.emit("om_attachment_file", fileEvent);
+    assert.equal(downloads, 1);
+    assert.equal(attachmentCalls.length, callsBeforeFile);
+    assert.equal(remote.length, repliesBeforeFile + 1);
+    assert.equal(lastText(), "已收到附件：mail.eml。下次回覆時我會一併參考。");
+    await b.close();
+    b = await start(attachmentConfig);
+    await b.emit("om_attachment_answer", { rootId: "om_attachment_root", content: "Use this email" });
+    const extracted = attachmentCalls.at(-1).attachments[0].text;
+    for (const value of ["From: alice@example.com", "To: bob@example.com", "Date: 2026-12-01", "Subject: Fixture", "Synthetic body"]) assert.ok(extracted.includes(value));
+    assert.equal(downloads, 1);
+    const beforeIgnored = remote.length;
+    await b.emit("om_attachment_other", { ...fileEvent, senderId: "ou_other" });
+    await b.emit("om_root_file", { rawContentType: "file", content: fileEvent.content, resources: fileEvent.resources });
+    assert.equal(downloads, 1); assert.equal(remote.length, beforeIgnored);
+    await b.emit("om_bad_file", { rootId: "om_attachment_root", rawContentType: "file", content: '<file key="bad" name="bad.txt"/>', resources: [{ type: "file", fileKey: "bad", fileName: "bad.txt" }] });
+    assert.equal(lastText(), "附件 bad.txt 讀不到（下載失敗）");
+    const afterFailure = remote.length;
+    await b.emit("om_bad_file", { rootId: "om_attachment_root", rawContentType: "file", content: '<file key="bad" name="bad.txt"/>', resources: [{ type: "file", fileKey: "bad", fileName: "bad.txt" }] });
+    assert.equal(remote.length, afterFailure); assert.equal(downloads, 2);
+    await b.emit("om_answer_after_bad", { rootId: "om_attachment_root", content: "Continue" });
+    assert.equal(attachmentCalls.at(-1).attachments.length, 1);
+    await b.emit("om_image_root", { content: "Image request ![image](img)", rawContentType: "post", resources: [{ type: "image", fileKey: "img" }] });
+    const imageInput = attachmentCalls.at(-1);
+    assert.equal(imageInput.attachments[0].status, "image");
+    assert.ok(imageInput.images[0].startsWith(tmp + "/"));
+    assert.ok(imageInput.images[0].includes("/attachments/"));
+    const firstBadRoot = remote.length;
+    await b.emit("om_bad_image_root", { content: "Broken ![image](bad)", rawContentType: "post", resources: [{ type: "image", fileKey: "bad", fileName: "broken.png" }] });
+    const failureReplies = remote.slice(firstBadRoot).map((r) => JSON.parse(r.body.content).text).filter((text: string) => text === "附件 broken.png 讀不到（下載失敗）");
+    assert.equal(failureReplies.length, 1);
+    assert.equal(attachmentCalls.at(-1).images, undefined);
+    const issueBeforeAttachment = created.length;
+    await b.emit("om_attachment_confirm", { rootId: "om_attachment_root", content: "確認，只建 Issue" });
+    assert.equal(created.length, issueBeforeAttachment + 1);
+    assert.ok(created.at(-1).body.includes("Synthetic body"));
+    assert.ok(created.at(-1).body.includes("/attachments/"));
+    // Reopen before an ordinary answer with each recoverable state.
+    for (const state of ["downloaded", "pending"] as const) {
+      const root = `om_restart_${state}`, file = `om_restart_file_${state}`;
+      await b.emit(root, { content: "Restart request" });
+      await b.emit(file, { rootId: root, rawContentType: "file", content: '<file key="mail" name="mail.eml"/>', resources: [{ type: "file", fileKey: "mail", fileName: "mail.eml" }] });
+      await b.close();
+      const stateDb = new DatabaseSync(join(tmp, stateHash, "receipts.sqlite"));
+      const row = stateDb.prepare("SELECT path FROM lark_attachments WHERE message_id=?").get(file) as { path: string };
+      if (state === "pending") rmSync(row.path);
+      stateDb.prepare("UPDATE lark_attachments SET state=?,text=NULL,kind=NULL WHERE message_id=?").run(state, file);
+      stateDb.close();
+      const beforeDownload: number = downloads;
+      b = await start(attachmentConfig);
+      await b.emit(`om_restart_answer_${state}`, { rootId: root, content: "Use this email" });
+      assert.match(attachmentCalls.at(-1).attachments[0].text, /Synthetic body/);
+      assert.equal(downloads - beforeDownload, state === "pending" ? 1 : 0);
+    }
+    yield 21;
   } finally {
     if (b) {
       try {
@@ -934,6 +1043,8 @@ const names = [
     "from that thread",
   "a revision sent while the model is busy supersedes the first brief and only the latest " +
     "approval files it",
+  "rich text follows the text path and replaces resource tokens",
+  "attachments enter interviews once and survive restart",
 ];
 for (const [index, name] of names.entries()) {
   test(
