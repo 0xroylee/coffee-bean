@@ -82,7 +82,7 @@ This file is the single source for every boundary statement in this workflow. Co
 ## 6. Budgets
 
 1. Every unit has a budget line in the run record before its first implementer starts.
-2. The user can change the token or time budget for a named unit. Each unit permits at most two review rounds. The first independent review counts as round 1.
+2. The user can change the token or time budget for a named unit. The coordinator can extend it once by the self-extension rule in `kickoff.md`. A token budget counts fresh tokens (uncached input and output), not cache reads. Each unit permits at most two review rounds. The first independent review counts as round 1.
 3. CAUTION: Stop implementation when the token or time budget is spent. Use the resource exhaustion action unless the failed unit already qualifies for the sub-issue handoff.
 4. Stop the unit if a check or review confirms the same rule fails again after a correction. Stop the unit for any confirmed blocker in round 2. Follow the sub-issue and replan procedure in `review.md`. Do not implement the new plan without the user's words.
 
