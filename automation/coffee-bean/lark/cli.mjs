@@ -11253,6 +11253,8 @@ var bundledSkills = resolve3(root2, "../../skills");
 class GrillError extends TaggedError2("GrillError") {
 }
 var failure5 = (cause) => new GrillError({ message: cause.message, cause });
+var questionLimit = 360;
+var optionLimit = 180;
 function requireText(value, label, limit = 4000) {
   if (typeof value !== "string" || !value.trim() || value.length > limit) {
     throw new Error(`Expected non-empty ${label} (up to ${limit} characters).`);
@@ -11281,8 +11283,8 @@ function validateDecision(value, maxQuestions = 3) {
   }
   return {
     questions: value.questions.map((item) => {
-      const question = requireText(item?.question, "question", 360);
-      const options = textList(item.options, "answer options", 3, 180);
+      const question = requireText(item?.question, "question", questionLimit);
+      const options = textList(item.options, "answer options", 3, optionLimit);
       if (options.length < 2 || new Set(options).size !== options.length) {
         throw new Error("Expected distinct answer options.");
       }
@@ -11426,7 +11428,8 @@ Wh`,
       maxQuestions,
       " independent questions. Offer 2 or 3 specific, distinct opti",
       "ons per question with their effects; put your recommendation",
-      " first. Allow free text. The requester decides eligibility a",
+      ` first. Keep each question within ${questionLimit} characters and each option within ${optionLimit} characters;`,
+      " do not restate attachment contents in a question. Allow free text. The requester decides eligibility a",
       "nd exceptions when they affect the outcome. Do not ask for f",
       "acts already stated or require a failure case for a typo fix",
       `.
@@ -11455,12 +11458,14 @@ When enough is known, return a concise, testable brief inc`,
       throw new Error("Invalid image paths.");
     const images = value === undefined ? [] : value;
     const program = gen2(function* () {
-      const input = { model, instructions, conversation, images };
-      const raw = yield* generate ? tryPromise2({ try: async () => generate(input), catch: failure5 }) : runPiEffect(input, piTimeout);
-      return yield* try_2({
-        try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions),
-        catch: failure5
-      });
+      const ask = (extra) => {
+        const input = { model, instructions: instructions + extra, conversation, images };
+        return generate ? tryPromise2({ try: async () => generate(input), catch: failure5 }) : runPiEffect(input, piTimeout);
+      };
+      const decide = (raw) => try_2({ try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions), catch: failure5 });
+      return yield* decide(yield* ask("")).pipe(catch_2((rejected) => ask(`
+
+Your previous output was rejected: ${rejected.message} Return one corrected JSON decision that meets every rule above.`).pipe(flatMap2(decide))));
     });
     const outcome = await runPromise2(program.pipe(match4({
       onFailure: (error) => ({ ok: false, error }),

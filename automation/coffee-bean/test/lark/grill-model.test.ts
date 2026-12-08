@@ -135,3 +135,28 @@ test('rejects invalid image paths before generation', async (t) => {
     await assert.rejects(grill({ request: 'test', images }), /Invalid image paths/);
   }
 });
+
+test('an over-long question gets one corrective turn naming the broken limit', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'coffee-grill-retry-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const settings = join(dir, 'policy.json');
+  writeFileSync(settings, JSON.stringify({ model: 'provider/test' }));
+  const long = { questions: [{ question: 'x'.repeat(361), options: ['Share the screenshot', 'Describe it'] }] };
+  const fixed = { questions: [{ question: 'Can you share the screenshot?', options: ['Share the screenshot', 'Describe it'] }] };
+  const prompts: string[] = [];
+  let replies = [long, fixed];
+  const grill = createGrill(settings, async (input) => {
+    prompts.push(input.instructions);
+    return JSON.stringify(replies.shift());
+  });
+  assert.deepEqual(await grill({ request: 'Debug the cart', history: [], answer: 'Read the email' }), fixed);
+  assert.equal(prompts.length, 2);
+  assert.ok(prompts[0]!.includes('within 360 characters'));
+  assert.ok(!prompts[0]!.includes('previous output was rejected'));
+  assert.ok(prompts[1]!.includes('Your previous output was rejected: Expected non-empty question (up to 360 characters).'));
+  // A second invalid decision fails the turn; there is no third call.
+  replies = [long, long];
+  prompts.length = 0;
+  await assert.rejects(grill({ request: 'Debug the cart', history: [], answer: 'Read the email' }), /up to 360 characters/);
+  assert.equal(prompts.length, 2);
+});
