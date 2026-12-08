@@ -190,7 +190,7 @@ bun run bench
 
 `bun run lint` runs Oxlint on the TypeScript source, scripts, and tests. To lint one file, run `bun run lint src/lark/bridge.ts`. To check its formatting with Biome, run `bun run format src/lark/bridge.ts`. Add `--write` to apply the formatting.
 
-A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning.
+A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning. By default, short runs use Sonnet 5.5 and long runs use Opus 5.5 as coordinator.
 
 The tests simulate Lark, GitHub, and Paseo using temporary files. No bot credentials are needed. For a change to the conversation, start with [intake](../src/lark/intake.ts). For retries or PR notifications, start with the [delivery queue](../src/lark/delivery-queue.ts). The [Paseo worker](../src/lark/paseo-delivery.ts) starts or resumes an implementation run. The legacy `.mjs` entry points are generated bundles; edit the TypeScript sources and run `bun run build`. The parity command runs those bundles with Node and removes Bun from the child PATH.
 
