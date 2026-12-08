@@ -23,7 +23,7 @@ For a Bun-free listener, install its Node dependencies instead: from `automation
 
 ## Connect your group
 
-1. In the [Lark Developer Console](https://open.larksuite.com/app), create a custom app and add the **Bot** capability. Enable `im:message.group_at_msg:readonly` and `im:message:send_as_bot`.
+1. In the [Lark Developer Console](https://open.larksuite.com/app), create a custom app and add the **Bot** capability. Enable `im:message.group_at_msg:readonly`, `im:message:send_as_bot`, `im:resource` to download files and images, and `im:message.group_msg` to receive thread replies without a mention.
 2. Edit `~/.config/coffee-bean/lark.env`. Fill in `LARK_APP_ID`, `LARK_APP_SECRET`, and `COFFEE_LARK_CHAT_ID`. Find the chat ID in the group's **… → Settings**. Set `COFFEE_LARK_STATE` to a full, private path outside the checkout. For example, use the output of `echo "$HOME/.local/state/coffee-bean/lark-intake"`.
 3. Start the listener and leave this terminal open. Wait for `Listening for mentions in the configured Lark group.`
 
@@ -55,6 +55,14 @@ Set `COFFEE_LARK_GRILL_CONFIG` in `lark.env` to the **full path** of that JSON f
 | `model` | Set a Pi provider/model ID available on this host. The example uses `openai-codex/gpt-6.2-sol`. |
 
 Each model call receives the task, this interview's earlier replies and decisions, and the selected instructions. Tools and MCP are off. Team members can reply with option numbers or their own words, then send **確認需求** to save their own brief on the Board. Only the configured GitHub requester can file an issue from their own thread. If the model is unavailable, reply **重試** in the thread after service returns.
+
+## Send files and rich text
+
+Reply with rich text just as you would with text. In a request thread, the requester can attach `.eml`, `.txt`, `.md`, `.csv`, PDF, and images. The bot acknowledges each file; the next reply's interview reads the attachments. Images go to the model when it accepts images; other unsupported files are listed by name. Only the original requester's attachments count.
+
+Keep each file within 25 MB and each request within 20 attachments. The bot replies when a file cannot be processed. A file that cannot be downloaded or read is marked **Needs review (需检查)**; a file over a limit is listed as not processed. Originals stay on the host under `COFFEE_LARK_STATE/<group hash>/attachments/` and are never uploaded. The issue includes full extracted text, in comments when the body would exceed GitHub's limit.
+
+Install Poppler for PDF text extraction, for example with `brew install poppler`. Without `pdftotext`, PDFs are marked Needs review. Attachments in a thread linked to an existing issue feed the interview but are not posted to that issue.
 
 ## Connect GitHub and file an issue
 

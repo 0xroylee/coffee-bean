@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Data, Effect } from "effect";
+import type { createAttachments } from "./attachments.ts";
+import { transaction } from "../shared/sqlite.ts";
 import { run } from "../shared/process.ts";
 
 export type Tracker = {
@@ -11,6 +13,8 @@ export type Tracker = {
   find: (marker: string) => string | null | Promise<string | null>;
   create: (title: string, body: string) => string | Promise<string>;
   read?: (number: string) => Promise<IssueSnapshot>;
+  findComment?: (issueUrl: string, marker: string) => string | null | Promise<string | null>;
+  comment?: (issueUrl: string, body: string) => string | Promise<string>;
 };
 export type IssueSnapshot = { title: string; body: string; open: boolean };
 
@@ -43,6 +47,8 @@ type TaskRow = {
   summary_message_id: string | null;
   summary_key: string | null;
   url: string | null;
+  claimed: number;
+  attachment_section: string | null;
 };
 type ExistingIssue = { root: string; source_text: string | null };
 class GithubError extends Data.TaggedError("GithubError")<{ message: string; cause: unknown }> {}
@@ -106,8 +112,39 @@ export function githubTracker(
     if (!result.ok) throw result.error.cause;
     return result.value;
   }
+  function commentUrl(value: string, issue: string) {
+    const url = new URL(value);
+    if (url.origin + url.pathname !== issue || url.search || !/^#issuecomment-[0-9]+$/.test(url.hash)) throw new Error("Unexpected GitHub comment URL.");
+    return url.href;
+  }
+  function commentTarget(value: string) {
+    const issue = issueUrl(value);
+    if (value !== issue) throw new Error("Unexpected GitHub issue URL.");
+    return { issue, endpoint: `repos/${repo}/issues/${issue.split("/").at(-1)}/comments` };
+  }
   return {
     repo,
+    findComment(url, marker) {
+      const { issue, endpoint } = commentTarget(url);
+      const query = '.[] | select((.body // "") | contains(' + JSON.stringify(marker) + ')) | .html_url';
+      return execute(Effect.gen(function* () {
+        const output = yield* gh(["api", "--hostname", "github.com", "--paginate", endpoint, "--jq", query]);
+        const urls = output ? output.split(/\r?\n/) : [];
+        if (urls.length > 1) return yield* Effect.fail(failure(new Error("Multiple GitHub comments match this attachment.")));
+        if (!urls.length) return null;
+        return yield* Effect.try({ try: () => commentUrl(urls[0]!, issue), catch: failure });
+      }));
+    },
+    comment(url, body) {
+      const { issue, endpoint } = commentTarget(url);
+      return execute(Effect.scoped(Effect.gen(function* () {
+        const dir = yield* Effect.acquireRelease(Effect.tryPromise({ try: () => mkdtemp(join(tmpdir(), "coffee-bean-comment-")), catch: failure }), (path) => Effect.promise(() => rm(path, { recursive: true, force: true })));
+        const file = join(dir, "body.md");
+        yield* Effect.tryPromise({ try: () => writeFile(file, body, { mode: 0o600 }), catch: failure });
+        const output = yield* gh(["api", "--hostname", "github.com", "-X", "POST", endpoint, "-F", "body=@" + file, "--jq", ".html_url"]);
+        return yield* Effect.try({ try: () => commentUrl(output, issue), catch: failure });
+      })));
+    },
     read(number) {
       if (!/^[1-9]\d*$/.test(number)) throw new Error("Invalid GitHub issue number.");
       return execute(
@@ -191,6 +228,95 @@ export function githubTracker(
   };
 }
 
+const attachmentMarker = (namespace: string, root: string, part: number) =>
+  `<!-- coffee-bean-attachment ${createHash("sha256").update(JSON.stringify([namespace, root, part])).digest("hex")} -->`;
+const escapeName = (name: string) => name.replace(/[\x00-\x1f\x7f<>]/g, "_").replace(/[\\`*_{}\[\]()#+.!|~-]/g, "\\$&");
+function fenceFor(text: string) {
+  const longest = (text.match(/`+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
+  return "`".repeat(Math.max(3, longest + 1));
+}
+function fenced(name: string, text: string, suffix = "", fence = fenceFor(text)) {
+  return `### ${escapeName(name)}${suffix}\n\n${fence}\n${text}\n${fence}`;
+}
+function safeSlice(text: string, limit: number) {
+  let end = Math.min(limit, text.length);
+  if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1]!) && /[\uDC00-\uDFFF]/.test(text[end]!)) end--;
+  return text.slice(0, end);
+}
+
+function humanSize(size: number | null) {
+  if (size == null) return "unknown size";
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KiB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MiB`;
+}
+export function renderAttachments(data: ReturnType<ReturnType<typeof createAttachments>["render"]>, namespace: string, root: string, baseLength: number) {
+  if (!data.index.length) return { section: "", comments: [] as string[] };
+  const budget = 60_000;
+  const markerLength = attachmentMarker(namespace, root, 0).length;
+  const pieceLimit = budget - markerLength - 2;
+  const indexLines = data.index.map((item) => {
+    const path = item.path ?? "not kept";
+    const ticks = "`".repeat(Math.max(1, ...((path.match(/`+/g) ?? []).map((x) => x.length + 1))));
+    const line = (name: string) => {
+      const status = item.status.startsWith(item.name + " ") ? escapeName(name) + item.status.slice(item.name.length) : item.status;
+      return `- ${escapeName(name)} — ${item.type}, ${humanSize(item.size)}, ${status}, host path: ${ticks}${path}${ticks}`;
+    };
+    if (line(item.name).length <= pieceLimit) return line(item.name);
+    let low = 0, high = item.name.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (line(safeSlice(item.name, mid) + "…").length <= pieceLimit) low = mid; else high = mid - 1;
+    }
+    return line(safeSlice(item.name, low) + "…");
+  });
+  const index = indexLines.join("\n");
+  const blocks = data.texts.map(({ name, text }) => fenced(name, text));
+  const inline = [index, ...blocks].join("\n\n");
+  if (baseLength + "## Attachments\n\n".length + inline.length + 2 <= budget) return { section: inline, comments: [] as string[] };
+  const textPointer = `Full text of ${data.texts.length} attachments is in the comments below.`;
+  const indexInBody = baseLength + "## Attachments\n\n".length + index.length + 2 + textPointer.length + 2 <= budget;
+  const section = indexInBody ? `${index}\n\n${textPointer}` : `Attachment list (${data.index.length} files) and full text (${data.texts.length} attachments) are in the comments below.`;
+  const pieces: string[] = indexInBody ? [] : indexLines;
+  for (const { name, text } of data.texts) {
+    const headingName = name.length > 1000 ? safeSlice(name, 999) + "…" : name;
+    let fence = fenceFor(text);
+    // If backticks alone consume the budget, use a tilde fence; if both runs
+    // are enormous, bound each chunk and choose its own safe fence.
+    if (2 * fence.length + 2500 >= pieceLimit) {
+      const longestTilde = (text.match(/~+/g) ?? []).reduce((max, run) => Math.max(max, run.length), 0);
+      fence = "~".repeat(Math.max(3, longestTilde + 1));
+    }
+    const perChunkFence = 2 * fence.length + 2500 >= pieceLimit;
+    const full = perChunkFence ? "" : fenced(headingName, text, "", fence);
+    if (full && full.length <= pieceLimit) { pieces.push(full); continue; }
+    const digits = String(text.length + 1).length;
+    const headingLength = `### ${escapeName(headingName)} (part ${"9".repeat(digits)}/${"9".repeat(digits)})\n\n`.length;
+    const chunkSize = perChunkFence ? 10_000 : pieceLimit - headingLength - 2 * fence.length - 2;
+    const chunks: string[] = [];
+    for (let start = 0; start < text.length;) {
+      const chunk = safeSlice(text.slice(start), chunkSize);
+      chunks.push(chunk); start += chunk.length;
+    }
+    for (const [i, chunk] of chunks.entries()) {
+      const chunkFence = perChunkFence ? fenceFor(chunk) : fence;
+      pieces.push(fenced(headingName, chunk, ` (part ${i + 1}/${chunks.length})`, chunkFence));
+    }
+  }
+  const comments: string[] = [];
+  let current = "";
+  for (const piece of pieces) {
+    const marker = attachmentMarker(namespace, root, comments.length);
+    const next = current ? current + "\n\n" + piece : piece;
+    if (next.length + 2 + marker.length > budget) {
+      if (current) comments.push(current + "\n\n" + marker);
+      current = piece;
+    } else current = next;
+  }
+  if (current) comments.push(current + "\n\n" + attachmentMarker(namespace, root, comments.length));
+  return { section, comments };
+}
+
 export const isIssueConfirmation = (text: string) =>
   /^確認\s*[,，、]?\s*只建\s*issue[.。!！]?$/iu.test(text);
 
@@ -200,6 +326,8 @@ export function createIssueFlow(
   tracker: Tracker | undefined,
   requester: string | undefined,
   namespace: string,
+  attachments?: ReturnType<typeof createAttachments>,
+  now: () => number = Date.now,
 ) {
   db.exec(
     `CREATE TABLE IF NOT EXISTS github_intake (
@@ -210,6 +338,7 @@ export function createIssueFlow(
     CREATE TABLE IF NOT EXISTS github_existing_issues (
     root TEXT PRIMARY KEY, url TEXT NOT NULL COLLATE NOCASE UNIQUE, source_text TEXT);
     CREATE INDEX IF NOT EXISTS github_intake_by_url ON github_intake(url COLLATE NOCASE);
+    CREATE TABLE IF NOT EXISTS github_attachment_comments(root TEXT NOT NULL, part INTEGER NOT NULL, body TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, url TEXT, PRIMARY KEY(root,part));
     CREATE TABLE IF NOT EXISTS github_early_confirmations (
     root TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY(root,message_id));`,
   );
@@ -229,6 +358,8 @@ export function createIssueFlow(
   ) {
     db.exec("ALTER TABLE github_intake ADD COLUMN summary_message_id TEXT");
   }
+  if (!db.prepare("PRAGMA table_info(github_intake)").all().some((column) => column.name === "attachment_section")) db.exec("ALTER TABLE github_intake ADD COLUMN attachment_section TEXT");
+  if (!db.prepare("PRAGMA table_info(github_attachment_comments)").all().some((column) => column.name === "claimed_at")) db.exec("ALTER TABLE github_attachment_comments ADD COLUMN claimed_at INTEGER");
   const row = (root: string) =>
     db.prepare("SELECT * FROM github_intake WHERE root=?").get(root) as TaskRow | undefined;
   const existing = (root: string) =>
@@ -303,7 +434,7 @@ export function createIssueFlow(
     const marker = "<!-- coffee-bean-intake " + hash + " -->";
     return {
       marker,
-      body: [task.request, "", "## Acceptance", "", task.accepted, "", marker].join("\n"),
+      body: [task.request, "", "## Acceptance", "", task.accepted, "", ...(task.attachment_section ? ["## Attachments", "", task.attachment_section, ""] : []), marker].join("\n"),
     };
   }
   function matchesFiled(root: string, snapshot: IssueSnapshot) {
@@ -316,9 +447,22 @@ export function createIssueFlow(
   }
   function publish(root: string, event: string) {
     return Effect.gen(function* () {
-      const task = row(root);
+      let task = row(root);
       if (!task?.confirmed || !task.accepted || task.repo !== tracker!.repo) {
         throw new Error("Missing confirmed brief for this repository.");
+      }
+      if (!task.url && !task.claimed && attachments) {
+        yield* operation(() => attachments.settle(root));
+        const base = issueBody(root, { ...task, attachment_section: null }).body;
+        const rendered = renderAttachments(attachments.render(root), namespace, root, base.length);
+        yield* transaction(db, Effect.sync(() => {
+          const updated = db.prepare("UPDATE github_intake SET attachment_section=? WHERE root=? AND claimed=0 AND url IS NULL").run(rendered.section, root);
+          if (updated.changes) {
+            db.prepare("DELETE FROM github_attachment_comments WHERE root=?").run(root);
+            for (const [part, body] of rendered.comments.entries()) db.prepare("INSERT INTO github_attachment_comments(root,part,body) VALUES(?,?,?)").run(root, part, body);
+          }
+        })).pipe(Effect.mapError((error) => failure(error.cause)));
+        task = row(root)!;
       }
       const { marker, body } = issueBody(root, task);
       let url = task.url;
@@ -349,6 +493,25 @@ export function createIssueFlow(
           }
         }
         db.prepare("UPDATE github_intake SET url=? WHERE root=?").run(url, root);
+      }
+      const comments = db.prepare("SELECT part,body,claimed,url FROM github_attachment_comments WHERE root=? ORDER BY part").all(root) as Array<{ part: number; body: string; claimed: number; url: string | null }>;
+      if (comments.length && (!tracker!.findComment || !tracker!.comment)) return yield* Effect.fail(failure(new Error("GitHub comment operations unavailable.")));
+      for (const comment of comments) {
+        if (comment.url) continue;
+        const commentMarker = attachmentMarker(namespace, root, comment.part);
+        let found = yield* operation(() => tracker!.findComment!(url!, commentMarker));
+        if (!found) {
+          const time = now();
+          const claim = db.prepare("UPDATE github_attachment_comments SET claimed=1,claimed_at=? WHERE root=? AND part=? AND url IS NULL AND (claimed=0 OR claimed_at IS NULL OR claimed_at<=?)").run(time, root, comment.part, time - 60_000);
+          if (!claim.changes) return yield* Effect.fail(failure(new Error("GitHub comment is pending reconciliation.")));
+          const posted = yield* operation(() => tracker!.comment!(url!, comment.body)).pipe(Effect.match({ onFailure: (error) => ({ ok: false as const, error }), onSuccess: (value) => ({ ok: true as const, value }) }));
+          if (posted.ok) found = posted.value;
+          else {
+            found = yield* operation(() => tracker!.findComment!(url!, commentMarker));
+            if (!found) return yield* Effect.fail(posted.error);
+          }
+        }
+        db.prepare("UPDATE github_attachment_comments SET url=? WHERE root=? AND part=?").run(found, root, comment.part);
       }
       const receipt = yield* operation(() =>
         send(root, "github-link-" + event, "GitHub Issue 已建立：" + url),

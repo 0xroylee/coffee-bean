@@ -1,3 +1,4 @@
+import type { createAttachments } from "./attachments.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { Data, Effect } from "effect";
 import { transaction } from "../shared/sqlite.ts";
@@ -22,6 +23,8 @@ export type Grill = (input: {
   request: string;
   history: Array<{ answer: unknown; decision: unknown }>;
   answer: string | null;
+  attachments?: unknown[];
+  images?: string[];
 }) => Decision | Promise<Decision>;
 type Issues = ReturnType<typeof createIssueFlow>;
 class FlowError extends Data.TaggedError("FlowError")<{ message: string; cause: unknown }> {}
@@ -39,7 +42,7 @@ function questionsText(questions: Question[]) {
   ].join("\n\n");
 }
 
-export function createGrillFlow(db: DatabaseSync, send: Send, issues: Issues, grill?: Grill) {
+export function createGrillFlow(db: DatabaseSync, send: Send, issues: Issues, grill?: Grill, attachments?: ReturnType<typeof createAttachments>) {
   db.exec(`CREATE TABLE IF NOT EXISTS grill_threads(root TEXT PRIMARY KEY, request TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS grill_turns(
       root TEXT NOT NULL, id TEXT NOT NULL, stamp INTEGER NOT NULL, answer TEXT,
@@ -113,8 +116,11 @@ export function createGrillFlow(db: DatabaseSync, send: Send, issues: Issues, gr
             answer: prior.answer,
             decision: JSON.parse(prior.decision as string),
           }));
+        const model = attachments ? yield* operation(() => attachments.forModel(root)) : undefined;
         const attempt = yield* operation(() =>
-          grill!({ request: thread(root)!.request, history, answer: saved!.answer }),
+          grill!({ request: thread(root)!.request, history, answer: saved!.answer,
+            ...(model?.attachments.length ? { attachments: model.attachments } : {}),
+            ...(model?.images.length ? { images: model.images } : {}) }),
         ).pipe(
           Effect.match({
             onFailure: (error) => ({ ok: false as const, error }),

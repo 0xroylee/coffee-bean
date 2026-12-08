@@ -14,7 +14,7 @@ const stale: string[] = [];
 for (const [source, destination] of entries) {
   if (!source || !destination) continue;
   if (!existsSync(resolve(root, source))) { console.log(`Skipping missing ${source}`); continue; }
-  const result = await Bun.build({ entrypoints: [resolve(root, source)], target: "node", format: "esm", minify: false, splitting: false, sourcemap: "none", external: ["chat", "@chat-adapter/state-memory", "@larksuite/vercel-chat-adapter", "@vercel/board", "@vercel/board/*", ...builtinModules, ...builtinModules.map(name => `node:${name}`)] });
+  const result = await Bun.build({ entrypoints: [resolve(root, source)], target: "node", format: "esm", minify: false, splitting: false, sourcemap: "none", external: ["chat", "@chat-adapter/state-memory", "@larksuite/channel", "@larksuite/vercel-chat-adapter", "@vercel/board", "@vercel/board/*", ...builtinModules, ...builtinModules.map(name => `node:${name}`)] });
   if (!result.success || !result.outputs[0]) throw new Error(`Build failed: ${source}: ${result.logs.join("\n")}`);
   let contents = await result.outputs[0].text();
   const old = existsSync(resolve(root, destination)) ? readFileSync(resolve(root, destination), "utf8") : "";
