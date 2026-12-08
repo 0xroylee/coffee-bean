@@ -874,6 +874,14 @@ async function* bridgeCases() {
       "a busy thread must retain the next requester correction",
     );
     for (const result of results) assert.equal(result.status, "fulfilled");
+    const overlapTexts = remote
+      .filter((r) => r.path.endsWith("/" + overlapRoot + "/reply"))
+      .map((r) => JSON.parse(r.body.content).text);
+    assert.ok(overlapTexts.some((text) => text.includes(finalBrief)));
+    assert.ok(
+      !overlapTexts.includes("已收到，已把補充加進原本的需求。"),
+      "an answer that gets its own reply is not preceded by the generic receipt",
+    );
     const summaryId = (brief: string) => {
       const index = remote.findIndex(
         (r) =>
