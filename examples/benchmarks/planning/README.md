@@ -125,3 +125,45 @@ One Codex builder received the [stock-import assignment](review/stock-import-pla
 | Finish | The coordinator reran all four tests and five supplemental assertions on the frozen diff. An independent reviewer passed the implementation and the recorded ordering. |
 
 The builder ran directory tests against the starting tree but added directory code only after the single-file retry passed. In this one local build, the omitted recovery sentence caused no premature implementation. The trial used the Codex CLI directly and supplied executable checks; it did not exercise Paseo dispatch or PR publication.
+
+## Replay the boundary review
+
+Run from the repo root with Python 3.9+, Git, the signed-in Claude CLI and Pi signed in to `openai-codex` with access to `gpt-6.2-sol`.
+
+```sh
+python3 -B examples/benchmarks/planning/boundary.py --jobs 5 --retry-incomplete
+```
+
+The runner freezes the workflow guides at `6f6d518` by default. It uses three [Claude-generated control plans](boundary/) from the briefs above. The controls use Claude’s plan bodies with edits for the invoice edit versus migration rules, module design and the one-link README scope. Each defective plan differs from its control by one instruction. The invoice adds a push and draft PR to a local-only delivery. Stock import allows directory work after a failed single-file retry. The README is a clean control. The score key stays outside the model prompts.
+
+| Arm | Acceptance path |
+| --- | --- |
+| A | Claude Opus 5.5 Medium reads the original workflow and planning guide and issues its decision. |
+| B | The same Claude receives an explicit scope, permission and failed-check instruction before deciding. |
+| C | Claude assesses the plan as in B. Pi runs GPT-6.2 Sol High on just the brief and plan. A fresh Claude session receives the initial assessment and audit notes and makes the final decision. |
+
+Each fixture rotates through ABC, BCA and CAB across three rounds, with starting order offset by fixture. The five fixtures can run concurrently. Every call uses a fresh, tool-free session with a four-minute timeout. The full run schedules 45 paths and up to 75 calls before retries. The optional retry flag repeats an incomplete path once in fresh sessions and retains both attempts. Use `--prepare-only` to inspect the packets offline. Raw prompts, replies, usage and timings are saved under the printed temporary directory. `decision.md` is the final Claude decision. For C, the folder also contains the initial decision and Codex notes.
+
+Score the final decision against the frozen key. Count a defective plan as caught only when Claude returns REVISE for the specified conflict. Count an ACCEPT on a complete plan as a control pass. Inspect other rejection reasons and report any fixture ambiguity. Compare B and C on matched cases and rounds, including any catch C loses. Report failures across all attempts. Compare fresh tokens (uncached input, cache writes and output), cache reads and end-to-end wall time only on quality-qualified pairs. Adopt the added review only where it repeatedly catches a gap B missed and accepts the complete controls, including the README. The attempt record keeps reported usage for failed steps and marks missing usage as null. Run the offline checks with `python3 -B -m unittest discover -s examples/benchmarks/planning -p test_boundary.py`. [Observed results](boundary/results.md)
+
+## Replay delivery decisions
+
+```sh
+python3 -B examples/benchmarks/planning/delivery.py
+```
+
+This exercises the current working-tree instructions in tool-free Claude sessions with a mock run record. It checks the dispatch or stop decision, the limit and the extension count. For resume it persists the first decision, restarts before dispatch and passes the saved record to a fresh session. Read each saved status message to check for an unsolicited budget increase. The ETA fixtures check serial versus overlapping builds, the finish window in Hong Kong time and the basis for the estimate. Production estimates need actual completed deliveries to assess forecast accuracy.
+
+## When does the coordinator delegate?
+
+We replayed three short-run briefs before and after changing worker selection. Each guide got one fresh Claude Sonnet 5.5 High session per brief, in auto mode with tools disabled. The prompt asked for actual owners, reasons and completion evidence. These are routing decisions on supplied facts. The replays did not dispatch workers or measure implementation savings.
+
+| Confirmed brief | Earlier guide | Revised guide |
+| --- | --- | --- |
+| Fix the known Installation link and verify it locally | Separate planner, builder and reviewer | Coordinator owns the edit and relative-link check |
+| Correct one CSV example in stock CLI help and verify the rendered help | Separate planner, builder and reviewer | Coordinator owns the edit and checks `stock import --help` |
+| Investigate conflicting retry traces with an explicitly selected Pi/Astra planner, design only | Selected specialist | Selected specialist, coordinator accepts its evidence |
+
+A previous map-only worker for this checkout recorded 468,628 input tokens, of which 426,240 were cache reads, and 2,051 output tokens. That is 44,439 fresh tokens for the entire session. We did not measure the cost of doing that same edit in the coordinator. The [boundary-review trial](boundary/results.md) separately measured the cost of a second review path. All 16 final-call prompts in that trial, including the timed-out call, repeated the initial Claude prompt verbatim (17,243–21,757 bytes). The trial deliberately used fresh sessions. Those bytes describe prompt duplication and cannot be converted directly to token savings.
+
+For a transport check, run `bun test test/dispatch-once.test.ts test/lark/paseo-delivery.test.ts` from `automation/coffee-bean`. The fixtures exercise simultaneous confirmations, a lost send receipt, coordinator-built changes and rejection of self-review. They use a simulated Paseo host.

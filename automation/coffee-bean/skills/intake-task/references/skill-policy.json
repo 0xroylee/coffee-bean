@@ -24,6 +24,13 @@
         "init-agents": "skills/init-agents/SKILL.md"
       }
     },
+    "codex-capture": {
+      "installed": true,
+      "files": {
+        "capture-screenshot": "skills/capture-screenshot/SKILL.md",
+        "capture-demo-video": "skills/capture-demo-video/SKILL.md"
+      }
+    },
     "mattpocock": {
       "installed": true,
       "repository": "mattpocock/skills",
@@ -68,9 +75,13 @@
       "roles": ["planner", "reviewer"],
       "when": "The change creates or alters a module interface."
     },
-    "pr-review-with-screenshots": {
-      "roles": ["reviewer"],
-      "when": "The candidate changes visible UI or the request is a visual prototype review."
+    "capture-screenshot": {
+      "roles": ["coordinator", "builder", "fixer", "reviewer"],
+      "when": "On a Codex host with Capture, a still or matched pair demonstrates the visible acceptance criterion, or the requester asks for a screenshot."
+    },
+    "capture-demo-video": {
+      "roles": ["coordinator", "builder", "fixer", "reviewer"],
+      "when": "On a Codex host with Capture, motion, timing or an interaction sequence matters to acceptance, or the requester asks for a recording."
     },
     "review-skill": {
       "roles": ["reviewer"],

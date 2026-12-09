@@ -243,6 +243,15 @@ async function exerciseHandoff({ resumeLegacy }: { resumeLegacy: boolean }) {
       runId,
       prUrl: "https://github.com/owner/repo/pull/12",
     });
+    const releasePath = join(jobDir, "release.json");
+    const release = JSON.parse(readFileSync(releasePath, "utf8"));
+    writeFileSync(releasePath, JSON.stringify({ ...release, implementerRunId: runId }));
+    assert.equal((await restarted.advance(job)).state, "review-ready");
+    writeFileSync(releasePath, JSON.stringify({ ...release, implementerRunId: runId, reviewerRunId: runId }));
+    assert.equal((await restarted.advance(job)).state, "blocked");
+    writeFileSync(releasePath, JSON.stringify({ ...release, implementerRunId: release.reviewerRunId }));
+    assert.equal((await restarted.advance(job)).state, "blocked");
+    writeFileSync(releasePath, JSON.stringify(release));
     writeFileSync(join(home, "later-comment"), "x");
     assert.equal((await d.advance(job)).state, "review-ready");
     rmSync(join(home, "later-comment"));

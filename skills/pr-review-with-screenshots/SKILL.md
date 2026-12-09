@@ -1,6 +1,7 @@
 ---
 name: pr-review-with-screenshots
-description: Review a visible UI change or design prototype using screenshots of the affected user flows.
+description: Run the legacy screenshot review only when explicitly requested by name.
+disable-model-invocation: true
 ---
 
 # Review visible behavior

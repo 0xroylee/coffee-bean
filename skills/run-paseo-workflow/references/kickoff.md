@@ -91,30 +91,29 @@ on token/time exhaustion: A or B | parent tracking issue: <repo and number, if k
 ```
 
 - Apply the fixed [review limit](review.md#decide-and-act) separately to each unit. Record tokens and wall time separately.
-- A token budget counts **fresh tokens** only: uncached input plus output. Cache reads do not count toward the budget, because a session that sends one step per message rereads its whole context each step. Record cache reads anyway. (The owner's choice of 2026-12-08: 「改预算规则 A+B」, after cache reads made a unit look 30 times larger than its fresh usage.)
+- A token budget counts **fresh tokens** only: uncached input plus output. Cache reads do not count toward the budget, because later turns can reread context. Record cache reads anyway. (The owner's choice of 2026-12-08: 「改预算规则 A+B」, after cache reads made a unit look 30 times larger than its fresh usage.)
 - The default token estimate is 3M fresh tokens per unit, or about 10× the first implementation's fresh usage when that is known. For review-only work use the requested allowance, or estimate from a comparable review. Label estimates provisional.
-- If a token or time budget runs out first, use the following action. Use B for missing evidence or a changed candidate with no remaining review. Otherwise default to B unless the user authorized A. If unresolved findings already qualify for the sub-issue handoff under `review.md`, follow that handoff instead.
+- If unresolved findings already qualify for the sub-issue handoff under `review.md`, follow that handoff. Otherwise check the extension rule at token or time exhaustion. If the unit cannot continue, apply the recorded exhaustion action. Use B for missing evidence or a changed candidate with no remaining review. Otherwise default to B unless the user authorized A.
   - **A** — commit the last reviewed candidate as it is, open a **draft** PR whose body states the verdict and lists the open findings with locations and a suggested direction, post the same on the tracking issue, stop the unit.
   - **B** — commit nothing further, report the verdict and findings to the user, stop the unit.
-- Change a token or time budget only when the user names the unit and the new value, except for the one self-extension below. Record the change. The review limit still applies.
-- **Self-extension.** The coordinator can extend the token or time budget of a unit once, by at most 50% of the recorded value, without asking, when all of these are true:
-  1. A candidate of the unit passed the coordinator checks and has an independent review verdict.
-  2. The remaining work is one correction of the named findings and the remaining review round.
-  3. No open finding is P0 or P1, and the review limit is not reached.
+- **One extension per unit.** At token exhaustion the coordinator must add 50% of the original fresh-token allowance once if all conditions below hold. Do not ask the user to increase a token budget. At time exhaustion the coordinator can still extend the currently recorded time allowance by up to 50% under the same conditions. Either extension consumes the unit's one extension.
+  1. The run record shows no previous extension for this unit. The increase respects every user-specified hard cap.
+  2. A candidate passed the coordinator checks and has an independent review verdict.
+  3. Only one correction of named findings and its remaining review round are needed. No P0 or P1 finding is open.
 
-  Record the extension, the reason and the new value in the run record before the next dispatch, and report it in the next status line. If the extended budget runs out, apply the exhaustion action. A second extension needs the user's words.
-- Before each review or correction, tally completed implementer and reviewer sessions once by provider session ID (see `finish.md`). Record used and remaining fresh tokens and wall time under the unit's existing budget. Separate cache reads from fresh input and output. Reconcile missing usage against provider records. If still unavailable, record known usage and the gap; keep the wall-clock limit. For a hard token cap, dispatch only within a verified remaining allowance. On confirmed exhaustion apply the recorded action. Use the remaining allowance in the assignment. Sample live usage during normal status checks when available.
+  If any condition fails, another limit prevents dispatch, or the extended allowance runs out, apply the recorded exhaustion action. For an eligible extension, persist the unit, resource, original allowance, increase, new limit and reason before dispatch. Read that entry on resume and report the increase in the next status line. On exhaustion, report the verdict and outstanding work. Do not suggest a token increase or wait for a budget decision. Honor a new value if the user independently supplies one for a named unit. Keep the extension count and two-round review limit.
+- Before each review or correction, tally build and review usage once (see `finish.md`). Include direct build or fix turns from the coordinator session. Attribute only the turns for this unit. Record used and remaining fresh tokens and wall time under the unit's existing budget. Separate cache reads from fresh input and output. Reconcile missing usage against provider records. If still unavailable, record known usage and the gap; keep the wall-clock limit. For a hard token cap, dispatch only within a verified remaining allowance. On confirmed exhaustion follow the one-extension rule above before issuing the next assignment. Give the worker the remaining allowance. Sample live usage during normal status checks when available.
 - Post one status line when the unit starts review round 2 or crosses half its token budget.
 
 ## What the coordinator can do itself
 
 The rules are in `safety-boundaries.md` §1 and §2. Read them at kickoff and quote the user's authorizing words in the run record.
 
-At kickoff, list the project-specific commands the coordinator must run outside the worker sandbox, such as a dependency fetch, an isolated integration check or an authorized CI retry. Use the affected package's actual toolchain. If a new outside-sandbox command is needed, follow the authorization rule in §2.
+At kickoff, list the project-specific commands the coordinator must run outside the worker sandbox, such as a dependency fetch, an isolated integration check or an authorized CI retry. Use the affected package's actual toolchain. If a new outside-sandbox command is needed, follow the authorization rule in §2. A direct build uses the same implementation limits and evidence as a delegated one.
 
 ## Parallel units
 
-Parallel work needs disjoint files, a separate worktree per unit at the same recorded baseline (chosen under [Reuse worktrees](#reuse-worktrees)), and one owner per shared file. Start every ready unit within the worktree limit before waiting. When two units touch adjacent lines, finish both, then stack the later one on the earlier one with a merge commit (coordinator exception 2) and say "stacked on #N" in the PR. A guard whose baseline is keyed by file path is assembled last, on top of every file-moving unit.
+Parallel work needs disjoint files, a separate worktree per unit at the same recorded baseline (chosen under [Reuse worktrees](#reuse-worktrees)), and one owner per shared file. When two units touch adjacent lines, finish both, then stack the later one on the earlier one with an authorized merge commit and say "stacked on #N" in the PR. A guard whose baseline is keyed by file path is assembled last, on top of every file-moving unit.
 
 ## Consume the confirmed intake
 
@@ -122,4 +121,4 @@ Carry the source issue, confirmed outcome and scope, acceptance check, delivery 
 
 For a Coffee Bean handoff, record the confirmed settings file alongside the baseline. Read its model and effort overrides before selecting each role. Apply the existing launch gate and record the observed route. Fixes reuse the original build route. On resume read the recorded settings file.
 
-For a long run, record the Claude session ID when the requester agrees to the plan, when the coordinator dispatches the first authorized build, and at resume. Match all applicable entries to the original owner. For a design-only run, finish at the agreed plan. Use role defaults unless overridden. Record known budgets, the exhaustion action, authorized checks and publication permissions. Ask only about unresolved decisions that block the selected route. A material change to the agreed brief goes back to the requester; preserve completed stages that still apply.
+For a long run, record the Claude session ID when the requester agrees to the plan, when the coordinator starts the first authorized build, and at resume. Match all applicable entries to the original owner. For a design-only run, finish at the agreed plan. Use role defaults unless overridden. Record known budgets, the exhaustion action, authorized checks and publication permissions. Ask only about unresolved decisions that block the selected route. A material change to the agreed brief goes back to the requester; preserve completed stages that still apply.

@@ -4,7 +4,7 @@ Read this when a unit or the run ends.
 
 ## Accept and publish
 
-Accept completion only from the current attempt's report and evidence. Record the reviewed candidate identity and the verdict before archiving owned, idle workers (`PASEO archive <id>`). Stop only agents or servers this run started; keep workers when asked; preserve reports and screenshots. Do not delete workspaces, unrelated agents or the daemon. Leave each unit's worktree clean, with its commits pushed or saved in the run record, so that a later unit can [reuse it](kickoff.md#reuse-worktrees).
+Accept a direct unit from its recorded diff or artifact and current checks. For a delegated unit, match the worker's report and evidence to the current attempt. Record the candidate identity and any required verdict before archiving owned, idle workers (`PASEO archive <id>`). Stop only agents or servers this run started; keep workers when asked; preserve reports and screenshots. Do not delete workspaces, unrelated agents or the daemon. Leave each unit's worktree clean, with its commits pushed or saved in the run record, so that a later unit can [reuse it](kickoff.md#reuse-worktrees).
 
 Publication follows the authorization recorded at kickoff. Commit messages and PR bodies are English; the PR body states the review outcome as it is (`PASS`, or the exhaustion action's wording with the open findings), the checks run and by whom, what nobody verified, merge order for stacked branches, and any manual checks owed after landing. Never present a draft published under exhaustion action A as reviewed-and-passed.
 
@@ -45,4 +45,6 @@ For an explicit comparison of workflow variants, follow [Compare runs](compare-r
 
 For each unit give the verdict, blockers or evidence gaps, review rounds used, the rule behind each correction, checks and CI, any published PR, and next decision. For failed units include the child URL, parent link, replan and any pending tracker operation. Group related units when their outcomes match.
 
-Report actual usage by role and unit, with cache reads, fresh input, output and elapsed time. Record coordinator effort changes and deviations with reasons. Include merge order for a stack, a path map for a move, or stage status for an incomplete run when it helps the reader act.
+For an implementation run, compare the original delivery window with the actual finish and elapsed time from build start. Explain a miss using the recorded stages. If delivery stopped early, report the stopping point and time instead of a completed duration.
+
+When the coordinator also builds, attribute its build turns to that unit once and keep the remaining coordinator usage separate. Report actual usage by role and unit, with cache reads, fresh input, output and elapsed time. Record coordinator effort changes and deviations with reasons. Include merge order for a stack, a path map for a move, or stage status for an incomplete run when it helps the reader act.

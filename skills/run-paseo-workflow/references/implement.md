@@ -1,20 +1,12 @@
 # Implement
 
-Read this when writing an implementer assignment.
+Use this for authorized builds and corrections, including work the coordinator owns.
 
 ## Implementer assignment
 
-Give the implementer: the objective, the accepted plan text (including its `## Module design` section or N/A line) or the bounded unit, the exact workspace and baseline (commit hash or equivalent frozen revision), ownership (the files it may change and nothing else), acceptance criteria, authorized checks, the report contract. Use the authorized checks. Include the regression tests below for defect corrections. For other work, keep the project’s existing tests unless the brief or project calls for more. The implementer builds the interfaces the Module design names; a needed interface outside it goes in the report as a design question.
+The owner needs the unit's goal, why it matters, the workspace and baseline, file ownership, permissions and observable acceptance checks. Include the applicable module design and constraints, or point to their readable location in the accepted plan. Use the project’s existing tests unless the brief, project or [correction](#correction-assignment) calls for more. The implementer chooses the steps and reports a design question if a required interface falls outside the plan.
 
-Copy `safety-boundaries.md` §3 into the assignment's Rules section. Add the unit's own list of files that the implementer must not touch (sibling units' files, checker files that another unit owns).
-
-Codex implementers run in a workspace-write sandbox: no network, no local ports, no git writes, no writes outside the worktree. Therefore:
-
-- the report is delivered in the final message between `=====BEGIN IMPL REPORT <token>=====` / `=====END IMPL REPORT <token>=====` with a last line `STATUS: SUCCESS <token>` or `STATUS: FAILURE <token>`; extract it from the rollout (tolerate a truncated end marker);
-- send checks that require permissions the worker lacks to the coordinator, using the project commands authorized at kickoff; continue the remaining checks and report the gap;
-- the coordinator commits.
-
-For `gpt-6.1-terra`, send one ordered step per message, each with its own check, from the first assignment. Given a whole multi-file unit in one message, it often ends after reading with a FAILURE report and no edits. Treat such a report with no blocker as an early stop and resend that step to the same worker.
+A delegated implementer follows [the implementer boundaries](safety-boundaries.md#3-the-implementer). Give it the report token and any exclusions specific to the unit. A sandboxed worker returns its evidence between `=====BEGIN IMPL REPORT <token>=====` and `=====END IMPL REPORT <token>=====` with `STATUS: SUCCESS <token>` or `STATUS: FAILURE <token>`. Extract the report from the rollout if the closing marker is truncated. The coordinator handles authorized checks and Git operations outside the worker's permissions. For direct work the diff and check results go straight in the unit record.
 
 ## Correction assignment
 
@@ -32,12 +24,12 @@ Read the report and actual diff. If a build or acceptance check on the corrected
 
 ## Sync an existing product map
 
-When an implementation changes a mapped outcome, entry point, check or shared relationship, or introduces a user feature, the coordinator assigns one `feature-map-sync` worker before freeze. Give it the accepted feature IDs and intended outcomes, baseline, current worktree and ownership of the map only. Send a reported product regression through the ordinary blocker gate; a map rewrite cannot settle it. Missing required evidence follows the evidence gate. Wait for product writers to finish. Use the selected development route and launch gate in Paseo, with `create-product-feature-map` as the assignment when native worker profiles are unavailable. Charge the worker to the existing implementation budget. Recheck affected rows after corrections and review the map diff alongside the code. For parallel units sharing a map, assign one writer at integration. On review-only requests use read-only mode if map drift is relevant. A repository without a map opts in through a create request.
+The map must describe the reviewed candidate's affected outcomes, entry points, checks and relationships before freeze. The coordinator can sync the affected rows directly or assign the map alone to `feature-map-sync`. Use the [map evidence rules](../../create-product-feature-map/references/reconcile.md). A map edit cannot resolve a product regression. Keep map reviews read-only and give a shared map one writer at integration.
 
 ## Parallel units
 
-Give each unit its own worktree at the same recorded baseline, chosen under [Reuse worktrees](kickoff.md#reuse-worktrees), including relevant uncommitted inputs. Give shared files and integration one owner. Start all ready units before waiting; serialize when isolation or ownership cannot be established. Do not start from a remote default branch merely because it is the tool's default.
+Give each unit its own worktree at the same recorded baseline, chosen under [Reuse worktrees](kickoff.md#reuse-worktrees), including relevant uncommitted inputs. Give shared files and integration one owner. Parallel work is useful when independent units can finish without competing for files or evidence. Do not start from a remote default branch merely because it is the tool's default.
 
 ## Checkpoints
 
-After each coherent work batch and before handoff or compaction, have the worker report the attempt token, role, workspace/baseline, evidence, diff identity, remaining tasks, decisions, checks and owned running commands. For a Codex worker confined to the worktree, collect the checkpoint from its session and have the coordinator save it outside tracked source. Workers with permission to write the checkpoint path can replace it atomically.
+After each coherent work batch and before handoff or compaction, have the worker report the attempt token, role, workspace/baseline, evidence, diff identity, remaining tasks, decisions, checks and owned running commands. A direct owner records progress in the same run record. For a Codex worker confined to the worktree, collect its checkpoint from the session and save it outside tracked source. Workers with permission to write the checkpoint path can replace it atomically.

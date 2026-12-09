@@ -48,25 +48,28 @@ for (const runtime of [process.execPath, "node"]) {
   );
 
   test(
-    "late UI evidence adds one skill to this reviewer and stays local to its context",
+    "Codex Capture skills load on demand and the legacy review cannot enter a worker packet",
     { timeout: 30000 },
-    () => {
-      const need = ["reviewer", "--need", "pr-review-with-screenshots"];
-      const [skill] = selected(
-        ...need,
-        "--need",
-        "pr-review-with-screenshots",
-        "--from",
-        repoSkills,
-      );
-      assert.equal(skill.name, "pr-review-with-screenshots");
-      assert.ok(skill.instructions.includes("## Choose the captures"));
-      assert.deepEqual(
-        selected(...need, "--loaded", skill.name, "--from", "/missing-skill-root"),
-        [],
-      );
+    (t) => {
+      const root = scratch(t);
+      for (const name of ["capture-screenshot", "capture-demo-video"]) {
+        mkdirSync(join(root, name));
+        writeFileSync(join(root, name, "SKILL.md"), `fixture for ${name}`);
+        for (const role of ["coordinator", "builder", "fixer", "reviewer"]) {
+          const need = [role, "--need", name];
+          assert.ok(selected(...need).includes(name));
+          assert.ok(!selected(role).includes(name));
+        }
+        const need = ["reviewer", "--need", name];
+        const [skill] = selected(...need, "--need", name, "--from", root);
+        assert.equal(skill.name, name);
+        assert.equal(skill.path, join(root, name, "SKILL.md"));
+        assert.equal(skill.instructions, `fixture for ${name}`);
+        assert.deepEqual(selected(...need, "--loaded", name, "--from", "/missing"), []);
+        assert.notEqual(run(...need, "--from", "/missing").status, 0);
+      }
       assert.deepEqual(selected("reviewer"), []);
-      assert.deepEqual(selected(...need), [skill.name]);
+      assert.notEqual(run("reviewer", "--need", "pr-review-with-screenshots").status, 0);
     },
   );
 
@@ -159,8 +162,18 @@ for (const runtime of [process.execPath, "node"]) {
         installed,
       );
       for (const item of all) {
-        assert.ok(item.defaults.length || item.onDemand?.roles.length, item.name);
-        if (item.source !== "skill-mono") assert.match(item.url, /\/blob\/[0-9a-f]{40}\/.+\.md$/);
+        if (item.name === "pr-review-with-screenshots") {
+          assert.deepEqual(item.defaults, []);
+          assert.equal(item.onDemand, null);
+        } else {
+          assert.ok(item.defaults.length || item.onDemand?.roles.length, item.name);
+        }
+        if (item.source === "codex-capture") {
+          assert.equal(item.installedPath, `${item.name}/SKILL.md`);
+          assert.equal(item.url, undefined);
+        } else if (item.source !== "skill-mono") {
+          assert.match(item.url, /\/blob\/[0-9a-f]{40}\/.+\.md$/);
+        }
       }
       assert.ok(
         all.find(

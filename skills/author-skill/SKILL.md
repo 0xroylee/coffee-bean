@@ -11,7 +11,7 @@ Start with a real request, the result the user should receive, and a similar req
 
 - Give the skill a stable name and a short description that distinguishes its trigger in the catalog. For example, “Document a confirmed incident in the bug FAQ” identifies a write action. “Help with bugs” would also match diagnosis and repair.
 - Keep the common decisions in `SKILL.md`. If routes need different material, link each reference where that route begins and say when to open it. Put repeatable mechanical work in a script when it improves reliability.
-- Specify the result, the evidence that establishes completion, and where authority changes. Let the agent choose routine steps and recover from in-scope failures. Retain exact sequences for real dependencies, such as reconciling a pending write before retrying it.
+- State who needs the outcome, why it matters, and what observation proves it is complete. Let the agent choose the method and whether a subagent would help. Specify an order only where changing it would break a dependency, such as retrying a write before reconciling its receipt.
 - Write for the hosts and models that use the skill. Keep a host-specific command or a model-specific workaround with the step that needs it. Link the owner of a shared rule.
 
 ## Verify the change

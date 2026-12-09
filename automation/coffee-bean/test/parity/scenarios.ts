@@ -78,7 +78,7 @@ export const scenarios: Scenario[] = [
   { id: "scope-catalog", entry: scope, args: ["--catalog"] },
   { id: "scope-intake", entry: scope, args: ["intake"] },
   { id: "scope-builder", entry: scope, args: ["builder"] },
-  { id: "scope-need", entry: scope, args: ["reviewer", "--need", "pr-review-with-screenshots"] },
+  { id: "scope-need", entry: scope, args: ["reviewer", "--need", "capture-screenshot"] },
   { id: "scope-loaded", entry: scope, args: ["builder", "--need", "author-skill", "--loaded", "author-skill"] },
   { id: "scope-from-missing", entry: scope, args: ["intake", "--from", "/missing-skill-root"] },
   { id: "scope-unknown-role", entry: scope, args: ["unknown"] },

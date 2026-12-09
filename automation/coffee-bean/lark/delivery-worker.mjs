@@ -3104,7 +3104,7 @@ Follow all required check IDs and role model/effort overrides pinned in ` + sett
             runId
           };
         }
-        if (!/^[0-9a-f]{40}$/.test(release.sha) || typeof release.reviewerRunId !== "string" || typeof release.implementerRunId !== "string" || !release.implementerRunId || release.reviewerRunId === release.implementerRunId || release.reviewerRunId === runId || release.implementerRunId === runId) {
+        if (!/^[0-9a-f]{40}$/.test(release.sha) || typeof release.reviewerRunId !== "string" || typeof release.implementerRunId !== "string" || !release.implementerRunId || release.reviewerRunId === release.implementerRunId || release.reviewerRunId === runId) {
           return {
             state: "blocked",
             reason: "Independent review identity is missing.",
@@ -3124,7 +3124,7 @@ Follow all required check IDs and role model/effort overrides pinned in ` + sett
           const title = actor.Name ?? actor.name ?? actor.title ?? "";
           const actualId = actor.Id ?? actor.id ?? actor.agentId;
           const roleSettings = settings.models[role] ?? {};
-          if (actualId !== id || resolve2(actor.Cwd ?? actor.cwd ?? "") !== checkout || !namePattern.test(title) || roleSettings.model && (actor.Model ?? actor.model) !== roleSettings.model || roleSettings.effort && (actor.Thinking ?? actor.thinking ?? actor.thinkingOptionId) !== roleSettings.effort) {
+          if (actualId !== id || resolve2(actor.Cwd ?? actor.cwd ?? "") !== checkout || id !== runId && !namePattern.test(title) || roleSettings.model && (actor.Model ?? actor.model) !== roleSettings.model || roleSettings.effort && (actor.Thinking ?? actor.thinking ?? actor.thinkingOptionId) !== roleSettings.effort) {
             return {
               state: "blocked",
               reason: "Worker identity, workspace or role could not be verified.",

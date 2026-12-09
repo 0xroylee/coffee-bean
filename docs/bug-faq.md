@@ -19,3 +19,9 @@ Run the [acceptance check](../automation/coffee-bean/skills/intake-task/referenc
 ## Why does review-context fail on Bun when a snapshot includes an untracked file?
 
 On Bun 1.4.4 at revision `9031dde`, the first case in `bun test ./tests/review-context.test.mjs` fails with `entry.isDirectory is not a function`. Reading raw filename bytes together with `withFileTypes` returned entries without directory methods. The [archive reader](../skills/run-paseo-workflow/scripts/review-context.mjs) now reads the raw names, checks UTF-8, and uses `lstatSync` to identify each file type. Run the [snapshot regression suite](../tests/review-context.test.mjs) under both Bun and Node.
+
+## Why did Lark reject a reviewed PR when the coordinator wrote the change?
+
+At `6f6d518`, set `implementerRunId` to the recorded coordinator ID in a valid Lark release fixture. With a separate reviewer, a passing report on the exact tree and passing receipts, delivery still returned `blocked`. The verifier rejected the coordinator as a writer before checking the independent review.
+
+The [release verifier](../automation/coffee-bean/src/lark/paseo-delivery.ts) recognizes the claimed coordinator by ID and checks its workspace and pinned build settings. A separate builder still needs the build role. Run `bun test test/lark/paseo-delivery.test.ts` from `automation/coffee-bean`. The [release fixture](../automation/coffee-bean/test/lark/paseo-delivery.test.ts) accepts both writer routes and rejects a writer presented as the independent reviewer.

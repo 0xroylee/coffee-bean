@@ -107,11 +107,12 @@ Run `bun run bench` from `automation/coffee-bean` to [benchmark managed delivery
 
 ## Worker context
 
-Edit the [skill allowlist](skills/intake-task/references/skill-policy.json) to change which skills a role reads by default and which task conditions add others. Intake reads `intake-task`, the coordinator reads `run-paseo-workflow`, and a map worker reads `create-product-feature-map`. Ordinary planner, builder, fixer and reviewer assignments start with zero additional skill bodies. For example, a visual change adds `pr-review-with-screenshots` only to the reviewer.
+Edit the [skill allowlist](skills/intake-task/references/skill-policy.json) to change which skills a role reads by default and which task conditions add others. Intake reads `intake-task`, the coordinator reads `run-paseo-workflow`, and a map worker reads `create-product-feature-map`. Ordinary planner, builder, fixer and reviewer assignments start with zero additional skill bodies. For visual acceptance, the Codex session with access to the app uses the installed Capture plugin. Select a screenshot for a static result or a recording for motion. Pass the artifact to the reviewer. [Visual evidence and missing captures](../../skills/run-paseo-workflow/references/review.md#visible-ui-captures)
 
 | Allowlisted source | Entries |
 | --- | --- |
-| This repo and its installed skills | `intake-task`, `run-paseo-workflow`, `create-product-feature-map`, `design-automation-flow`, `pr-review-with-screenshots`, `label-pr-by-area` (PR labeling), `bug-faq`, `author-skill` (skill creation or edits), `review-skill` (explicit skill review), `init-agents` (explicit setup) |
+| This repo and its installed skills | `intake-task`, `run-paseo-workflow`, `create-product-feature-map`, `design-automation-flow`, `label-pr-by-area` (PR labeling), `bug-faq`, `author-skill` (skill creation or edits), `review-skill` (explicit skill review), `init-agents` (explicit setup) |
+| Codex Capture plugin on the evidence host | `capture-screenshot`, `capture-demo-video`. When resolving files with `--from`, supply the installed Capture plugin’s `skills` directory. |
 | [Matt Pocock’s skills](https://github.com/mattpocock/skills/tree/fe3b143d813e0d9f0b22531e4e4c5f239745d643/skills), trusted local copies or pinned upstream | `grilling`, `codebase-design` |
 | [Cursor pstack](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack), pinned checkout or remote file | `pstack-never-block-on-the-human`, `pstack-idempotency`, `pstack-prototype` (playbook), `pstack-statechart`, `pstack-blast-radius`, `pstack-benchmark-checklist` (explicit comparison) |
 

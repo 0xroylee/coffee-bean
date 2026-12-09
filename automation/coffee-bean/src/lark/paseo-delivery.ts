@@ -748,8 +748,7 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
           typeof release.implementerRunId !== "string" ||
           !release.implementerRunId ||
           release.reviewerRunId === release.implementerRunId ||
-          release.reviewerRunId === runId ||
-          release.implementerRunId === runId
+          release.reviewerRunId === runId
         ) {
           return {
             state: "blocked",
@@ -773,7 +772,7 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
           if (
             actualId !== id ||
             resolve(actor.Cwd ?? actor.cwd ?? "") !== checkout ||
-            !namePattern.test(title) ||
+            (id !== runId && !namePattern.test(title)) ||
             (roleSettings.model && (actor.Model ?? actor.model) !== roleSettings.model) ||
             (roleSettings.effort &&
               (actor.Thinking ?? actor.thinking ?? actor.thinkingOptionId) !== roleSettings.effort)

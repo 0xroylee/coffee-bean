@@ -40,10 +40,10 @@ def snapshot(ref, brief):
     return revision, "\n".join([INSTRUCTION, *guides, "Confirmed brief", brief])
 
 
-def run(prompt, folder):
+def run(prompt, folder, permission_mode="plan"):
     folder.mkdir()
     command = [
-        "claude", "-p", "--model", MODEL, "--effort", "medium", "--permission-mode", "plan",
+        "claude", "-p", "--model", MODEL, "--effort", "medium", "--permission-mode", permission_mode,
         "--tools", "", "--strict-mcp-config", "--setting-sources", "",
         "--no-session-persistence", "--output-format", "json",
     ]

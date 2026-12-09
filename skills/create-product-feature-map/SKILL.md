@@ -7,7 +7,7 @@ description: Create, look up, review or sync a product feature map linking user 
 
 Work in the requested product checkout. Reuse its canonical map, terminology, layout and IDs. For a creation request with no existing map, write `docs/feature-map.md` and link any technical feature index.
 
-**Create** inventories the requested product or area. **Review** reports drift without edits. **Sync** applies verified map changes. A lookup for planning reads only the matching rows and follows their evidence. The `feature-map-sync` worker handles reviews and syncs.
+**Create** inventories the requested product or area. **Review** reports drift without edits. **Sync** applies verified map changes. A lookup for planning reads only the matching rows and follows their evidence. For a delegated review or sync, the `feature-map-sync` worker uses the same evidence rules.
 
 ## Write one row per user outcome
 

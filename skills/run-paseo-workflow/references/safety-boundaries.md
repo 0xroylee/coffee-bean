@@ -1,13 +1,13 @@
 # Safety and boundary rules
 
-This file is the single source for every boundary statement in this workflow. Copy the relevant section into the Workspace, Ownership or Rules section of an assignment. Do not paraphrase it there. The text follows `ste-rules.md`.
+This file is the single source for every boundary statement in this workflow. Give the worker the relevant section by readable path and heading. If the source is inaccessible, include the exact section once. The text follows `ste-rules.md`.
 
 ## Glossary
 
 | Term | Meaning |
 | --- | --- |
 | user | the person who invoked the workflow and owns the repository decisions |
-| coordinator | the agent that runs this workflow and dispatches workers |
+| coordinator | the agent responsible for the run and its evidence |
 | worker | a planner, an implementer or a reviewer started by the coordinator |
 | candidate | the files or artifact under review, compared with the unit's recorded baseline |
 | frozen candidate | a candidate with a recorded content identity, under review |
@@ -32,13 +32,9 @@ This file is the single source for every boundary statement in this workflow. Co
 
 ## 2. The coordinator
 
-1. The coordinator does not change a candidate. Three exceptions exist; see item 2.
-2. The coordinator can make only these three changes:
-   - one line of build or tool configuration that a check needs;
-   - the conflicting hunks of a merge that stacks one reviewed branch on another;
-   - one line of documentation that a passed review named as a note.
-   Record each change in the run record. Name each change to the next reviewer.
-3. Every other change, including a one-word correction, goes to a fresh implementer.
+1. The coordinator can implement an authorized change within the unit's ownership and budget. Apply the implementer limits in §3 to candidate edits.
+2. Record the writer and checks for the current candidate. A writer cannot give its own work an independent verdict.
+3. If a worker owns the unit, reconcile that assignment before changing writers.
 4. The coordinator runs outside the sandbox only the commands listed at kickoff. If a new command is needed, ask the user first.
 5. CAUTION: Do not send an assignment to a worker before its route is verified. Do not send a second assignment to a worker that has not finished.
 6. Do not read a file that matches `.env*`, except `.env.sample`. Do not print a secret.
@@ -82,8 +78,8 @@ This file is the single source for every boundary statement in this workflow. Co
 ## 6. Budgets
 
 1. Every unit has a budget line in the run record before its first implementer starts.
-2. The user can change the token or time budget for a named unit. The coordinator can extend it once by the self-extension rule in `kickoff.md`. A token budget counts fresh tokens (uncached input and output), not cache reads. Each unit permits at most two review rounds. The first independent review counts as round 1.
-3. CAUTION: Stop implementation when the token or time budget is spent. Use the resource exhaustion action unless the failed unit already qualifies for the sub-issue handoff.
+2. Count uncached input and output against the token budget. Exclude cache reads. Each unit permits at most two review rounds. Count the first independent review as round 1.
+3. CAUTION: At resource exhaustion, check the [one-extension rule](kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts) before dispatch. Apply the required token increase once per eligible unit. Do not ask the user for more tokens. If the unit cannot continue, apply the recorded exhaustion action or the applicable sub-issue handoff.
 4. Stop the unit if a check or review confirms the same rule fails again after a correction. Stop the unit for any confirmed blocker in round 2. Follow the sub-issue and replan procedure in `review.md`. Do not implement the new plan without the user's words.
 
 ## 7. Publication
