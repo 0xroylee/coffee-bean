@@ -56,6 +56,13 @@ for host in codex claude; do
         claude) dest_root=${CLAUDE_CONFIG_DIR:-"$HOME/.claude"} ;;
     esac
     mkdir -p "$dest_root/skills" "$dest_root/agents"
+    retired_skill=pr-review-with-screenshots
+    retired_link=$dest_root/skills/$retired_skill
+    if [ ! -e "$repo/skills/$retired_skill" ] && [ -L "$retired_link" ] &&
+        [ "$(readlink "$retired_link")" = "$repo/skills/$retired_skill" ]; then
+        rm "$retired_link"
+        echo "Removed retired skill link: $retired_link"
+    fi
     for src in "$repo"/skills/*; do
         [ -f "$src/SKILL.md" ] && link_entry "$src" "$dest_root/skills/${src##*/}"
     done

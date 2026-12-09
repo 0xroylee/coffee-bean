@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -79,4 +79,17 @@ test('single-host update keeps host selection and stops before linking if Git ca
   assert.notEqual(blocked.status, 0);
   assert.equal(readFileSync(join(f.clone, 'skills/one/SKILL.md'), 'utf8'), 'my local edit');
   assert.equal(existsSync(f.env.CLAUDE_CONFIG_DIR), false);
+});
+
+test('removes the retired skill link owned by this checkout and preserves a foreign link', t => {
+  const f = fixture(t);
+  const name = 'pr-review-with-screenshots';
+  const codexLink = join(f.env.CODEX_HOME, 'skills', name);
+  const claudeLink = join(f.env.CLAUDE_CONFIG_DIR, 'skills', name);
+  assert.equal(f.run().status, 0);
+  symlinkSync(join(realpathSync(f.clone), 'skills', name), codexLink);
+  symlinkSync(join(f.upstream, 'skills', name), claudeLink);
+  assert.equal(f.run().status, 0);
+  assert.equal(lstatSync(codexLink, { throwIfNoEntry: false }), undefined);
+  assert.ok(lstatSync(claudeLink).isSymbolicLink());
 });

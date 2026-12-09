@@ -1,5 +1,0 @@
-interface:
-  display_name: "Legacy screenshot review"
-  short_description: "Run the original screenshot review on explicit request"
-policy:
-  allow_implicit_invocation: false

@@ -1,7 +1,6 @@
 {
   "skillOverrides": {
     "run-paseo-workflow": "user-invocable-only",
-    "pr-review-with-screenshots": "user-invocable-only",
     "review-skill": "user-invocable-only",
     "init-agents": "user-invocable-only"
   }

@@ -48,7 +48,7 @@ for (const runtime of [process.execPath, "node"]) {
   );
 
   test(
-    "Codex Capture skills load on demand and the legacy review cannot enter a worker packet",
+    "Codex Capture provides screenshots and video on demand",
     { timeout: 30000 },
     (t) => {
       const root = scratch(t);
@@ -162,12 +162,7 @@ for (const runtime of [process.execPath, "node"]) {
         installed,
       );
       for (const item of all) {
-        if (item.name === "pr-review-with-screenshots") {
-          assert.deepEqual(item.defaults, []);
-          assert.equal(item.onDemand, null);
-        } else {
-          assert.ok(item.defaults.length || item.onDemand?.roles.length, item.name);
-        }
+        assert.ok(item.defaults.length || item.onDemand?.roles.length, item.name);
         if (item.source === "codex-capture") {
           assert.equal(item.installedPath, `${item.name}/SKILL.md`);
           assert.equal(item.url, undefined);
