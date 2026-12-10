@@ -1,8 +1,9 @@
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createInterface} from 'node:readline/promises';
 import {parseArgs} from 'node:util';
 
 const checkout = fileURLToPath(new URL('../', import.meta.url));
@@ -45,12 +46,40 @@ function updateMap(project) {
   }
 }
 
-function setup() {
+function initAgents(project) {
+  const prompt = [
+    'Use $init-agents. Read its SKILL.md from ' + join(checkout, 'skills/init-agents/SKILL.md') + '.',
+    'Create the repository instruction files if missing; otherwise enhance them in place and preserve existing instructions and wording.',
+    'Only edit AGENTS.md and CLAUDE.md files. Do not commit or push.',
+  ].join('\n');
+  run('codex', ['exec', '--ephemeral', '--sandbox', 'workspace-write', '--skip-git-repo-check', '--cd', project, prompt], project);
+  const file = join(project, 'AGENTS.md');
+  if (!existsSync(file) || !readFileSync(file, 'utf8').trim()) throw new Error('init-agents did not leave a non-empty AGENTS.md.');
+  console.log(`Instruction files: ${file}`);
+}
+
+async function offerInitAgents(project, requested) {
+  const exists = existsSync(join(project, 'AGENTS.md'));
+  let yes = requested;
+  if (!requested && process.stdin.isTTY && process.stdout.isTTY) {
+    const rl = createInterface({input: process.stdin, output: process.stdout});
+    try {
+      const answer = await rl.question(exists ? 'Enhance the existing AGENTS.md with init-agents? [y/N] ' : 'Create AGENTS.md with init-agents? [y/N] ');
+      yes = /^(y|yes)$/i.test(answer.trim());
+    } finally { rl.close(); }
+  } else if (!requested) {
+    console.log(exists ? 'Instruction files: AGENTS.md found. Ask for init-agents to enhance it.'
+      : 'Instruction files: no AGENTS.md yet. Ask for init-agents to create it.');
+  }
+  if (yes) initAgents(project);
+}
+
+async function setup() {
   const {values, positionals} = parseArgs({allowPositionals: true, options: {
-    'backup-existing': {type: 'boolean'}, help: {type: 'boolean', short: 'h'},
+    'backup-existing': {type: 'boolean'}, 'init-agents': {type: 'boolean'}, help: {type: 'boolean', short: 'h'},
   }});
   if (values.help || positionals.length > 1) {
-    console.log('Usage: node scripts/setup-project.mjs [--backup-existing] [PROJECT_DIRECTORY]');
+    console.log('Usage: node scripts/setup-project.mjs [--backup-existing] [--init-agents] [PROJECT_DIRECTORY]');
     if (!values.help) process.exitCode = 2;
     return;
   }
@@ -63,9 +92,10 @@ function setup() {
   const options = values['backup-existing'] ? ['--backup-existing'] : [];
   run(join(checkout, 'scripts/install-skills.sh'), ['all', ...options], project);
   updateMap(project);
+  await offerInitAgents(project, values['init-agents']);
 }
 
-try { setup(); } catch (error) {
+try { await setup(); } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
 }
