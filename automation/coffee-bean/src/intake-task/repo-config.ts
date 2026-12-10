@@ -3,6 +3,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Data, Effect } from "effect";
 import { pinSync } from "../shared/files.ts";
 import { exec } from "../shared/process.ts";
+import { isPreset, presetRoutes } from "./blueprint-routes.ts";
 import { runLegacy } from "./compat.ts";
 import { intakeSkillDir } from "./resources.ts";
 
@@ -20,6 +21,7 @@ type Rule = {
 type Schema = Rule & { $defs: { role: Rule }; properties: Record<string, Rule> };
 type Settings = {
   schemaVersion?: number;
+  preset?: string;
   requiredChecks?: string[];
   models?: Record<string, Record<string, string>>;
 };
@@ -90,13 +92,28 @@ function git(repo: string, ...args: string[]) {
     Effect.mapError((error) => io(error.cause ?? error)),
   );
 }
+function readSchema(): Schema {
+  return JSON.parse(readFileSync(join(intakeSkillDir(), "references/repo-config.schema.json"), "utf8"));
+}
+
+export function blueprintConfig(contents: string): Settings {
+  const config = JSON.parse(contents);
+  const schema = readSchema();
+  validate(config, schema, configPath, schema);
+  return config;
+}
+
+export function configuredRoutes(config: Settings, models = config.models ?? {}) {
+  if (isPreset(config.preset)) return presetRoutes(config.preset, models);
+  if (Object.values(models).some(({ harness, provider }) => harness || provider))
+    throw new Error("Choose a blueprint preset before setting a role harness or provider.");
+  return undefined;
+}
+
 export const resolveConfigEffect = (repo: string, base: string, task: Task, runGit = git) =>
   Effect.gen(function* () {
     const schema = yield* Effect.try({
-      try: () =>
-        JSON.parse(
-          readFileSync(join(intakeSkillDir(), "references/repo-config.schema.json"), "utf8"),
-        ) as Schema,
+      try: readSchema,
       catch: io,
     });
     if (
@@ -150,8 +167,10 @@ export const resolveConfigEffect = (repo: string, base: string, task: Task, runG
     const models = { ...config.models };
     for (const [role, settings] of Object.entries(task.models ?? {}))
       models[role] = { ...models[role], ...settings };
+    const routes = yield* Effect.try({ try: () => configuredRoutes(config, models), catch: invalid });
     return {
       schemaVersion: 1,
+      ...(routes ? { preset: config.preset, routes } : {}),
       baseline_commit: base,
       config_blob: blob,
       required_checks: [...new Set([...(config.requiredChecks ?? []), ...task.requiredChecks])],
@@ -205,3 +224,17 @@ export const repoRootEffect = (repo: string) =>
     const root = yield* git(repo, "rev-parse", "--show-toplevel");
     return yield* Effect.try({ try: () => realpathSync(root), catch: io });
   });
+
+export function checkoutSettings(checkout: string) {
+  return runLegacy(Effect.gen(function* () {
+    const root = yield* repoRootEffect(checkout).pipe(
+      Effect.catchTag("ConfigIO", () => Effect.succeed(undefined)),
+    );
+    if (!root) return undefined;
+    const baseline = yield* git(root, "rev-parse", "--verify", "HEAD").pipe(
+      Effect.catchTag("ConfigIO", () => Effect.succeed(undefined)),
+    );
+    if (!baseline) return undefined;
+    return yield* resolveConfigEffect(root, baseline, { requiredChecks: [] });
+  }));
+}

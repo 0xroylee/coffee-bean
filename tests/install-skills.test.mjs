@@ -18,7 +18,7 @@ function fixture(t) {
   const tools = join(dir, 'tools');
   mkdirSync(tools);
   symlinkSync(process.execPath, join(tools, 'node'));
-  const env = { ...process.env, HOME: home, PATH: [bin, tools, '/usr/bin', '/bin'].join(':'), CODEX_HOME: join(dir, 'codex'), CLAUDE_CONFIG_DIR: join(dir, 'claude') };
+  const env = { ...process.env, HOME: home, PATH: [bin, tools, '/usr/bin', '/bin'].join(':'), CODEX_HOME: join(dir, 'codex'), CLAUDE_CONFIG_DIR: join(dir, 'claude'), PI_CODING_AGENT_DIR: join(dir, 'pi') };
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: 'pipe' });
   git(dir, 'init', '--quiet', '-b', 'main', upstream);
   function write(relative, contents) {
@@ -64,6 +64,20 @@ test('installed command updates its own checkout from another repository', t => 
   assert.deepEqual(f.git(f.clone, 'rev-parse', 'HEAD'), f.git(f.upstream, 'rev-parse', 'HEAD'));
 });
 
+test('Pi install and update link skills only into the selected Pi profile', t => {
+  const f = fixture(t);
+  const installed = f.run('pi');
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.ok(existsSync(join(f.env.PI_CODING_AGENT_DIR, 'skills/one/SKILL.md')));
+  assert.equal(existsSync(f.env.CODEX_HOME), false);
+  assert.equal(existsSync(f.env.CLAUDE_CONFIG_DIR), false);
+  f.write('skills/two/SKILL.md', 'updated');
+  f.commit('Update Pi skills');
+  const updated = spawnSync('bean', ['update', 'pi'], { cwd: f.dir, env: f.env, encoding: 'utf8' });
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.ok(existsSync(join(f.env.PI_CODING_AGENT_DIR, 'skills/two/SKILL.md')));
+});
+
 test('installer explains PATH setup and preserves a foreign command', t => {
   const f = fixture(t);
   const outsidePath = { ...f.env, PATH: '/usr/bin:/bin' };
@@ -85,6 +99,12 @@ test('installed board uses the caller directory for relative paths', t => {
   mkdirSync(join(pkg, 'workers'), { recursive: true });
   for (const bundle of ['lark/board.mjs', 'workers/job.mjs']) {
     copyFileSync(join(project, 'automation/coffee-bean', bundle), join(pkg, bundle));
+  }
+  const intake = 'skills/intake-task';
+  mkdirSync(join(pkg, intake, 'scripts'), { recursive: true });
+  mkdirSync(join(pkg, intake, 'references'));
+  for (const file of ['scripts/repo-config.mjs', 'references/repo-config.schema.json', 'references/skill-policy.json']) {
+    copyFileSync(join(project, 'automation/coffee-bean', intake, file), join(pkg, intake, file));
   }
   writeFileSync(join(pkg, '.node-runtime'), f.git(f.clone, 'rev-parse', 'HEAD').toString() + 'lark/board.mjs\nworkers/job.mjs\n');
   mkdirSync(join(pkg, 'scripts'));
@@ -108,6 +128,34 @@ test('installed board uses the caller directory for relative paths', t => {
     assert.equal(actual.stdout, direct.stdout);
     assert.match(actual.stdout, flags.length ? /Caller blueprint/ : /Blueprint only/);
   }
+  f.git(caller, 'init', '-q');
+  const initialized = run('bean', ['blueprint', 'init', '--preset', 'pi']);
+  assert.equal(initialized.status, 0, initialized.stderr);
+  const preview = run('bean', ['blueprint', 'show', '--json']);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(JSON.parse(preview.stdout).roles.find(role => role.role === 'build').harness, 'pi');
+  const custom = join(caller, '.coffee-bean', 'blueprint.yaml');
+  const onboard = run('bean', ['onboard', '--preset', 'mixed']);
+  assert.equal(onboard.status, 0, onboard.stderr);
+  const seeded = readFileSync(custom, 'utf8');
+  assert.match(seeded, /First blocker/);
+  const mixed = run('bean', ['blueprint', 'show', '--json']);
+  assert.equal(mixed.status, 0, mixed.stderr);
+  const routes = JSON.parse(mixed.stdout).roles;
+  assert.deepEqual(routes.filter(({role}) => ['coordinator', 'build', 'review'].includes(role)).map(({harness}) => harness), ['claude', 'codex', 'codex']);
+  const saved = join(caller, '.coffee-bean', 'config.json');
+  const settings = JSON.parse(readFileSync(saved, 'utf8'));
+  settings.requiredChecks = ['links'];
+  settings.models = {build: {effort: 'low'}};
+  writeFileSync(saved, JSON.stringify(settings));
+  writeFileSync(custom, readFileSync(join(caller, 'custom board.yaml'), 'utf8'));
+  const repeat = run('bean', ['onboard', '--preset', 'mixed']);
+  assert.equal(repeat.status, 0, repeat.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(saved, 'utf8')), settings);
+  const fromProject = run('bean', ['board', '--view', 'blueprint', '--snapshot']);
+  assert.equal(fromProject.status, 0, fromProject.stderr);
+  assert.match(fromProject.stdout, /Delivered/);
+  assert.doesNotMatch(readFileSync(custom, 'utf8'), /First blocker/);
   const job = run('bean', ['job', '--help']);
   assert.equal(job.status, 0, job.stderr);
   assert.match(job.stdout, /bean job start/);

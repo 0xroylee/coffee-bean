@@ -23,6 +23,8 @@ type Agent = {
   id: string;
   provider: string;
   status: string;
+  model?: string;
+  effort?: string;
   piSession?: { path: string; checkout: string };
 };
 type Event = { time: number; text: string; source: string };
@@ -148,11 +150,20 @@ function workspaceAgents(
         const path = piSessionPath(agent);
         if (path) candidates.set(agent.id, path);
       }
+      const runtime = agent.runtimeInfo;
+      const model =
+        runtime && typeof runtime === "object" && "model" in runtime ? runtime.model : undefined;
+      const effort =
+        runtime && typeof runtime === "object" && "thinkingOptionId" in runtime
+          ? runtime.thinkingOptionId
+          : undefined;
       agents.push({
         id: agent.id,
         title: typeof agent.title === "string" ? agent.title : "?",
         provider: typeof agent.provider === "string" ? agent.provider : "?",
         status: typeof agent.lastStatus === "string" ? agent.lastStatus : "?",
+        ...(typeof model === "string" ? { model } : {}),
+        ...(typeof effort === "string" ? { effort } : {}),
       });
     }
     if (candidates.size) {

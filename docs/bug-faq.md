@@ -1,8 +1,28 @@
 # Bug FAQ
 
+## Why did a Pi coordinator edit the checkout while the handoff still showed pending?
+
+With Paseo 0.20.3 and Pi 1.7.0, the README fixture received the assignment and completed the edit. Paseo's timeline omitted the user turn. Pi's bound session saved the full packet with a Paseo message marker. The local controller now resolves the exact agent and session, verifies the full packet and recovers the message ID without another send. A changed packet, ambiguous turn or mismatched workspace leaves delivery pending. Run `bun test test/dispatch-once.test.ts` from `automation/coffee-bean` to replay those cases. [Pi activity reader](../automation/coffee-bean/src/intake-task/paseo-pi-activity.ts)
+
+## Why did a local Paseo job launch in the caller's workspace?
+
+From inside a Paseo agent, start a local job for a different checkout. Paseo 0.20.3 uses the caller's workspace when the CLI inherits its agent and workspace variables, even with `--cwd`. The local job adapter now clears those three caller variables and verifies the checkout on the started agent before binding it. The [runtime test](../automation/coffee-bean/test/workers/paseo-runtime.test.ts) passes a different caller scope and checks the child CLI environment and checkout.
+
 ## Why can a recorded Pi worker have no matching Herdr pane?
 
 Paseo can run Pi outside Herdr. For a session open in Herdr, the Board must match one recorded role to one pane. If a coordinator and a historical worker claim the same session path, copying the historical worker's record used to hide its claim and make the pane appear under Coordinator. The Board now counts claims across the workspace's saved records before deciding which worker can display a pane. Adding a duplicate keeps the ambiguous pane hidden. Saved Paseo rows remain available. [Public CLI regression test](../automation/coffee-bean/test/lark/board-herdr.test.ts)
+
+## Why did switching the reviewer from Pi to Codex fail in onboarding?
+
+Start with Mixed and set Review to the Pi model `openai-codex/gpt-6.2-sol`. Run `bean onboard`, edit Review, switch the harness to Codex, then apply and save. The editor previously kept the Pi-qualified model because the model name stayed the same. The [role editor](../automation/coffee-bean/src/intake-task/onboard-command.ts) now saves the complete replacement route. Reopen onboarding and use `bean blueprint show` to verify that the role remains Codex.
+
+## Why could a Herdr job keep sending after its Pi route changed?
+
+A preset job could still send to the same Pi session after the operator switched its provider, model or effort. The [submission regression](../automation/coffee-bean/test/workers/herdr-submit.test.ts) changes each setting after identification and checks that the worker refuses the prompt. Restoring the saved route permits the next send.
+
+## Why could a stock Lark run publish Claude review as independent evidence?
+
+A stock run has no configured preset, so the release gate previously skipped the reviewer harness check. The [delivery fixture](../automation/coffee-bean/test/lark/paseo-delivery.test.ts) verifies that stock and Mixed runs accept a Codex reviewer and block when that reviewer uses a different harness. An explicit preset still governs its own reviewer.
 
 ## Why did running the setup tests change the installed command?
 

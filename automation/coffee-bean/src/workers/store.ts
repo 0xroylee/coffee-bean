@@ -73,6 +73,7 @@ export type JobView = {
   id: string;
   checkout: string;
   owner: Runtime["backend"];
+  route?: string;
   target: string | null;
   status: string;
   observedAt: string | null;
@@ -108,10 +109,15 @@ function publicView(job: SavedJob, op: Operation | null): JobView {
           ? "launch pending"
           : "refused";
   const terminal = !op || op.state === "completed" || op.state === "refused";
+  const runtime = job.runtime;
+  const route = runtime.backend === "paseo"
+    ? [runtime.provider, runtime.model, runtime.thinking]
+    : ["pi", `${runtime.provider}/${runtime.model}`, runtime.thinking];
   return {
     id: job.id,
     checkout: job.checkout,
-    owner: job.runtime.backend,
+    owner: runtime.backend,
+    route: route.filter(Boolean).join(" · "),
     target: job.binding?.target ?? job.pane,
     status,
     observedAt: job.observation?.at ?? null,
@@ -231,7 +237,7 @@ export function openJobs(state: string) {
       checkout: string;
       key: string;
       content: string;
-      runtime: Runtime;
+      runtime: Runtime | (() => Runtime);
       explicitBackend: Runtime["backend"] | undefined;
       pane: string | undefined;
     }) {
@@ -250,17 +256,18 @@ export function openJobs(state: string) {
             throw new Refused("Start key already belongs to a different job request.");
           return existing;
         }
-        if (!input.runtime.enabled)
-          throw new Refused(input.runtime.backend + " is disabled in workers.yaml.");
-        if (input.runtime.backend === "herdr" && !input.pane)
+        const runtime = typeof input.runtime === "function" ? input.runtime() : input.runtime;
+        if (!runtime.enabled)
+          throw new Refused(runtime.backend + " is disabled in workers.yaml.");
+        if (runtime.backend === "herdr" && !input.pane)
           throw new Refused("Pass --pane for the configured Herdr session.");
-        if (input.runtime.backend === "paseo" && input.pane)
+        if (runtime.backend === "paseo" && input.pane)
           throw new Refused("--pane applies to Herdr.");
         const id = "j-" + randomUUID().replaceAll("-", "");
-        const herdr = input.runtime.backend === "herdr";
+        const herdr = runtime.backend === "herdr";
         const paneKey =
-          input.runtime.backend === "herdr"
-            ? JSON.stringify([input.runtime.configRoot, input.runtime.session, input.pane])
+          runtime.backend === "herdr"
+            ? JSON.stringify([runtime.configRoot, runtime.session, input.pane])
             : null;
         if (paneKey && db.prepare("SELECT id FROM jobs WHERE pane_key=?").get(paneKey))
           throw new Refused("Herdr pane is reserved by another job.");
@@ -274,7 +281,7 @@ export function openJobs(state: string) {
           input.checkout,
           input.key,
           hash,
-          JSON.stringify(input.runtime),
+          JSON.stringify(runtime),
           input.pane ?? null,
           paneKey,
           herdr ? randomUUID() : null,

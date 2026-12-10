@@ -1,12 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { Data, Effect } from "effect";
 import { createTextOnce, readJson } from "../shared/files.ts";
 import { exec } from "../shared/process.ts";
+import { modelListed, paseoMode, paseoModel, roleRoute } from "./blueprint-routes.ts";
 import { coordinatorModel } from "./coordinator-route.ts";
+import { paseoPiActivity } from "./paseo-pi-activity.ts";
 import { deliveryError, initialDeliveryProgram } from "./initial-delivery.ts";
 
 export class DispatchError extends Data.TaggedError("DispatchError")<{
@@ -58,6 +60,7 @@ function input() {
     "run-length",
     "model",
     "effort",
+    "settings",
     "state",
     "host",
     "wait-ms",
@@ -70,6 +73,16 @@ function input() {
   options["check-delivery"] = { type: "boolean" };
   const v = parseArgs({ options }).values as Record<string, any>;
   const runLength = v["run-length"];
+  const routes = v.settings ? JSON.parse(readFileSync(v.settings, "utf8")).routes : undefined;
+  const coordinator = v.settings
+    ? roleRoute((runLength === "long" ? routes?.coordinatorLong : undefined) ?? routes?.coordinator)
+    : undefined;
+  if (coordinator) {
+    if (v.model !== undefined || v.effort !== undefined)
+      throw new Error("Use the pinned coordinator settings or explicit launch overrides.");
+    v.model = paseoModel(coordinator);
+    v.effort = coordinator.effort;
+  }
   if (runLength !== undefined) {
     const defaultModel = coordinatorModel(runLength);
     v.model ??= defaultModel;
@@ -89,11 +102,11 @@ function input() {
     throw new Error("Invalid GitHub repo or issue.");
   const waitMs = Number(v["wait-ms"] ?? 35_000);
   if (!Number.isSafeInteger(waitMs) || waitMs < 0) throw new Error("Invalid --wait-ms.");
-  return { v, runLength, sending, deliveryOnly: sending || v["check-delivery"], waitMs };
+  return { v, runLength, coordinator, sending, deliveryOnly: sending || v["check-delivery"], waitMs };
 }
 
 export const dispatchProgram = Effect.gen(function* () {
-  const { v, runLength, sending, deliveryOnly, waitMs } = yield* Effect.try({
+  const { v, runLength, coordinator, sending, deliveryOnly, waitMs } = yield* Effect.try({
     try: input,
     catch: failure,
   });
@@ -111,11 +124,18 @@ export const dispatchProgram = Effect.gen(function* () {
   const host = v.host || process.env.PASEO_HOST || null;
   const hostArgs = host ? ["--host", host] : [];
   const expected = { key, workspace: v.workspace, host, model: v.model, effort: v.effort };
+  if (coordinator && !deliveryOnly && !(yield* read(claimFile))) {
+    const catalog = yield* paseo(["provider", "models", coordinator.harness, "--thinking", "--json", ...hostArgs]);
+    if (!modelListed(catalog, coordinator))
+      return yield* fail(`Unavailable coordinator route: ${coordinator.harness}/${v.model} at ${v.effort}.`);
+  }
   const attempt = randomUUID();
   const fresh =
-    !deliveryOnly && (yield* createOnce(claimFile, { ...expected, runLength, attempt }));
+    !deliveryOnly && (yield* createOnce(claimFile, { ...expected, coordinator, runLength, attempt }));
   const claim: any = yield* read(claimFile);
   if (!claim) return yield* fail("Missing coordinator claim.");
+  if (JSON.stringify(claim.coordinator) !== JSON.stringify(coordinator))
+    return yield* fail("Handoff differs from the pinned coordinator route.");
   if (runLength !== undefined && claim.runLength !== runLength)
     return yield* fail("Handoff differs from the pinned run length.");
   for (const [field, value] of Object.entries(expected)) {
@@ -146,6 +166,9 @@ export const dispatchProgram = Effect.gen(function* () {
       return yield* initialDeliveryProgram(
         { mode, runId, token, title, prefix, hostArgs, waitMs, assignment: v.assignment },
         {
+          ...(coordinator?.harness === "pi" && !host
+            ? { nativeActivity: () => paseoPiActivity(runId, { title, workspace: claim.workspace }) }
+            : {}),
           read: (file) =>
             read(file).pipe(Effect.mapError((error) => deliveryError(error.cause))) as any,
           createOnce: (file, receipt) =>
@@ -209,13 +232,12 @@ export const dispatchProgram = Effect.gen(function* () {
       "--title",
       title,
       "--provider",
-      "claude",
+      coordinator?.harness ?? "claude",
       "--model",
       claim.model,
       "--thinking",
       claim.effort,
-      "--mode",
-      "auto",
+      ...paseoMode(coordinator?.harness ?? "claude"),
       "Coordinator preflight. Reply exactly READY " +
         token +
         ". Use zero tools. Wait for the assignment.",

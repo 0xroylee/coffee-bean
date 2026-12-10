@@ -1,10 +1,12 @@
 import { realpathSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
+import { isPreset, paseoModel, routeSupport } from "../intake-task/blueprint-routes.ts";
+import { checkoutSettings } from "../intake-task/repo-config.ts";
 import { readBoard } from "../lark/board-view.ts";
 import { herdrRuntime } from "./herdr-runtime.ts";
 import { paseoRuntime } from "./paseo-runtime.ts";
 import { jobStatePath, operationPrompt, Refused, workerSettings } from "./runtime.ts";
-import type { Backend, RuntimeAdapter } from "./runtime.ts";
+import type { Backend, Runtime, RuntimeAdapter } from "./runtime.ts";
 import { openJobs, readJobs } from "./store.ts";
 import type { Operation, SavedJob, Store } from "./store.ts";
 
@@ -104,6 +106,19 @@ function validate(key: string, content: string) {
     throw new Refused("The prompt must contain 1–12,000 bytes.");
 }
 
+function jobRuntime(checkout: string, runtime: Runtime): Runtime {
+  const settings = checkoutSettings(checkout);
+  const build = settings?.routes?.build;
+  if (!build || !isPreset(settings?.preset)) return runtime;
+  const preset = settings.preset;
+  const unavailable = routeSupport(runtime.backend, build);
+  if (unavailable) throw new Refused(unavailable);
+  if (runtime.backend === "herdr") {
+    return { ...runtime, preset, provider: build.provider, model: build.model, thinking: build.effort };
+  }
+  return { ...runtime, preset, provider: build.harness, model: paseoModel(build), thinking: build.effort };
+}
+
 export async function startJob(input: {
   checkout: string;
   key: string;
@@ -120,7 +135,7 @@ export async function startJob(input: {
       checkout,
       key: input.key,
       content: input.content,
-      runtime: settings[input.backend ?? settings.selected],
+      runtime: () => jobRuntime(checkout, settings[input.backend ?? settings.selected]),
       explicitBackend: input.backend,
       pane: input.pane,
     });

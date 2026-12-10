@@ -1,11 +1,20 @@
 import { emitKeypressEvents } from "node:readline";
 import type { Key } from "node:readline";
 import { parseArgs } from "node:util";
-import { readBlueprint } from "./board-blueprint.ts";
+import { readProjectConfig, routesForPreview } from "../intake-task/project-blueprint.ts";
+import { findProjectBlueprint, projectRoot, readBlueprint } from "./board-blueprint.ts";
+import type { Zoom } from "./board-flow.ts";
 import { readHerdrSessions } from "./board-herdr.ts";
 import { emptyBoard, readBoard } from "./board-view.ts";
 import { groupDirectory } from "./state-paths.ts";
-import { boardFrame, clean, pages, readBoardPolicy, snapshot } from "./board-layout.ts";
+import {
+  boardFrame,
+  clean,
+  pages,
+  readBoardPolicy,
+  snapshot,
+  type FlowView,
+} from "./board-layout.ts";
 import { jobStatePath } from "../workers/runtime.ts";
 import { readJobs } from "../workers/store.ts";
 
@@ -15,7 +24,8 @@ const usage = [
   "Add --herdr to show matching open Pi sessions on the Workers page (read-only).",
   "With no scope, use COFFEE_LARK_STATE, LARK_APP_ID and COFFEE_LARK_CHAT_ID.",
   "With no settings, display the workflow blueprint. COFFEE_DELIVERY_STATE adds worker evidence.",
-  "Set COFFEE_BOARD_BLUEPRINT or use --blueprint to load a local YAML blueprint.",
+  "Blueprint source: --blueprint, COFFEE_BOARD_BLUEPRINT, project .coffee-bean/blueprint.yaml, then bundled.",
+  "In Blueprint, +/- zoom, 0 fits, and Shift+arrows pan.",
 ].join("\n");
 function run() {
   const { values } = parseArgs({
@@ -46,7 +56,17 @@ function run() {
   const { stdin, stdout } = process;
   const printSnapshot = values.snapshot || !stdin.isTTY || !stdout.isTTY;
   let page = selectedPage ? pages.indexOf(selectedPage) : 0;
-  const blueprintPath = values.blueprint ?? process.env.COFFEE_BOARD_BLUEPRINT;
+  const project = projectRoot(process.cwd());
+  const blueprintPath = () =>
+    values.blueprint ?? process.env.COFFEE_BOARD_BLUEPRINT ?? findProjectBlueprint(project);
+  const preview = () => {
+    try {
+      return routesForPreview(project ? readProjectConfig(project) : { schemaVersion: 1 });
+    } catch (cause) {
+      view.notices.push("Project route preview unavailable · " + String(cause));
+      return undefined;
+    }
+  };
   let root = values.thread;
   const load = () => {
     const showHerdr =
@@ -72,9 +92,13 @@ function run() {
   let view = load();
   root = view.selected?.root;
   let policy = readBoardPolicy();
-  let blueprint = readBlueprint(blueprintPath);
+  let blueprint = readBlueprint(blueprintPath());
+  const flow: FlowView = { zoom: 0, column: 0, routes: preview() };
+  let focused: string | undefined;
   if (printSnapshot) {
-    console.log(snapshot(view, policy, Boolean(values.thread), blueprint, selectedPage));
+    console.log(
+      snapshot(view, policy, Boolean(values.thread), blueprint, selectedPage, flow.routes),
+    );
     return;
   }
   let scroll = 0,
@@ -91,8 +115,14 @@ function run() {
       !process.env.NO_COLOR && process.env.TERM !== "dumb" && stdout.getColorDepth() > 1,
       error,
       blueprint,
+      flow,
     );
     scroll = frame.offset;
+    if (pages[page] === "Blueprint") {
+      flow.column = frame.column;
+      focused = frame.focus;
+    }
+    delete flow.focus;
     stdout.write("\x1b[H" + frame.lines.map((text) => text + "\x1b[K").join("\r\n"));
   };
   const refresh = () => {
@@ -100,7 +130,8 @@ function run() {
       view = load();
       policy = readBoardPolicy();
       root = view.selected?.root;
-      blueprint = readBlueprint(blueprintPath);
+      blueprint = readBlueprint(blueprintPath());
+      flow.routes = preview();
       error = "";
     } catch (cause) {
       error = "Refresh failed · " + String(cause);
@@ -130,10 +161,40 @@ function run() {
     stdin.pause();
     stdout.write("\x1b[?25h\x1b[?1049l");
   }
-  function keypress(_: string, key: Key) {
+  function keypress(input: string, key: Key) {
     if (key.name === "q" || (key.ctrl && key.name === "c")) {
       close();
       return;
+    }
+    if (pages[page] === "Blueprint") {
+      if (input === "+" || input === "=" || input === "-") {
+        const zoom = Math.max(0, Math.min(2, flow.zoom + (input === "-" ? -1 : 1))) as Zoom;
+        if (zoom !== flow.zoom) {
+          flow.zoom = zoom;
+          flow.focus = focused;
+          render();
+        }
+        return;
+      }
+      if (input === "0") {
+        flow.zoom = 0;
+        flow.column = 0;
+        scroll = 0;
+        render();
+        return;
+      }
+      if (key.shift) {
+        if (key.name === "left" || key.name === "right") {
+          flow.column += key.name === "left" ? -8 : 8;
+          render();
+          return;
+        }
+        if (key.name === "up" || key.name === "down") {
+          scroll += key.name === "up" ? -3 : 3;
+          render();
+          return;
+        }
+      }
     }
     if (key.name === "left" || key.name === "right") {
       move(key.name === "left" ? -1 : 1);

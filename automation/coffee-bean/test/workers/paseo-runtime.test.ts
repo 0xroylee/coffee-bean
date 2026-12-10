@@ -8,6 +8,8 @@ import type { SavedJob } from "../../src/workers/store.ts";
 test("Paseo receipts survive long tool-heavy turns and preserve turn boundaries", async () => {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), "coffee-paseo-receipt-")));
   const previousPath = process.env.PATH;
+  const keys = ["PASEO_AGENT_ID", "PASEO_AGENT_CWD", "PASEO_WORKSPACE_ID"];
+  const priorScope = keys.map((key) => process.env[key]);
   const timeline = join(directory, "timeline.json");
   const executable = join(directory, "paseo");
   const job: SavedJob = {
@@ -34,8 +36,14 @@ test("Paseo receipts survive long tool-heavy turns and preserve turn boundaries"
   writeFileSync(
     executable,
     `#!/usr/bin/env node
-const [action, , ...options] = process.argv.slice(2);
-if (action === "inspect") {
+const assert = require("node:assert/strict");
+const [action, ...options] = process.argv.slice(2);
+for (const key of ${JSON.stringify(keys)}) assert.equal(process.env[key], undefined);
+if (action === "run") {
+  assert.ok(options.includes("--cwd"));
+  assert.equal(options[options.indexOf("--cwd") + 1], process.cwd());
+  console.log(JSON.stringify({ agentId: "test-agent" }));
+} else if (action === "inspect") {
   console.log(JSON.stringify({ Cwd: process.cwd(), Provider: "pi", Status: "idle" }));
 } else {
   let entries = require("node:fs").readFileSync(${JSON.stringify(timeline)}, "utf8");
@@ -49,6 +57,8 @@ if (action === "inspect") {
   );
   try {
     process.env.PATH = directory + ":" + previousPath;
+    keys.forEach((key) => { process.env[key] = "different-caller-workspace"; });
+    await paseoRuntime.launch(job);
     writeFileSync(timeline, JSON.stringify(entries));
     expect(await paseoRuntime.receipt(job, target, user.text)).toEqual({
       input: "input",
@@ -67,6 +77,11 @@ if (action === "inspect") {
       output: null,
     });
   } finally {
+    keys.forEach((key, index) => {
+      const value = priorScope[index];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    });
     if (previousPath === undefined) delete process.env.PATH;
     else process.env.PATH = previousPath;
     rmSync(directory, { recursive: true });

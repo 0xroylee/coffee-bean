@@ -3,6 +3,8 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Data, Effect } from "effect";
 import { runMain } from "../shared/cli.ts";
+import { onboardCommand, onboardUsage } from "./onboard-command.ts";
+import { blueprintCommand, blueprintUsage } from "./blueprint-command.ts";
 import { pinConfigEffect, repoRootEffect, resolveConfigEffect } from "./repo-config.ts";
 import type { Task } from "./repo-config.ts";
 
@@ -11,6 +13,33 @@ export { resolveConfig } from "./repo-config.ts";
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const program = Effect.gen(function* () {
+    if (process.argv[2] === "onboard") {
+      const args = process.argv.slice(3);
+      if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+        console.log(onboardUsage);
+        return;
+      }
+      const repo = yield* repoRootEffect(process.cwd());
+      yield* Effect.tryPromise({
+        try: () => onboardCommand(repo, args),
+        catch: (error) => new CliError({ message: (error as Error).message }),
+      });
+      return;
+    }
+    if (process.argv[2] === "blueprint") {
+      const [action, ...args] = process.argv.slice(3);
+      if (!action || action === "--help" || action === "-h") {
+        console.log(blueprintUsage);
+        return;
+      }
+      const repo = yield* repoRootEffect(process.cwd());
+      const output = yield* Effect.try({
+        try: () => blueprintCommand(repo, action, args),
+        catch: (error) => new CliError({ message: (error as Error).message }),
+      });
+      console.log(output);
+      return;
+    }
     const values = yield* Effect.try({
       try: () =>
         parseArgs({

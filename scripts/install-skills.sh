@@ -6,7 +6,7 @@ if [ "${1:-}" = --update ]; then
     shift
 fi
 target=${1:-all}
-case "$target" in codex|claude|all) ;; *) echo "Usage: $0 [--update] [codex|claude|all] [--backup-existing]" >&2; exit 2 ;; esac
+case "$target" in codex|claude|pi|all) ;; *) echo "Usage: $0 [--update] [codex|claude|pi|all] [--backup-existing]" >&2; exit 2 ;; esac
 case "${2:-}" in ""|--backup-existing) ;; *) echo "Unknown option: $2" >&2; exit 2 ;; esac
 [ "$#" -le 2 ] || { echo "Too many arguments" >&2; exit 2; }
 backup_existing=${2:-}
@@ -83,14 +83,20 @@ link_entry() {
     fi
 }
 
-for host in codex claude; do
+hosts="codex claude"
+if [ "$target" = pi ]; then
+    hosts="$hosts pi"
+fi
+for host in $hosts; do
     [ "$target" = all ] || [ "$target" = "$host" ] || continue
     backup_dir=
     case "$host" in
         codex) dest_root=${CODEX_HOME:-"$HOME/.codex"} ;;
         claude) dest_root=${CLAUDE_CONFIG_DIR:-"$HOME/.claude"} ;;
+        pi) dest_root=${PI_CODING_AGENT_DIR:-"$HOME/.pi/agent"} ;;
     esac
-    mkdir -p "$dest_root/skills" "$dest_root/agents"
+    mkdir -p "$dest_root/skills"
+    if [ "$host" != pi ]; then mkdir -p "$dest_root/agents"; fi
     retired_skill=pr-review-with-screenshots
     retired_link=$dest_root/skills/$retired_skill
     if [ ! -e "$repo/skills/$retired_skill" ] && [ -L "$retired_link" ] &&

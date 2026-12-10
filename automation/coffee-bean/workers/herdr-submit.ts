@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { createServer } from "node:net";
 
 type PiContext = {
+  model: { provider: string; id: string } | undefined;
+  thinkingLevel?: string;
   isIdle(): boolean;
   hasPendingMessages(): boolean;
   sessionManager: { getSessionId(): string; getSessionFile(): string | undefined };
@@ -50,8 +52,15 @@ export default function (pi: Pi) {
               ctx.sessionManager.getSessionId() !== session ||
               ctx.sessionManager.getSessionFile() !== sessionFile)
             return reply({ refused: "Worker identity changed." });
+          const route = request.route;
+          if (route && (
+            ctx.model?.provider !== route.provider ||
+            ctx.model?.id !== route.model ||
+            (route.thinking !== undefined && ctx.thinkingLevel !== route.thinking)
+          )) return reply({ refused: "Pi worker route differs from the job's pinned route." });
           const ready = ctx.isIdle() && !ctx.hasPendingMessages();
-          if (request.kind === "identify") return reply({ session, generation, ready });
+          if (request.kind === "identify")
+            return reply({ session, generation, ready, routeVerified: Boolean(route) });
           if (request.kind !== "submit" || request.session !== session || request.generation !== generation)
             return reply({ refused: "Worker identity changed." });
           if (!ready) return reply({ refused: "Pi worker is busy." });

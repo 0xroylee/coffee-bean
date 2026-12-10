@@ -21,12 +21,12 @@ fi
 
 say "Downloading Coffee Bean to $home"
 git clone --quiet --branch main "$repo_url" "$home"
-say "Linking skills for Claude Code and Codex"
+say "Linking Coffee Bean skills"
 "$home/install" "$@" || fail "Installation failed. Check the output above and rerun $home/install."
 cat <<'DONE'
 
 ☕ Coffee Bean is ready.
-   1. Open Claude Code or Codex in a project you want to change.
-   2. Type  /intake-task  (Claude Code) or  $intake-task  (Codex) and describe the task.
+   1. Open the assistant you installed Coffee Bean for in a project you want to change.
+   2. Use /intake-task (Claude Code), $intake-task (Codex), or /skill:intake-task (Pi).
    3. Run  bean --help  to see local commands.
 DONE

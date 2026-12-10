@@ -23,7 +23,7 @@ function fixture(t: import('node:test').TestContext, routeArgs: string[] = ['--m
     '--workspace', 'fixture-workspace', ...routeArgs, '--state', state];
   function start(outcome: string, extra: string[] = []) {
     const child = spawn(process.execPath, [cli, ...args, ...extra], {
-      env: {...process.env, MOCK_DISPATCH_DIR: dir, MOCK_OUTCOME: outcome, PATH: bin + delimiter + process.env.PATH},
+      env: {...process.env, MOCK_DISPATCH_DIR: dir, MOCK_OUTCOME: outcome, PASEO_HOME: join(dir, 'paseo-home'), PI_CODING_AGENT_SESSION_DIR: join(dir, 'pi-sessions'), PATH: bin + delimiter + process.env.PATH},
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '', stderr = '';
@@ -62,6 +62,90 @@ test('short and long briefs launch the selected Claude coordinator and resume it
     assert.equal(resumed.runId, first.runId);
     assert.deepEqual(f.calls(), [first.runId]);
   }
+});
+
+test('the Mixed settings pin routes short and long confirmations to their own models', async t => {
+  for (const [length, expected] of [['short', 'claude-sonnet-5-5'], ['long', 'claude-opus-5-5']]) {
+    const f = fixture(t, ['--run-length', length!]);
+    const pin = join(f.dir, 'mixed-settings.json');
+    const route = (model: string) => ({harness: 'claude', provider: 'claude', model, effort: 'high'});
+    writeFileSync(pin, JSON.stringify({
+      routes: {coordinator: route('claude-sonnet-5-5'), coordinatorLong: route('claude-opus-5-5')},
+    }));
+    const args = ['--settings', pin];
+    const launched = result(await f.start('normal', args).done);
+    const agent = JSON.parse(readFileSync(join(f.dir, launched.runId + '.agent'), 'utf8'));
+    assert.equal(agent.model, expected);
+    assert.equal(result(await f.start('normal', args).done).runId, launched.runId);
+    assert.deepEqual(f.calls(), [launched.runId]);
+  }
+});
+
+test('the pinned Pi coordinator uses one launch and rejects an unsupported model before claiming', async t => {
+  const f = fixture(t, ['--run-length', 'short']);
+  const pin = join(f.dir, 'settings.json');
+  writeFileSync(pin, JSON.stringify({
+    routes: {coordinator: {harness: 'pi', provider: 'openai-codex', model: 'gpt-6.2-sol', effort: 'high'}},
+  }));
+  const args = ['--settings', pin];
+  const refused = await f.start('unsupported', args).done;
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /Unavailable coordinator route/);
+  assert.ok(!existsSync(join(f.dir, 'launches')));
+  const launched = result(await f.start('normal', args).done);
+  const agent = JSON.parse(readFileSync(join(f.dir, launched.runId + '.agent'), 'utf8'));
+  assert.deepEqual([agent.harness, agent.model, agent.effort], ['pi', 'openai-codex/gpt-6.2-sol', 'high']);
+  const replay = result(await f.start('unsupported', args).done);
+  assert.equal(replay.runId, launched.runId);
+  assert.deepEqual(f.calls(), [launched.runId]);
+});
+
+test('Pi reconciles the exact assignment from its bound native session when Paseo omits users', async t => {
+  const f = fixture(t, ['--run-length', 'short']);
+  const pin = join(f.dir, 'settings.json');
+  writeFileSync(pin, JSON.stringify({
+    routes: {coordinator: {harness: 'pi', provider: 'openai-codex', model: 'gpt-6.2-sol', effort: 'high'}},
+  }));
+  const options = ['--settings', pin];
+  const launch = result(await f.start('normal', options).done);
+  const assignment = join(f.dir, 'brief.md');
+  writeFileSync(assignment, 'Fix the installation link. 安装。');
+  const first = await f.start('lost-hidden', [...options, '--assignment', assignment, '--verified-run', launch.runId, '--wait-ms', '0']).done;
+  assert.equal(first.code, 2);
+  const packetName = readdirSync(f.state).find(name => name.endsWith('.assignment.txt'))!;
+  const packet = readFileSync(join(f.state, packetName), 'utf8');
+  const agentFolder = join(f.dir, 'paseo-home', 'agents', 'workspace');
+  const sessionFolder = join(f.dir, 'pi-sessions', 'workspace');
+  mkdirSync(agentFolder, {recursive: true});
+  mkdirSync(sessionFolder, {recursive: true});
+  const record = {
+    id: launch.runId, title: launch.title, provider: 'pi', cwd: f.dir,
+    workspaceId: 'fixture-workspace', runtimeInfo: {sessionId: 'pi-session'},
+  };
+  const agentFile = join(agentFolder, launch.runId + '.json');
+  writeFileSync(agentFile, JSON.stringify({...record, workspaceId: 'different-workspace'}));
+  const marker = `\n\n<paseo-message kind="agent-message" message-id="1111-2222" source-agent-id="3333-4444" length="${packet.length}"/>`;
+  const header = {type: 'session', id: 'pi-session', cwd: f.dir};
+  const row = (text: string) => ({
+    type: 'message', id: 'native-user', message: {role: 'user', content: [{type: 'text', text}]},
+  });
+  const sessionFile = join(sessionFolder, 'time_pi-session.jsonl');
+  const writeSession = (...rows: unknown[]) =>
+    writeFileSync(sessionFile, [header, ...rows].map(item => JSON.stringify(item)).join('\n') + '\n');
+  const check = [...options, '--check-delivery', '--wait-ms', '0'];
+  writeSession(row(packet + marker));
+  assert.equal((await f.start('hidden', check).done).code, 2);
+  writeFileSync(agentFile, JSON.stringify(record));
+  writeSession(row(packet + 'changed' + marker));
+  assert.equal((await f.start('hidden', check).done).code, 2);
+  writeSession(row(packet + marker), row(packet + marker));
+  assert.equal((await f.start('hidden', check).done).code, 2);
+  writeSession(row(packet + marker));
+  const receipt = result(await f.start('hidden', check).done);
+  assert.equal(receipt.messageId, '1111-2222');
+  assert.equal(receipt.delivery, 'received');
+  assert.deepEqual(f.calls(), [launch.runId]);
+  assert.equal(readFileSync(join(f.dir, 'sends'), 'utf8').trim(), launch.runId);
 });
 
 test('run length preserves explicit model and effort choices independently', async t => {

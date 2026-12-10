@@ -26,7 +26,7 @@ The Coffee Bean package requires Node.js 24 or later and Bun 1.4.4 or later. The
 
 ## Run local jobs
 
-Run `bean job --help` for syntax. The bundled CLI requires Node.js 24 or later. Set `COFFEE_WORKER_CONFIG` to your YAML file or use the default path shown below. The local job store uses SQLite in `COFFEE_WORKER_STATE`. Each job pins its checkout, backend, runtime options, worker binding and latest observation. Each operation stores its stable key, unique prompt marker, state and receipt. A transaction serializes request-key lookup and operation allocation. Conditional updates claim launch and send separately before the native calls.
+Run `bean job --help` for syntax. The bundled CLI requires Node.js 24 or later. A [committed project preset](../automation/coffee-bean/skills/intake-task/references/repo-config.md#choose-a-project-preset) supplies its build route for a new local job. Set `COFFEE_WORKER_CONFIG` to your YAML file or use the default path shown below. The local job store uses SQLite in `COFFEE_WORKER_STATE`. Each job pins its checkout, backend, runtime options, worker binding and latest observation. Each operation stores its stable key, unique prompt marker, state and receipt. A transaction serializes request-key lookup and operation allocation. Conditional updates claim launch and send separately before the native calls.
 
 ```
 Launch: new → attempted → bound | refused

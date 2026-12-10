@@ -9,18 +9,21 @@ import type { SavedJob } from "./store.ts";
 const Paseo = Schema.Struct({
   backend: Schema.Literal("paseo"),
   enabled: Schema.Boolean,
+  preset: Schema.optionalKey(Schema.Literals(["mixed", "claude", "codex", "pi"])),
   host: Schema.NullOr(Schema.String),
-  provider: Schema.Literals(["claude", "pi"]),
+  provider: Schema.Literals(["claude", "codex", "pi"]),
   model: Schema.optionalKey(Schema.String),
   thinking: Schema.optionalKey(Schema.String),
 });
 const Herdr = Schema.Struct({
   backend: Schema.Literal("herdr"),
   enabled: Schema.Boolean,
+  preset: Schema.optionalKey(Schema.Literals(["mixed", "claude", "codex", "pi"])),
   session: Schema.String,
   configRoot: Schema.String,
   provider: Schema.String,
   model: Schema.String,
+  thinking: Schema.optionalKey(Schema.String),
   tools: Schema.Array(Schema.Literals(["read", "grep", "find", "ls", "bash", "edit", "write"])),
   startTimeoutMs: Schema.Number,
 });
@@ -127,17 +130,21 @@ export function workerSettings() {
   return { selected, paseo, herdr } as const;
 }
 
-export function command(name: string, args: string[], cwd: string, timeout = 12_000) {
+export function command(
+  name: string, args: string[], cwd: string, timeout = 12_000, env?: NodeJS.ProcessEnv,
+) {
   return execFileSync(name, args, {
     cwd,
+    env,
     encoding: "utf8",
     timeout,
     maxBuffer: 8 * 1024 * 1024,
     stdio: ["ignore", "pipe", "pipe"],
   });
 }
-export const json = (name: string, args: string[], cwd: string, timeout?: number): unknown =>
-  JSON.parse(command(name, args, cwd, timeout));
+export const json = (
+  name: string, args: string[], cwd: string, timeout?: number, env?: NodeJS.ProcessEnv,
+): unknown => JSON.parse(command(name, args, cwd, timeout, env));
 
 export function workerAssets() {
   return resolve(process.env.COFFEE_WORKER_ASSETS ?? import.meta.dirname);

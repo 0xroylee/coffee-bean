@@ -69,7 +69,17 @@ test("preflight and delivery resume once without leaking Lark secrets", { timeou
   await exerciseHandoff({ resumeLegacy: true });
 });
 
-async function exerciseHandoff({ resumeLegacy }: { resumeLegacy: boolean }) {
+test("Mixed delivery accepts an independent Codex reviewer and rejects Pi as the default", {timeout: 30000}, async () => {
+  await exerciseHandoff({ resumeLegacy: true, mixed: true });
+});
+
+test("a pinned provider-qualified model keeps an explicit legacy Pi reviewer", { timeout: 30000 }, async () => {
+  await exerciseHandoff({ resumeLegacy: true, legacyPi: true });
+});
+
+async function exerciseHandoff({
+  resumeLegacy, mixed = false, legacyPi = false,
+}: { resumeLegacy: boolean; mixed?: boolean; legacyPi?: boolean }) {
   const { createHash } = await import("node:crypto");
   const dir = mkdtempSync(join(tmpdir(), "delivery-integration-")),
     home = join(dir, "home"),
@@ -132,12 +142,19 @@ async function exerciseHandoff({ resumeLegacy }: { resumeLegacy: boolean }) {
       },
     ].map((value) => JSON.stringify(value)).join("\n"),
   );
+  const legacyModels = legacyPi ? { review: { model: "openai-codex/gpt-6.2-sol" } } : undefined;
+  const repoSettings = mixed
+    ? { schemaVersion: 1, preset: "mixed" }
+    : legacyModels ? { schemaVersion: 1, models: legacyModels } : null;
   const fake =
     `#!/usr/bin/env node\nconst fs=require('fs'); const a=process.argv.slice(2), name=require('path').basename(process.argv[1]); const c=${
       JSON.stringify(checkout)
     }, h=${JSON.stringify(home)}, token=${
       JSON.stringify(token)
-    }; let out;\nif(process.env.LARK_SECRET) throw Error('secret leaked');\nif(name==='git') { if(a[0]==='-C' && a[2]==='cat-file') out='commit'; else if(a[0]==='-C' && a[2]==='ls-tree') out=''; else if(a[0]==='remote') out='https://github.com/owner/repo.git'; else if(a[0]==='branch') out='codex/coffee-bean-issue-9'; else if(a[1]==='--show-toplevel') out=c; else out='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; }\nelse if(name==='gh') { const route=a[1]; if(route==='repos/owner/repo') out=JSON.stringify({default_branch:'main'}); else if(route.includes('/compare/')) out=JSON.stringify({status:'ahead'}); else if(route.includes('/pulls/')) out=JSON.stringify({state:'open',draft:false,html_url:'https://github.com/owner/repo/pull/12',base:{ref:'main',repo:{full_name:'owner/repo'}},head:{ref:'codex/coffee-bean-issue-9',repo:{full_name:'owner/repo'},sha:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}}); else out=JSON.stringify({commit:{sha:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',commit:{tree:{sha:'cccccccccccccccccccccccccccccccccccccccc'}}}}); }\nelse if(name==='paseo') { if(a[0]==='workspace') { let entries=[{workspaceId:'workspace-1',cwd:c,isolation:'local'}]; if(fs.existsSync(h+'/alias')) entries.push({workspaceId:'alias',cwd:c,isolation:'local'}); if(fs.existsSync(h+'/missing')) entries=entries.filter(x=>x.workspaceId!=='workspace-1'); if(fs.existsSync(h+'/foreign')) entries[0]={workspaceId:'workspace-1',cwd:c+'/foreign',isolation:'local'}; out=JSON.stringify(entries); } else if(a[0]==='inspect') out=JSON.stringify({Id:a[1],Name:a[1]==='reviewer'?(fs.existsSync(h+'/wrong-role')?'job/builder/1':'job/reviewer/1'):a[1]==='builder'?'job/builder/1':'job/coordinator/1',Cwd:c,Provider:'claude',Model:'claude-sonnet-5-5',Thinking:'high',Mode:'auto'}); else if(a[0]==='send') { fs.copyFileSync(a[a.indexOf('--prompt-file')+1],h+'/sent'); fs.appendFileSync(h+'/count','x'); out='{}'; } else if(a[0]==='logs' && a[1]==='reviewer') { const items=[{type:'assistant_message',text:'Review complete:\\nReviewed-tree: cccccccccccccccccccccccccccccccccccccccc\\nVERDICT: PASS\\nEnd report'}]; if(fs.existsSync(h+'/later-rejection')) items.push({type:'assistant_message',text:'Updated review:\\nReviewed-tree: cccccccccccccccccccccccccccccccccccccccc\\nVERDICT: NEEDS_CHANGES'}); if(fs.existsSync(h+'/later-uncertain')) items.push({type:'assistant_message',text:'VERDICT: INSUFFICIENT_EVIDENCE'}); if(fs.existsSync(h+'/other-tree')) items.push({type:'assistant_message',text:'Reviewed-tree: dddddddddddddddddddddddddddddddddddddddd\\nVERDICT: INSUFFICIENT_EVIDENCE'}); if(fs.existsSync(h+'/other-tree-pass')) items.push({type:'assistant_message',text:'Reviewed-tree: dddddddddddddddddddddddddddddddddddddddd\\nVERDICT: PASS'}); if(fs.existsSync(h+'/later-comment')) items.push({type:'assistant_message',text:'Review finished.'}); out=JSON.stringify({agentId:'reviewer',items}); } else if(a[0]==='logs') { const items=[{type:'assistant_message',text:'READY '+token}]; if(fs.existsSync(h+'/sent')) items.push({type:'user_message',text:fs.readFileSync(h+'/sent','utf8'),messageId:'m1'}); out=JSON.stringify({agentId:'agent-1',items}); } else throw Error(a); }\nconsole.log(out);`;
+    }, settings = ${JSON.stringify(repoSettings)};
+const reviewer = ${JSON.stringify(legacyPi ? "pi" : "codex")};
+const wrongProvider = ${JSON.stringify(mixed ? "pi" : "claude")};
+let out;\nif(process.env.LARK_SECRET) throw Error('secret leaked');\nif(name==='git') { if(a[0]==='-C' && a[2]==='cat-file' && a[3]==='blob') out=JSON.stringify(settings); else if(a[0]==='-C' && a[2]==='cat-file') out='commit'; else if(a[0]==='-C' && a[2]==='ls-tree') out=settings?(a[5]==='.coffee-bean'?'040000 tree '+'d'.repeat(40)+'\\t.coffee-bean':'100644 blob '+'e'.repeat(40)+'\\t.coffee-bean/config.json'):''; else if(a[0]==='remote') out='https://github.com/owner/repo.git'; else if(a[0]==='branch') out='codex/coffee-bean-issue-9'; else if(a[1]==='--show-toplevel') out=c; else out='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; }\nelse if(name==='gh') { const route=a[1]; if(route==='repos/owner/repo') out=JSON.stringify({default_branch:'main'}); else if(route.includes('/compare/')) out=JSON.stringify({status:'ahead'}); else if(route.includes('/pulls/')) out=JSON.stringify({state:'open',draft:false,html_url:'https://github.com/owner/repo/pull/12',base:{ref:'main',repo:{full_name:'owner/repo'}},head:{ref:'codex/coffee-bean-issue-9',repo:{full_name:'owner/repo'},sha:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'}}); else out=JSON.stringify({commit:{sha:'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',commit:{tree:{sha:'cccccccccccccccccccccccccccccccccccccccc'}}}}); }\nelse if(name==='paseo') { if(a[0]==='workspace') { let entries=[{workspaceId:'workspace-1',cwd:c,isolation:'local'}]; if(fs.existsSync(h+'/alias')) entries.push({workspaceId:'alias',cwd:c,isolation:'local'}); if(fs.existsSync(h+'/missing')) entries=entries.filter(x=>x.workspaceId!=='workspace-1'); if(fs.existsSync(h+'/foreign')) entries[0]={workspaceId:'workspace-1',cwd:c+'/foreign',isolation:'local'}; out=JSON.stringify(entries); } else if(a[0]==='inspect') out=JSON.stringify({Id:a[1],Name:a[1]==='reviewer'?(fs.existsSync(h+'/wrong-role')?'job/builder/1':'job/reviewer/1'):a[1]==='builder'?'job/builder/1':'job/coordinator/1',Cwd:c,Provider:a[1]==='reviewer'?(fs.existsSync(h+'/wrong-provider')?wrongProvider:reviewer):'claude',Model:a[1]==='reviewer'?(reviewer==='pi'?'openai-codex/gpt-6.2-sol':'gpt-6.2-sol'):'claude-sonnet-5-5',Thinking:'high',Mode:'auto'}); else if(a[0]==='send') { fs.copyFileSync(a[a.indexOf('--prompt-file')+1],h+'/sent'); fs.appendFileSync(h+'/count','x'); out='{}'; } else if(a[0]==='logs' && a[1]==='reviewer') { const items=[{type:'assistant_message',text:'Review complete:\\nReviewed-tree: cccccccccccccccccccccccccccccccccccccccc\\nVERDICT: PASS\\nEnd report'}]; if(fs.existsSync(h+'/later-rejection')) items.push({type:'assistant_message',text:'Updated review:\\nReviewed-tree: cccccccccccccccccccccccccccccccccccccccc\\nVERDICT: NEEDS_CHANGES'}); if(fs.existsSync(h+'/later-uncertain')) items.push({type:'assistant_message',text:'VERDICT: INSUFFICIENT_EVIDENCE'}); if(fs.existsSync(h+'/other-tree')) items.push({type:'assistant_message',text:'Reviewed-tree: dddddddddddddddddddddddddddddddddddddddd\\nVERDICT: INSUFFICIENT_EVIDENCE'}); if(fs.existsSync(h+'/other-tree-pass')) items.push({type:'assistant_message',text:'Reviewed-tree: dddddddddddddddddddddddddddddddddddddddd\\nVERDICT: PASS'}); if(fs.existsSync(h+'/later-comment')) items.push({type:'assistant_message',text:'Review finished.'}); out=JSON.stringify({agentId:'reviewer',items}); } else if(a[0]==='logs') { const items=[{type:'assistant_message',text:'READY '+token}]; if(fs.existsSync(h+'/sent')) items.push({type:'user_message',text:fs.readFileSync(h+'/sent','utf8'),messageId:'m1'}); out=JSON.stringify({agentId:'agent-1',items}); } else throw Error(a); }\nconsole.log(out);`;
   for (const name of ["git", "gh", "paseo"]) {
     writeFileSync(join(bin, name), fake, { mode: 0o755 });
   }
@@ -178,6 +195,7 @@ async function exerciseHandoff({ resumeLegacy }: { resumeLegacy: boolean }) {
       JSON.stringify({
         baseline_commit: "a".repeat(40),
         required_checks: ["confirmed-acceptance"],
+        ...(legacyModels ? { models: legacyModels } : {}),
       }) + "\n",
     );
     assert.deepEqual(await d.advance(job), { state: "running", runId });
@@ -243,6 +261,11 @@ async function exerciseHandoff({ resumeLegacy }: { resumeLegacy: boolean }) {
       runId,
       prUrl: "https://github.com/owner/repo/pull/12",
     });
+    const wrongProvider = join(home, "wrong-provider");
+    writeFileSync(wrongProvider, "x");
+    assert.equal((await d.advance(job)).state, "blocked");
+    rmSync(wrongProvider);
+    if (mixed || legacyPi) return;
     const releasePath = join(jobDir, "release.json");
     const release = JSON.parse(readFileSync(releasePath, "utf8"));
     writeFileSync(releasePath, JSON.stringify({ ...release, implementerRunId: runId }));

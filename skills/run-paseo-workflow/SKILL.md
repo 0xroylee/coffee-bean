@@ -23,7 +23,7 @@ Start a new delivery with the target repo's issue. If invoked directly, use [int
 
 The coordinator chooses whether to do the work or use a subagent. Delegate when a second perspective, specific capability or independent unit is worth the context and coordination it costs. A useful assignment says what outcome matters, why this worker can help and what evidence will settle the question. The worker chooses how to get there.
 
-Honor explicit role and model choices. When the brief or publication route promises independent review, the verdict must come from someone who did not write the candidate and must cover its current identity. Reuse qualifying evidence. For a local change that calls only for verification, report the checks actually run.
+Use the [confirmed routes](../intake-task/references/repo-config.md#choose-a-project-preset) for a run with a project preset. For Mixed, use the coordinator route that matches the confirmed run length. Keep the role table's conditional choices for planning, mechanical edits and consequential reviews when a pinned override permits them. Record the selected route in the run evidence. Honor explicit role and model choices. When the brief or publication route promises independent review, the verdict must come from someone who did not write the candidate and must cover its current identity. Reuse qualifying evidence. For a local change that calls only for verification, report the checks actually run.
 
 ## Roles
 
@@ -37,7 +37,7 @@ Worker entries give the defaults for delegated work. An explicit role override a
 | Specialist planner, when selected | `claude` / `claude-fable-5-1` or `pi` / `openai-codex/gpt-6.2-astra` | `high` |
 | Build and fix | `codex` / `gpt-6.1-terra`, Fast | `high` |
 | Mechanical edit with known pattern and acceptance check | `codex` / `gpt-6-luna`, Fast | `high` |
-| Independent review | `pi` / `openai-codex/gpt-6.2-sol`, or `openai-codex/gpt-6.2-astra` for consequential trade-offs | `high`, or `xhigh` for broad or unusually complex work |
+| Independent review | `codex` / `gpt-6.2-sol`, or `gpt-6.2-astra` for consequential trade-offs | `high`, or `xhigh` for broad or unusually complex work |
 
 Honor explicit model, effort, speed, harness and billing choices. The opt-in Claude build route is `claude-sonnet-5-5` at `high`. Pi's `openai-codex` uses the subscription. An API route requires explicit selection. Fixes keep the unit's build route. Verify Fast on the worker turn unless the user selected another speed. Stop the assignment on a route mismatch.
 
