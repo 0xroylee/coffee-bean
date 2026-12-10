@@ -22,9 +22,18 @@ case ${1:-} in
         fi
         exec node "$repo/automation/coffee-bean/lark/board.mjs" "$@"
         ;;
+    job)
+        shift
+        if ! command -v node >/dev/null 2>&1; then
+            echo "skill-mono job requires Node.js 24 or later." >&2
+            exit 1
+        fi
+        exec node "$repo/automation/coffee-bean/workers/job.mjs" "$@"
+        ;;
     ''|-h|--help)
         echo "Usage: skill-mono update [codex|claude|all] [--backup-existing]"
         echo "       skill-mono board [options] (see skill-mono board --help)"
+        echo "       skill-mono job [command] (see skill-mono job --help)"
         ;;
     *) echo "Unknown command: $1. Run skill-mono --help." >&2; exit 2 ;;
 esac

@@ -31,6 +31,8 @@ Open a new chat in your product repo and type `$intake-task` in Codex or `/intak
 
 To open the delivery blueprint from any directory, run `skill-mono board` with Node.js 24 or later. To inspect saved work, pass `--scope` with the local group directory. Add `--view workers --snapshot` to print the selected thread and its workers. With Herdr, add `--herdr` to see which recorded Pi sessions are open there. [Terminal board](automation/coffee-bean/lark/README.md#open-the-terminal-board)
 
+Use `skill-mono job` to start and continue a local job through Paseo or a dedicated Herdr session. The Workers board shows which backend owns each job, its latest receipt and available actions. [Run local jobs](docs/runtime-adapter-plan.md#run-local-jobs)
+
 ### Set up a product project
 
 For CodeGraph and a project feature map, follow the [Workdesk installation prompt](https://github.com/0xroylee/skill-mono/blob/main/docs/install-workdesk.md). It runs the [project setup script](scripts/setup-project.mjs) from the product checkout and verifies the resulting map.
