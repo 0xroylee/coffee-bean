@@ -1,6 +1,6 @@
 # Deliver a reviewed pull request
 
-Use this route for confirmed GitHub implementation-to-PR work. The active Paseo coordinator drives the loop. Pass the absolute path to this guide and its [publication helper](../scripts/open-reviewed-pr.mjs) in the handoff.
+Use this route for confirmed GitHub implementation-to-PR work. The active Paseo coordinator drives the loop. Pass the absolute path to this guide and its generated `scripts/open-reviewed-pr.mjs` helper in the handoff.
 
 ## Carry the run through review
 

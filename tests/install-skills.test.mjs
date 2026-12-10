@@ -81,8 +81,14 @@ test('installer explains PATH setup and preserves a foreign command', t => {
 test('installed board uses the caller directory for relative paths', t => {
   const f = fixture(t);
   const pkg = join(f.clone, 'automation/coffee-bean');
-  mkdirSync(dirname(pkg), { recursive: true });
-  symlinkSync(join(project, 'automation/coffee-bean'), pkg);
+  mkdirSync(join(pkg, 'lark'), { recursive: true });
+  mkdirSync(join(pkg, 'workers'), { recursive: true });
+  for (const bundle of ['lark/board.mjs', 'workers/job.mjs']) {
+    copyFileSync(join(project, 'automation/coffee-bean', bundle), join(pkg, bundle));
+  }
+  writeFileSync(join(pkg, '.node-runtime'), f.git(f.clone, 'rev-parse', 'HEAD').toString() + 'lark/board.mjs\nworkers/job.mjs\n');
+  mkdirSync(join(pkg, 'scripts'));
+  writeFileSync(join(pkg, 'scripts/build-runtime.sh'), 'exit 97\n');
   const installed = f.run();
   assert.equal(installed.status, 0, installed.stderr);
   const caller = join(f.dir, 'product checkout');
@@ -102,9 +108,42 @@ test('installed board uses the caller directory for relative paths', t => {
     assert.equal(actual.stdout, direct.stdout);
     assert.match(actual.stdout, flags.length ? /Caller blueprint/ : /Blueprint only/);
   }
+  const job = run('bean', ['job', '--help']);
+  assert.equal(job.status, 0, job.stderr);
+  assert.match(job.stdout, /bean job start/);
   const missing = run('bean', ['board', '--scope', 'missing group', '--thread', 'om_missing']);
   assert.notEqual(missing.status, 0);
   assert.equal(existsSync(join(caller, 'missing group')), false);
+});
+
+test('source installs build bundles before linking and rebuild on update', t => {
+  const f = fixture(t);
+  const script = 'automation/coffee-bean/scripts/build-runtime.sh';
+  const builder = version => [
+    '#!/bin/sh',
+    'set -eu',
+    'cd "$(dirname "$0")/.."',
+    'mkdir -p workers',
+    `printf "build ${version}\\n" > workers/job.mjs`,
+    'git rev-parse HEAD > .node-runtime',
+    'printf "workers/job.mjs\\n" >> .node-runtime',
+    `printf "build ${version}\\n"`,
+    '',
+  ].join('\n');
+  f.write(script, builder(1));
+  f.commit('Add runtime builder');
+  const install = f.run('--update');
+  assert.equal(install.status, 0, install.stderr);
+  assert.match(install.stdout, /build 1/);
+  const repeat = f.run();
+  assert.equal(repeat.status, 0, repeat.stderr);
+  assert.doesNotMatch(repeat.stdout, /build 1/);
+  f.write(script, builder(2));
+  f.commit('Update runtime builder');
+  const update = spawnSync('bean', ['update'], { cwd: f.dir, env: f.env, encoding: 'utf8' });
+  assert.equal(update.status, 0, update.stderr);
+  assert.match(update.stdout, /build 2/);
+  assert.equal(readFileSync(join(f.clone, 'automation/coffee-bean/workers/job.mjs'), 'utf8'), 'build 2\n');
 });
 
 test('short commands install both hosts and link new entries after a fast-forward', t => {

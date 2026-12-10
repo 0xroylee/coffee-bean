@@ -15,7 +15,7 @@ Honor an explicit short or long choice. Apply the [confirmed model and effort ov
 
 ## Claim a managed coordinator
 
-For a new or retried managed GitHub handoff, invoke the [dispatch helper](../scripts/dispatch-once.mjs) on the controller with the confirmed run length. Include `--model` or `--effort` for a pinned override. Both deliveries must use the same controller, persistent state directory and Paseo destination.
+For a new or retried managed GitHub handoff, invoke the generated `scripts/dispatch-once.mjs` helper on the controller with the confirmed run length. Include `--model` or `--effort` for a pinned override. Both deliveries must use the same controller, persistent state directory and Paseo destination.
 
 ```sh
 node "$intake_skill/scripts/dispatch-once.mjs" \
@@ -37,4 +37,4 @@ After verifying READY, model, effort and workspace, repeat the same dispatch com
 - **`pending` (exit 2)** means activity is unavailable, ambiguous or does not yet show the exact packet. Retry the original dispatch command or append `--check-delivery` for an explicit read-only check. Both reuse the pinned packet. A previously confirmed message ID remains available after activity rotates out of the last 100 events.
 - **Error (exit 1)** includes a changed assignment or a mismatched run ID. Reconcile the recorded run. A legacy handoff may already have sent its assignment manually. Inspect that coordinator's recorded activity before taking further action.
 
-Design and review end with their requested deliverables. For a confirmed PR route, give the coordinator the [reviewed PR guide](review-to-pr.md) and [publication helper](../scripts/open-reviewed-pr.mjs), and continue through the verified PR URL.
+Design and review end with their requested deliverables. For a confirmed PR route, give the coordinator the [reviewed PR guide](review-to-pr.md) and generated `scripts/open-reviewed-pr.mjs` helper, and continue through the verified PR URL.

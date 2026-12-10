@@ -22,7 +22,7 @@ fi
 say "Downloading Coffee Bean to $home"
 git clone --quiet --branch main "$repo_url" "$home"
 say "Linking skills for Claude Code and Codex"
-"$home/install" "$@" || fail "Some entries already existed and were kept. To back them up and use Coffee Bean's versions, run: $home/install all --backup-existing"
+"$home/install" "$@" || fail "Installation failed. Check the output above and rerun $home/install."
 cat <<'DONE'
 
 ☕ Coffee Bean is ready.
