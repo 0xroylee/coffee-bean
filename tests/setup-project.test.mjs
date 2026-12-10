@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import test from 'node:test';
@@ -16,9 +16,10 @@ function fixture(t) {
   const bin = join(root, 'bin');
   mkdirSync(project);
   mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, 'node'));
   assert.equal(spawnSync('git', ['init', '-q', project]).status, 0);
-  const env = {...process.env, CODEX_HOME: join(root, 'codex'), CLAUDE_CONFIG_DIR: join(root, 'claude'),
-    PATH: bin + delimiter + process.env.PATH};
+  const env = {...process.env, HOME: root, CODEX_HOME: join(root, 'codex'), CLAUDE_CONFIG_DIR: join(root, 'claude'),
+    PATH: [bin, '/usr/bin', '/bin'].join(delimiter)};
   function stub(name, body) {
     const target = join(bin, name);
     writeFileSync(target, '#!/usr/bin/env node\n' + body);
@@ -57,6 +58,7 @@ test('adopts conflicting copies only with a backup and reuses the existing map a
   assert.equal(first.status, 0, first.stderr);
   const second = run('--backup-existing');
   assert.equal(second.status, 0, second.stderr);
+  assert.equal(realpathSync(join(env.HOME, '.local/bin/skill-mono')), realpathSync(join(repo, 'scripts/skill-mono')));
   assert.equal(realpathSync(customized), realpathSync(join(repo, 'skills/init-agents')));
   const backups = readdirSync(env.CODEX_HOME).filter(name => name.startsWith('skill-mono-backup.'));
   assert.equal(backups.length, 1);

@@ -15,7 +15,10 @@ function fixture(t) {
   const clone = join(dir, 'skill-mono');
   const home = join(dir, 'home');
   const bin = join(home, '.local/bin');
-  const env = { ...process.env, HOME: home, PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(':'), CODEX_HOME: join(dir, 'codex'), CLAUDE_CONFIG_DIR: join(dir, 'claude') };
+  const tools = join(dir, 'tools');
+  mkdirSync(tools);
+  symlinkSync(process.execPath, join(tools, 'node'));
+  const env = { ...process.env, HOME: home, PATH: [bin, tools, '/usr/bin', '/bin'].join(':'), CODEX_HOME: join(dir, 'codex'), CLAUDE_CONFIG_DIR: join(dir, 'claude') };
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: 'pipe' });
   git(dir, 'init', '--quiet', '-b', 'main', upstream);
   function write(relative, contents) {

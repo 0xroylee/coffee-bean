@@ -1,5 +1,9 @@
 # Bug FAQ
 
+## Why did running the setup tests change the installed command?
+
+At `a769106`, running the project setup tests with an empty `~/.local/bin` could link the host's `skill-mono` command to the test checkout. The fixture isolated both apps' settings but inherited the parent home directory and command search path. The fixture now installs into its own temporary home. The [setup test](../tests/setup-project.test.mjs) checks that the command resolves there. Running it with a disposable parent home should leave that parent's `.local/bin` untouched.
+
 ## Why did an update advance the calling repository?
 
 With the original updater, a Git hook's exported `GIT_DIR` and `GIT_WORK_TREE` overrode the installer's `git -C`. A fast-forward could update the calling checkout and leave its status clean. The installer now clears Git's repository-local variables before pulling. To reproduce the boundary with two temporary clones, run `node --test --test-name-pattern="installed command updates" tests/install-skills.test.mjs`. It checks the commit IDs in both repositories. [Updater](../scripts/install-skills.sh) · [Regression test](../tests/install-skills.test.mjs)
