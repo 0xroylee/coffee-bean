@@ -40,7 +40,9 @@ if (!command || !(command in arities) || args.length !== arities[command]) {
           deliveryBase: process.env.COFFEE_GITHUB_BASE,
           reportsEnabled: process.env.COFFEE_LARK_REPORTS === "1",
           grill: command === "listen" && process.env.COFFEE_LARK_GRILL_CONFIG
-            ? createGrill(process.env.COFFEE_LARK_GRILL_CONFIG)
+            ? createGrill(process.env.COFFEE_LARK_GRILL_CONFIG, undefined, {
+                githubRepo: process.env.COFFEE_GITHUB_REPO,
+              })
             : undefined,
         }),
         catch: failure,

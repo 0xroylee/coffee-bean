@@ -1,0 +1,146 @@
+import { emitKeypressEvents } from "node:readline";
+import type { Key } from "node:readline";
+import { parseArgs } from "node:util";
+import { emptyBoard, readBoard } from "./board-view.ts";
+import { groupDirectory } from "./state-paths.ts";
+import { boardFrame, clean, pages, readBoardPolicy, snapshot } from "./board-layout.ts";
+
+const usage = [
+  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--snapshot]",
+  "With no scope, use COFFEE_LARK_STATE, LARK_APP_ID and COFFEE_LARK_CHAT_ID.",
+  "With no settings, display the workflow blueprint. COFFEE_DELIVERY_STATE adds worker evidence.",
+].join("\n");
+function run() {
+  const { values } = parseArgs({
+    options: {
+      scope: { type: "string" },
+      thread: { type: "string" },
+      snapshot: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+  if (values.help) {
+    console.log(usage);
+    return;
+  }
+  const { COFFEE_LARK_STATE: state, LARK_APP_ID: app, COFFEE_LARK_CHAT_ID: chat } = process.env;
+  let scope = values.scope;
+  if (!scope && (state || app || chat)) {
+    if (!state || !app || !chat)
+      throw new Error("Set all three Lark settings or pass --scope GROUP_DIRECTORY.");
+    scope = groupDirectory(state, app, chat);
+  }
+  const { stdin, stdout } = process;
+  let root = values.thread;
+  const load = () => {
+    const view = scope ? readBoard(scope, root, process.env.COFFEE_DELIVERY_STATE) : emptyBoard();
+    if (!scope) view.notices.push("Blueprint only. Supply a group scope to see its threads.");
+    if (root && !view.selected) throw new Error("Unknown thread in this group: " + root);
+    return view;
+  };
+  let view = load();
+  root = view.selected?.root;
+  let policy = readBoardPolicy();
+  if (values.snapshot || !stdin.isTTY || !stdout.isTTY) {
+    console.log(snapshot(view, policy, Boolean(values.thread)));
+    return;
+  }
+  let page = 0,
+    scroll = 0,
+    error = "",
+    closed = false;
+  const render = () => {
+    const frame = boardFrame(
+      view,
+      policy,
+      pages[page]!,
+      stdout.columns,
+      stdout.rows,
+      scroll,
+      !process.env.NO_COLOR && process.env.TERM !== "dumb" && stdout.getColorDepth() > 1,
+      error,
+    );
+    scroll = frame.offset;
+    stdout.write("\x1b[H" + frame.lines.map((text) => text + "\x1b[K").join("\r\n"));
+  };
+  const refresh = () => {
+    try {
+      view = load();
+      policy = readBoardPolicy();
+      root = view.selected?.root;
+      error = "";
+    } catch (cause) {
+      error = "Refresh failed · " + String(cause);
+    }
+    render();
+  };
+  const move = (delta: number) => {
+    const current = view.threads.findIndex((row) => row.root === root);
+    const next = view.threads[Math.max(0, Math.min(view.threads.length - 1, current + delta))];
+    if (next && next.root !== root) {
+      root = next.root;
+      if (page !== 1) scroll = 0;
+      refresh();
+    }
+  };
+  const raw = stdin.isRaw;
+  function close() {
+    if (closed) return;
+    closed = true;
+    clearInterval(timer);
+    stdin.off("keypress", keypress);
+    stdout.off("resize", render);
+    process.off("SIGTERM", close);
+    process.off("SIGINT", close);
+    process.off("exit", close);
+    stdin.setRawMode(raw);
+    stdin.pause();
+    stdout.write("\x1b[?25h\x1b[?1049l");
+  }
+  function keypress(_: string, key: Key) {
+    if (key.name === "q" || (key.ctrl && key.name === "c")) {
+      close();
+      return;
+    }
+    if (key.name === "left" || key.name === "right") {
+      move(key.name === "left" ? -1 : 1);
+      return;
+    }
+    if (key.name === "up" || key.name === "down") {
+      const delta = key.name === "up" ? -1 : 1;
+      if (page === 1) {
+        move(delta);
+        return;
+      }
+      scroll += delta;
+    } else if (key.name === "r") {
+      refresh();
+      return;
+    } else if (key.name === "tab") {
+      page = (page + 1) % pages.length;
+      scroll = 0;
+    } else if (/^[1-5]$/.test(key.name ?? "")) {
+      page = Number(key.name) - 1;
+      scroll = 0;
+    } else return;
+    render();
+  }
+  emitKeypressEvents(stdin);
+  const timer = setInterval(refresh, 3000);
+  process.once("exit", close);
+  process.once("SIGINT", close);
+  process.once("SIGTERM", close);
+  stdout.on("resize", render);
+  stdin.setRawMode(true);
+  stdin.on("keypress", keypress);
+  stdin.resume();
+  stdout.write("\x1b[?1049h\x1b[?25l\x1b[2J");
+  render();
+}
+
+try {
+  run();
+} catch (cause) {
+  console.error(clean(cause instanceof Error ? cause.message : String(cause)));
+  process.exitCode = 1;
+}

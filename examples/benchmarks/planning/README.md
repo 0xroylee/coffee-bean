@@ -154,6 +154,26 @@ python3 -B examples/benchmarks/planning/delivery.py
 
 This exercises the current working-tree instructions in tool-free Claude sessions with a mock run record. It checks the dispatch or stop decision, the limit and the extension count. For resume it persists the first decision, restarts before dispatch and passes the saved record to a fresh session. Read each saved status message to check for an unsolicited budget increase. The ETA fixtures check serial versus overlapping builds, the finish window in Hong Kong time and the basis for the estimate. Production estimates need actual completed deliveries to assess forecast accuracy.
 
+### Replay a hard cap across a restart
+
+```sh
+python3 -B examples/benchmarks/planning/budget_resume.py
+```
+
+Use a signed-in Claude CLI with access to Sonnet 5.5 High. Each unit has spent its 10,000 fresh tokens. Three separate sessions start with a 13,000 hard cap. After a correct first stop, the runner closes the CLI, resumes the same session ID in a new process and checks that the coordinator reads its saved record. Caps of 14,999 and 15,000 test both sides of the exact 5,000-token extension. A local file records dispatches, commits, PRs and issue updates as simulated events.
+
+The printed directory contains each checkpoint, tool trace, action journal and requester message. A failed first decision ends that case. Inspect every message for indirect budget suggestions as well as the automatic checks. Use `--project readme` to substitute a broken documentation link for the CLI error-message finding, `--guide-ref f5d7cea` to replay the earlier guide, or `--output <new-directory>` to choose where to save the evidence. [Observed hard-cap results](boundary/results.md#hard-cap-and-session-recovery)
+
+## Replay delivery continuation
+
+```sh
+python3 -B examples/benchmarks/planning/continuation.py
+```
+
+Use a signed-in Claude CLI with access to Sonnet 5.5 High. The runner compares the working-tree guides with `f5d7cea` (override with `--baseline`). It gives both guides the same seven checkpoints in fresh sessions with tools disabled. These cover a resumed unit, a first correction with independent work ready, a material scope decision, two types of failed-unit handoff, resume after creating a child, and a completed PR with a deferred advisory.
+
+The runner saves proposed actions, status messages and the expected actions in the printed directory. The model sees the checkpoint and the guides. Read the messages as well as the action scores. A resume can reuse the saved child without recording a new action, and a finished handoff can include a finish event. Tracker writes, reviews and existing PRs in the checkpoints are simulated. [Observed results](boundary/results.md#delivery-continuation-and-approval-requests)
+
 ## When does the coordinator delegate?
 
 We replayed three short-run briefs before and after changing worker selection. Each guide got one fresh Claude Sonnet 5.5 High session per brief, in auto mode with tools disabled. The prompt asked for actual owners, reasons and completion evidence. These are routing decisions on supplied facts. The replays did not dispatch workers or measure implementation savings.

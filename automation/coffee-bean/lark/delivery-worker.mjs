@@ -2217,6 +2217,16 @@ var catchDefect2 = catchDefect;
 var mapError2 = mapError;
 var match3 = match2;
 var runPromise2 = runPromise;
+// src/shared/github-repo.ts
+function matchesGitHubRepo(remote, repo) {
+  const origin = remote.replace(/\.git$/, "").toLowerCase();
+  return [
+    `https://github.com/${repo}`,
+    `git@github.com:${repo}`,
+    `ssh://git@github.com/${repo}`
+  ].some((url) => origin === url.toLowerCase());
+}
+
 // src/shared/process.ts
 import { execFile, execFileSync, spawn } from "node:child_process";
 class ProcessError extends TaggedError2("ProcessError") {
@@ -2613,13 +2623,6 @@ function issueNumber(repo, value) {
     throw new Error("Issue URL does not match configured repository");
   return p[4];
 }
-function matchesRepo(remote, repo) {
-  return [
-    `https://github.com/${repo}`,
-    `git@github.com:${repo}`,
-    `ssh://git@github.com/${repo}`
-  ].some((x) => remote.replace(/\.git$/, "").toLowerCase() === x.toLowerCase());
-}
 function validBase(base) {
   return base === undefined || typeof base === "string" && /^[\w./-]+$/.test(base) && !base.startsWith("-") && !base.includes("..") && !base.endsWith("/") && !base.endsWith(".lock");
 }
@@ -2778,7 +2781,7 @@ function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase }) {
             throw new Error("Checkout creation outcome is unknown; reconcile the clone claim.");
           }
         }
-        if (realpathSync2(yield* command("git", ["rev-parse", "--show-toplevel"], checkout)) !== realpathSync2(checkout) || !matchesRepo(yield* command("git", ["remote", "get-url", "origin"], checkout), repo)) {
+        if (realpathSync2(yield* command("git", ["rev-parse", "--show-toplevel"], checkout)) !== realpathSync2(checkout) || !matchesGitHubRepo(yield* command("git", ["remote", "get-url", "origin"], checkout), repo)) {
           return {
             state: "blocked",
             reason: "Checkout repository does not match this job."

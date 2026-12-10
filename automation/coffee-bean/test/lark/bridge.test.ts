@@ -736,6 +736,7 @@ async function* bridgeCases() {
     assert.equal(created.length, initialIssues);
     assert.equal(grillCalls.length, 1);
     assert.equal(grillCalls[0].answer, null);
+    assert.equal(grillCalls[0].targetRepo, deliveryConfig.tracker.repo);
     await reply("om_grill_clear", "om_clear_ok", confirm);
     await reply("om_grill_clear", "om_clear_ok_again", confirm);
     assert.equal(created.length, initialIssues + 1);
@@ -817,6 +818,7 @@ async function* bridgeCases() {
 
     const member = { senderId: "ou_teammate" };
     await b.emit("om_grill_team", { ...member, content: teamRequest });
+    assert.equal(grillCalls.at(-1).targetRepo, undefined);
     assert.ok(lastText().includes(teamQuestion.questions[0]!.question));
     const callsBeforeOwnerReply = grillCalls.length;
     await reply("om_grill_team", "om_team_answer_from_owner", teamAnswer);

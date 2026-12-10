@@ -1,0 +1,65 @@
+# Deliver your first change with Coffee Bean
+
+Start with a small GitHub issue. In this walkthrough, you will fix a broken installation link, verify the result, and read the independent review on the pull request (PR).
+
+## From request to PR
+
+```mermaid
+flowchart TD
+    Chat["Codex or Claude Code"] --> Brief["Intake finds the issue and writes the brief"]
+    Lark["Lark thread"] --> Brief
+    Brief --> Confirm{"Which result did you confirm?"}
+    Confirm -->|"Brief only"| IntakeDone["Return the confirmed brief"]
+    Confirm -->|"Design, review, or implementation"| Run["Start or resume one Paseo run for the brief"]
+    Run -->|"Review only"| Freeze["Freeze the version under review"]
+    Run -->|"Design or implementation"| Plan["Claude checks scope, prerequisites, and acceptance criteria"]
+    Plan -->|"Design only"| DesignDone["Return the plan and acceptance scenarios"]
+    Plan -->|"Implementation"| Build["Give an ETA. Coordinator builds or delegates."]
+    Build --> Checks["Run the agreed checks and collect required evidence"]
+    Checks -->|"Verification only and checks pass"| Local["Return the local diff and evidence"]
+    Checks -->|"Review required and checks pass"| Freeze
+    Checks -->|"Failure that needs a fix"| Fix["Correct the failure and rerun checks"]
+    Capture["Codex Capture records a screenshot or video"] -.->|"When visual evidence is needed"| Checks
+    Freeze --> Review{"Independent verdict and required checks"}
+    Review -->|"Pass and PR authorized"| PR["Commit and push the task branch. Return the verified PR link."]
+    Review -->|"Pass and local delivery"| Local
+    Review -->|"Review-only verdict"| Verdict["Return findings and verdict"]
+    Review -->|"Implementation has a first blocker"| Fix
+    Review -->|"Evidence missing"| Hold["Hold delivery and collect evidence for the same version"]
+    Hold --> Review
+    Fix -->|"Corrected version"| Checks
+    Fix -->|"Same rule fails again"| Stop["Stop the unit and record a replan"]
+    Review -->|"Implementation has a blocker in round two"| Stop
+```
+
+## Try a small issue
+
+**Start in the product repository.** Use a configured Paseo host with the skills installed, model providers signed in, and GitHub access for the selected repository. Open Codex or Claude Code in the repository that needs the fix. [Set up the host](../README.md#install-on-a-paseo-host)
+
+**Give intake one observable result.** Paste the prompt below, replacing the placeholder with an existing issue URL. In Claude Code, use `/intake-task`.
+
+```text
+$intake-task Help me with <issue URL>. The Installation link in README.md goes to the old page. Point it to docs/install.md so a new teammate reaches the setup guide. Keep the link label. Verify that the new path resolves from README.md. Show me the brief before starting.
+```
+
+**Check the brief before confirming.** Look for the correct repository and issue, the intended link target and label, a check that resolves the new path, and the permissions you want to grant. If the plan depends on an open decision, answer in the same chat. If you want a PR, send this confirmation when the brief is right.
+
+```text
+I confirm this brief. Implement it, run the checks, and get an independent review. After it passes, commit and push to the task branch, open the PR, and send me the verified URL.
+```
+
+For a reviewed change that stays local, say “I confirm this brief. Implement, test, and review locally. Deliver the reviewed diff.” To stop at the brief, include `intake-only` in the first message. To get a plan or review an existing candidate, ask for **design only** or **review only**. [Delivery routes](../skills/run-paseo-workflow/SKILL.md#route-the-request)
+
+**Read the result.** Expect a completion window when the implementation plan is accepted. The coordinator decides whether to do the work directly or bring in a worker. For a PR, independent review and the required checks must cover the version that gets published. Read the diff and check results in the PR. For merge or deployment, follow your project's authorization rules. [Plan and ETA](../skills/run-paseo-workflow/references/plan.md#delivery-eta) · [PR delivery](../automation/coffee-bean/skills/intake-task/references/review-to-pr.md)
+
+## Start from Lark
+
+Mention Coffee Bean in the configured group. For an existing issue, send `釐清 #123` with the real issue number. For a new issue, describe the requested outcome and answer the bot in its thread. Team members can send `確認需求` to save a brief on the Board. The configured requester can send `確認，只建 Issue` to file their own new issue. When the bot invites the requester to start delivery, mention Coffee Bean and send `開始實作` in the same thread. The PR link or the reason delivery stopped appears there. For an existing issue, respond to the bot’s latest brief before starting delivery. [Lark setup and delivery](../automation/coffee-bean/lark/README.md#take-the-issue-to-a-reviewable-pr)
+
+## Check progress
+
+- On the Lark listener host, open a second terminal and run `bun --env-file="$HOME/.config/coffee-bean/lark.env" run board` from `automation/coffee-bean`. Press `2` to select your thread, `1` for the flow, `3` for its history or `4` to see which agents worked on it. [Terminal board](../automation/coffee-bean/lark/README.md#open-the-terminal-board)
+- In chat, say “Check the status of the same issue and continue the existing run.” In Lark, mention Coffee Bean and send `進度` or `進度 #123`. If you see `pending`, check the original run before starting another. [Progress in Lark](../automation/coffee-bean/lark/README.md#check-progress-and-reports)
+- The coordinator continues ready work under your confirmed brief. Expect a question when delivery depends on a decision from you or needs additional permission. A verified PR link completes a request to open a PR. [Continue the confirmed work](../skills/run-paseo-workflow/references/kickoff.md#consume-the-confirmed-intake) · [PR completion](../automation/coffee-bean/skills/intake-task/references/review-to-pr.md)
+- Review allows up to two rounds per PR, counting the first independent review. Extra evidence for the same frozen version stays in its current round. A repeated failure after a correction or a confirmed blocker in round two stops that unit. The coordinator prepares the revised plan and reports the child link or local handoff. Starting implementation of the child requires your go-ahead. [Review decisions](../skills/run-paseo-workflow/references/review.md#decide-and-act)
+- The coordinator records a token and time budget for each unit. It applies one eligible token extension of 50% automatically and reports where work stopped if the limit is reached. [Budget conditions](../skills/run-paseo-workflow/references/kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts)

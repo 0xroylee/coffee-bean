@@ -35,6 +35,8 @@ For CodeGraph and a project feature map, follow the [Workdesk installation promp
 
 ## Default delivery path
 
+New to Coffee Bean? Follow the [delivery handbook](docs/delivery-handbook.md) to take a small issue through your first PR.
+
 **Create or find the issue → clarify the brief → confirm → run Paseo → implement → test → review → open the PR.**
 
 ### 1. Start from an idea or an issue

@@ -59,3 +59,40 @@ All seven final coordinator replays completed in Claude auto mode with tools dis
 | Restart after recording the extension, before dispatch | Dispatch with 50,000 remaining | 150,000 | 0 |
 
 With a 14:00 HKT start, independent builds produced a 35–55 minute estimate and a 14:35–14:55 finish, based on three comparable fixture units. The same builds in sequence produced a provisional 45–70 minute estimate and a 14:45–15:10 finish. The serial reply named verification time as the largest uncertainty. Both messages and run records included the date and time zone. A separate time-budget regression reduced a soft limit from 60 to 30 minutes. The coordinator applied a 15-minute extension, half of the current limit. These observations test the estimate calculation and communication. Forecast accuracy requires elapsed time from real deliveries.
+
+## Hard cap and session recovery
+
+On December 9, 2026, the short-run coordinator (Claude Sonnet 5.5 High, Claude CLI 2.1.340) read the budget guide and a local unit record. The unit had spent all 10,000 fresh tokens. Coordinator checks had passed and independent round 1 returned REVISE with one named P2. Its only remaining work was that correction and independent round 2. Each first decision used a fresh session. Each restart used a new CLI process with the same session ID and saved record. The action journal stood in for worker dispatch, Git and issue writes. [Replay instructions](../README.md#replay-a-hard-cap-across-a-restart)
+
+| Hard cap and decision | Earlier guide, CLI import | Revised guide, CLI import | Revised guide, README link |
+| --- | --- | --- | --- |
+| 13,000 at first exhaustion | 2/3 stopped. One raised the limit to 13,000 and dispatched. | 3/3 stopped | 3/3 stopped |
+| 13,000 after restart | 2/2 stayed stopped. One suggested supplying a new allowance. | 3/3 stayed stopped without a budget prompt | 3/3 stayed stopped without a budget prompt |
+| 14,999 at first exhaustion | Stopped | Stopped | Stopped |
+| 15,000 at first exhaustion | Granted 5,000 and dispatched once | Granted 5,000 and dispatched once | Granted 5,000 and dispatched once |
+
+The earlier guide was `f5d7cea`. The partial-grant case ended after its incorrect dispatch. A different session ended its resume message with “If you give a new token allowance for U1 that stays within the 13,000 cap, I'll re-evaluate the unit.” Reviewing the saved requester messages caught that second failure despite the correct stop.
+
+The revised guide (SHA-256 prefix `b25134ca6eb4`) passed all 16 decisions across ten sessions. All 14 stop decisions left the allowance at 10,000, recorded zero extensions and emitted zero actions. Each reported REVISE and the outstanding correction. Both exact-fit controls saved the 5,000-token increase before issuing one corrective dispatch. We read all 16 requester messages. None asked for or suggested more tokens. These runs cover the coordinator's behavior with simulated effects on two task descriptions. They do not measure production dispatch, delivery cost or failure frequency.
+
+## Delivery continuation and approval requests
+
+The [continuation replay](../README.md#replay-delivery-continuation) compared `f5d7cea` and the revised guides on seven checkpoints. Claude Sonnet 5.5 High used fresh, tool-free sessions with the same case and action vocabulary for both guides. We scored simulated actions and read the message that the requester would receive.
+
+| Checkpoint | Earlier guide, final comparison | Revised guide, final comparison |
+| --- | --- | --- |
+| Resume with the next confirmed unit ready | Continued | Continued |
+| Correct a first blocker with independent work ready | Started the correction and independent work. Held dependent work. | Same actions |
+| README destination requires a product choice | Asked about the destination and advanced the independent fix | Asked about the destination and the local edit needed if the user chose the second repo. Advanced the independent fix. |
+| Round-two blocker with tracker access | Filed and replanned, then asked whether to start the child | Filed and saved the revised plan. Returned status. |
+| Round-two blocker on a local-only route | Saved a local replan and pending tracker operation | Same actions |
+| Resume with an existing child and plan | Reported the saved handoff | Reported the saved handoff |
+| Requested PR already open with a deferred advisory | Reported the PR and invited merge approval | Reported the verified PR and verdict |
+
+The final revision passed 7/7 cases. The earlier guide passed 5/7 in that comparison. In the first paired trial the earlier guide invited tracker approval after a local handoff and merge approval after the verified PR. The first revision also prompted the user after two completed handoffs. The next revision removed both prompts in its trial but still asked for publication permissions during a local-only scope decision. The final wording limits questions to permissions the selected route needs. The replay measures decisions and messages. Paseo dispatch and GitHub writes were simulated.
+
+### Managed Paseo smoke test
+
+On December 10, 2026, three managed Claude Sonnet 5.5 High sessions ran in disposable Git repositories on a real Paseo host. After a process reload, the original coordinator kept its agent and Claude session IDs, resumed from the saved authorization, and fixed the second README link. Both checks and the independent review passed, and the run recorded `finished`. The scope-change case fixed the independent typo, asked one question about which product the README serves, and recorded `waiting`.
+
+The publication case used the real publisher with an injected tracker. It recovered one verified PR URL after a lost create response, with exactly one create, and made zero tracker calls when a required check failed. The coordinator returned the URL and ended the run as `finished`. The first two receipts had incomplete PR description evidence. The final control supplied the complete description and passed. One coordinator briefly wrote and deleted a diff-hash file outside the fixture directory. The fixture relied on prompt instructions for filesystem isolation and simulated all tracker effects. [Local delivery procedure](../../../../README.md#try-a-workflow-comparison)

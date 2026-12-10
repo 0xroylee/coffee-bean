@@ -25,3 +25,15 @@ On Bun 1.4.4 at revision `9031dde`, the first case in `bun test ./tests/review-c
 At `6f6d518`, set `implementerRunId` to the recorded coordinator ID in a valid Lark release fixture. With a separate reviewer, a passing report on the exact tree and passing receipts, delivery still returned `blocked`. The verifier rejected the coordinator as a writer before checking the independent review.
 
 The [release verifier](../automation/coffee-bean/src/lark/paseo-delivery.ts) recognizes the claimed coordinator by ID and checks its workspace and pinned build settings. A separate builder still needs the build role. Run `bun test test/lark/paseo-delivery.test.ts` from `automation/coffee-bean`. The [release fixture](../automation/coffee-bean/test/lark/paseo-delivery.test.ts) accepts both writer routes and rejects a writer presented as the independent reviewer.
+
+## Why did the coordinator spend the remaining space below a token cap?
+
+With the guide at `f5d7cea`, a unit that had spent its 10,000 fresh tokens had one reviewed P2 correction left and a user hard cap of 13,000. One of three Claude sessions granted 3,000 and dispatched the correction. Another stopped correctly but suggested supplying a new allowance on resume. The old guide required a 50% extension and respect for the cap, but left the partial-grant decision implicit.
+
+The coordinator now checks whether the full increase fits. If it does not, the recorded exhaustion action applies and the extension remains available. On resume, a stopped unit reports its verdict and outstanding work. The regression checks the saved allowance, extension count, actions and requester messages at hard caps of 13,000, 14,999 and 15,000. [Budget rule](../skills/run-paseo-workflow/references/kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts) · [Replay and results](../examples/benchmarks/planning/README.md#replay-a-hard-cap-across-a-restart)
+
+## Why does the coordinator ask for another approval after delivery?
+
+With the guide at `f5d7cea`, give the coordinator a verified PR URL, passing checks and one deferred advisory. The replay returned the PR and invited merge approval even though the confirmed request ended at opening the PR. The review guide asked for merge when only advisories remained. Another fixture finished a failed-unit handoff and then asked to start the child.
+
+The review guide now ends PR delivery with the verified URL and verdict. A failed-unit handoff ends with the saved replan and verified child link or local tracker note. Starting the child still needs an explicit implementation request. The replay checks both the proposed actions and the message so a correct stop with an extra approval question is visible. [Review decisions](../skills/run-paseo-workflow/references/review.md#decide-and-act) · [Replay and results](../examples/benchmarks/planning/README.md#replay-delivery-continuation)

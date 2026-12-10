@@ -1,0 +1,466 @@
+import { readFileSync } from "node:fs";
+import { isAbsolute, join, relative, sep } from "node:path";
+import { stripVTControlCharacters } from "node:util";
+import { Chalk } from "chalk";
+import stringWidth from "string-width";
+import { intakeSkillDir } from "../intake-task/resources.ts";
+import { stage, type BoardView } from "./board-view.ts";
+
+export const pages = ["Blueprint", "Threads", "Activity", "Workers", "Skills"] as const;
+export type Page = (typeof pages)[number];
+export const clean = (s: string) =>
+  stripVTControlCharacters(s)
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ")
+    .replace(/(?!\u200D)\p{Cf}/gu, "");
+const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function clip(text: string, width: number) {
+  if (width <= 0) return "";
+  if (stringWidth(text) <= width) return text;
+  let out = "",
+    used = 0;
+  for (const { segment } of segments.segment(text)) {
+    const size = stringWidth(segment);
+    if (used + size > width - 1) break;
+    out += segment;
+    used += size;
+  }
+  return out + "…";
+}
+
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.trim().split(/\s+/u)) {
+    const next = line ? line + " " + word : word;
+    if (stringWidth(next) <= width) {
+      line = next;
+      continue;
+    }
+    // CJK can break between graphemes. Keep Latin words and paths together
+    // when they fit a whole cell, then split long tokens at grapheme boundaries.
+    if (line && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(word)) {
+      if (stringWidth(line) < width) line += " ";
+    } else {
+      if (line) lines.push(line);
+      line = "";
+    }
+    let used = stringWidth(line);
+    for (const { segment } of segments.segment(word)) {
+      const size = stringWidth(segment);
+      if (used && used + size > width) {
+        lines.push(line);
+        line = "";
+        used = 0;
+      }
+      line += size <= width ? segment : "…";
+      used += Math.min(size, width);
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+
+// Use the terminal's own palette so light and dark profiles can choose readable colors.
+const chalk = new Chalk({ level: 1 });
+const styles = {
+  normal: (s: string) => s,
+  title: chalk.bold,
+  accent: chalk.cyan.bold,
+  dim: chalk.dim,
+  active: chalk.bold,
+  tab: chalk.bgCyan.black.bold,
+  running: chalk.blue.bold,
+  waiting: chalk.yellow.bold,
+  blocked: chalk.red.bold,
+  ready: chalk.green.bold,
+  review: chalk.magenta.bold,
+};
+type Tone = keyof typeof styles;
+type Span = { text: string; tone: Tone };
+type Line = Span & { spans?: Span[] };
+const line = (text: string, tone: Tone = "normal"): Line => ({ text: clean(text), tone });
+function rich(spans: Span[], tone: Tone = "normal"): Line {
+  return {
+    text: spans
+      .map((s) => s.text)
+      .join("")
+      .trimEnd(),
+    tone,
+    spans,
+  };
+}
+const divider = (width: number) => line("─".repeat(width), "dim");
+
+function paint(item: Line, width: number, color: boolean) {
+  const fitted = clip(item.text, width);
+  if (!color) return fitted;
+  if (!item.spans) return styles[item.tone](fitted);
+  // The layout owns the boundaries. Apply ANSI only after clipping whole graphemes.
+  const truncated = fitted !== item.text;
+  let remaining = fitted.length - (truncated ? 1 : 0);
+  let output = "";
+  for (const part of item.spans) {
+    if (remaining <= 0) break;
+    const value = part.text.slice(0, remaining);
+    output += styles[part.tone](value);
+    remaining -= value.length;
+  }
+  return styles[item.tone](output + (truncated ? "…" : ""));
+}
+
+function stateTone(state: string): Tone {
+  switch (state) {
+    case "blocked":
+    case "failed":
+      return "blocked";
+    case "queued":
+    case "issue filing pending":
+    case "awaiting confirmation":
+      return "waiting";
+    case "running":
+    case "started":
+      return "running";
+    case "review-ready":
+    case "brief saved on Board":
+    case "ready for kickoff":
+      return "ready";
+    default:
+      return "normal";
+  }
+}
+
+type Defaults = Record<string, string[]>;
+export type PolicyView = { file: string; defaults?: Defaults };
+export function readBoardPolicy(): PolicyView {
+  let file = "skills/intake-task/references/skill-policy.json";
+  try {
+    file = join(intakeSkillDir(), "references", "skill-policy.json");
+    const defaults: unknown = JSON.parse(readFileSync(file, "utf8")).defaults;
+    if (
+      defaults &&
+      typeof defaults === "object" &&
+      !Array.isArray(defaults) &&
+      Object.values(defaults).every(
+        (v) => Array.isArray(v) && v.every((n) => typeof n === "string"),
+      )
+    )
+      return { file, defaults: defaults as Defaults };
+  } catch {
+    /* The remaining board views work even when policy is unavailable. */
+  }
+  return { file };
+}
+
+type TableRow = { cells: string[]; tones?: Tone[]; selected?: boolean };
+const row = (...cells: string[]): TableRow => ({ cells });
+function table(width: number, labels: string[], sizes: number[], rows: TableRow[], single = false) {
+  const gap = "  ";
+  const flexible = Math.max(
+    1,
+    width - gap.length * (sizes.length - 1) - sizes.reduce((a, b) => a + b, 0),
+  );
+  const cols = sizes.map((n) => n || flexible);
+  function format(record: TableRow, truncate: boolean, tone: Tone): Line[] {
+    const columns = record.cells.map((value, i) => {
+      const text = clean(value);
+      return truncate ? [clip(text, cols[i]!)] : wrap(text, cols[i]!);
+    });
+    const count = Math.max(...columns.map((c) => c.length));
+    return Array.from({ length: count }, (_, index) => {
+      const spans: Span[] = [];
+      for (const [i, column] of columns.entries()) {
+        const value = column[index] || "";
+        spans.push(line(value, record.tones?.[i]));
+        if (i < columns.length - 1)
+          spans.push(line(" ".repeat(Math.max(0, cols[i]! - stringWidth(value))) + gap));
+      }
+      return rich(spans, tone);
+    });
+  }
+  const lines = [...format({ cells: labels }, true, "accent"), divider(width)];
+  for (const record of rows)
+    lines.push(...format(record, single, record.selected ? "active" : "normal"));
+  return lines;
+}
+
+const flow: [string, string, string, Tone][] = [
+  [
+    "Intake",
+    "Requester + intake",
+    "Clarify the request. Confirm a Board brief or a GitHub issue.",
+    "accent",
+  ],
+  ["Kickoff", "Requester", "開始實作 → queue the confirmed issue.", "accent"],
+  ["Plan", "Coordinator", "Check scope, prerequisites and acceptance. Give an ETA.", "running"],
+  [
+    "Build",
+    "Coordinator / builder",
+    "Implement and check. Freeze the candidate for review.",
+    "running",
+  ],
+  [
+    "Review",
+    "Independent reviewer",
+    "Pass → publish. Missing evidence → resume the same round.",
+    "review",
+  ],
+  [
+    "  ↳ Fix",
+    "Coordinator / fixer",
+    "First blocker → fix, recheck and return to review.",
+    "waiting",
+  ],
+  ["  ↳ Stop", "Coordinator", "Repeated failure or a second-round blocker → replan.", "blocked"],
+  ["Publish", "Coordinator", "Verify the open PR and return its link to Lark.", "ready"],
+];
+function issueNumber(url: string | null) {
+  const id = url?.match(/\/(?:issues|pull)\/(\d+)$/)?.[1];
+  return id ? "#" + id : "—";
+}
+function body(page: Page, view: BoardView, width: number, policy: PolicyView) {
+  const compact = width < 72;
+  const note = (text: string) => wrap(clean(text), width).map((s) => line(s, "dim"));
+  if (page === "Blueprint") {
+    const rows = flow.map(([step, owner, handoff, tone]) => ({
+      cells: compact ? [step, owner + " · " + handoff] : [step, owner, handoff],
+      tones: [tone],
+    }));
+    const graph = table(
+      width,
+      compact ? ["STAGE", "OWNER / HANDOFF"] : ["STAGE", "OWNER", "HANDOFF"],
+      compact ? [9, 0] : [9, 21, 0],
+      rows,
+    );
+    const t = view.selected;
+    if (t)
+      graph.push(
+        line(""),
+        line("Selected thread", "title"),
+        ...table(
+          width,
+          ["FIELD", "VALUE"],
+          [8, 0],
+          [
+            row("Root", t.root),
+            ...(t.issue ? [row("Issue", t.issue)] : []),
+            ...(t.pr ? [row("PR", t.pr)] : []),
+          ],
+        ),
+      );
+    return graph;
+  }
+  if (page === "Threads") {
+    if (!view.threads.length) return note("No recorded threads.");
+    const rows = view.threads.map(
+      (t): TableRow => ({
+        cells: [
+          t.root === view.selected?.root ? "›" : "",
+          t.title || t.root,
+          stage(t),
+          ...(compact ? [] : [issueNumber(t.issue)]),
+        ],
+        selected: t.root === view.selected?.root,
+        tones: ["tab", "normal", stateTone(stage(t)), "accent"],
+      }),
+    );
+    return table(
+      width,
+      compact ? ["", "THREAD", "STATE"] : ["", "THREAD", "STATE", "ISSUE"],
+      compact ? [1, 0, Math.min(18, Math.floor(width / 3))] : [1, 0, 20, 7],
+      rows,
+      true,
+    );
+  }
+  if (page === "Activity") {
+    if (!view.events.length) return note("No recorded activity.");
+    const lines: Line[] = [];
+    let day = "";
+    const rows: TableRow[] = [];
+    for (const e of view.events) {
+      const d = new Date(e.time);
+      const stamp = Number.isFinite(d.valueOf())
+        ? d.toISOString().slice(0, 19).replace("T", " ")
+        : "?";
+      if (compact && day !== stamp.slice(0, 10)) {
+        if (rows.length) lines.push(...table(width, ["UTC", "EVENT"], [8, 0], rows), line(""));
+        rows.length = 0;
+        day = stamp.slice(0, 10);
+        lines.push(line(day, "title"));
+      }
+      const eventTone = e.source === "Delivery" ? stateTone(e.text) : "normal";
+      rows.push(
+        compact
+          ? { cells: [stamp.slice(11), e.source + " · " + e.text], tones: ["dim", eventTone] }
+          : {
+              cells: [stamp, e.source, e.text],
+              tones: ["dim", e.source === "Board" ? "accent" : "review", eventTone],
+            },
+      );
+    }
+    return [
+      ...lines,
+      ...table(
+        width,
+        compact ? ["UTC", "EVENT"] : ["UTC", "SOURCE", "EVENT"],
+        compact ? [8, 0] : [19, 8, 0],
+        rows,
+      ),
+    ];
+  }
+  if (page === "Workers") {
+    const roles = view.workers.map(
+      (w): TableRow => ({
+        cells: [w.role, w.id],
+        tones: [w.role === "Reviewer" ? "review" : w.role === "Implementer" ? "running" : "accent"],
+      }),
+    );
+    const result = roles.length
+      ? table(width, ["DELIVERY ROLE", "RECORDED AGENT ID"], [14, 0], roles)
+      : note("No agent IDs recorded for this thread.");
+    if (view.selected?.runId && roles.length === 1)
+      result.push(...note("Implementer and reviewer IDs unavailable in the release evidence."));
+    result.push(
+      line(""),
+      line("Issue workspace", "title"),
+      ...note("Saved statuses include earlier attempts."),
+    );
+    if (!view.agents.length) return [...result, ...note("No matching local Paseo agent records.")];
+    const rows = view.agents.map((a) =>
+      compact
+        ? row(a.title + " · " + a.provider + " · " + a.status, a.id)
+        : row(a.title, a.provider, a.status, a.id),
+    );
+    return [
+      ...result,
+      ...table(
+        width,
+        compact ? ["AGENT / STATUS", "ID"] : ["AGENT", "PROVIDER", "STATUS", "ID"],
+        compact
+          ? [Math.max(12, Math.floor(width / 2)), 0]
+          : [0, 10, 10, Math.min(36, Math.floor(width / 3))],
+        rows,
+      ),
+    ];
+  }
+  const localPath = relative(process.cwd(), policy.file);
+  const policyPath =
+    isAbsolute(policy.file) && !localPath.startsWith(".." + sep) ? localPath : policy.file;
+  const result = [
+    line("Skill allowlist", "title"),
+    ...wrap(clean(policyPath), width).map((s) => line(s)),
+    ...note(
+      "Edit defaults for skills loaded at role entry. Use onDemand for task-specific skills.",
+    ),
+    line(""),
+  ];
+  if (!policy.defaults) return [...result, ...note("Cannot read role defaults from this file.")];
+  return [
+    ...result,
+    ...table(
+      width,
+      ["ROLE", "DEFAULT SKILLS"],
+      [13, 0],
+      Object.entries(policy.defaults).map(([role, skills]) => row(role, skills.join(", ") || "—")),
+    ),
+    line(""),
+    ...note("Task-specific MCP starts at zero by policy. Effective tools depend on the launcher."),
+  ];
+}
+
+export function snapshot(view: BoardView, policy: PolicyView, singleThread: boolean) {
+  const t = view.selected;
+  const out = ["Coffee Bean  /  Lark delivery"];
+  if (t)
+    out.push("Thread  " + t.root + (t.title ? "   " + t.title : ""), "Saved state  " + stage(t));
+  for (const [key, value] of [
+    ["Issue", t?.issue],
+    ["PR", t?.pr],
+    ["Reason", t?.reason],
+  ])
+    if (value) out.push(key + "  " + value);
+  out.push(...view.notices);
+  for (const page of pages) {
+    if (page === "Threads" && singleThread) continue;
+    out.push("", page, ...body(page, view, 112, policy).map((l) => l.text));
+  }
+  return out.map(clean).join("\n");
+}
+
+export function boardFrame(
+  view: BoardView,
+  policy: PolicyView,
+  page: Page,
+  columns: number,
+  height: number,
+  offset: number,
+  color: boolean,
+  error = "",
+) {
+  const margin = columns >= 42 ? "  " : "";
+  const width = Math.max(1, columns - 1 - margin.length * 2);
+  const t = view.selected;
+  const count = t ? view.threads.indexOf(t) + 1 + "/" + view.threads.length : "";
+  const brand = "COFFEE BEAN";
+  const group = width < 44 ? count : "Lark delivery" + (count ? "  ·  " + count : "");
+  const header = [
+    line(
+      brand + " ".repeat(Math.max(1, width - brand.length - stringWidth(group))) + group,
+      "accent",
+    ),
+  ];
+  const tabs = pages.map((p, i) => (p === page ? "[" + (i + 1) + " " + p + "]" : i + 1 + " " + p));
+  header.push(
+    stringWidth(tabs.join("  ")) > width
+      ? line(pages.indexOf(page) + 1 + "/" + pages.length + "  " + page, "tab")
+      : rich(
+          tabs.flatMap((tab, i) => [
+            line(i ? "  " : ""),
+            line(tab, pages[i] === page ? "tab" : "dim"),
+          ]),
+        ),
+    divider(width),
+  );
+  if (t && page !== "Skills" && page !== "Threads") {
+    header.push(line(t.title || t.root, "title"));
+    header.push(
+      line(
+        [
+          stage(t),
+          t.issue ? "Issue " + issueNumber(t.issue) : "",
+          t.pr ? "PR " + issueNumber(t.pr) : "",
+        ]
+          .filter(Boolean)
+          .join("   ·   "),
+        stateTone(stage(t)),
+      ),
+    );
+    if (t.reason) header.push(...wrap(clean(t.reason), width).map((s) => line(s, "blocked")));
+  }
+  for (const message of view.notices) header.push(line(message, "dim"));
+  const top = header.slice(0, Math.max(1, height - 5));
+  if (height >= 15) top.push(line(""));
+  const available = Math.max(0, height - top.length - 1);
+  const rows = body(page, view, width, policy);
+  if (page === "Threads") {
+    const selected = rows.findIndex((l) => l.tone === "active");
+    if (selected >= 0) offset = Math.min(selected, Math.max(offset, selected - available + 1));
+  }
+  offset = Math.max(0, Math.min(offset, Math.max(0, rows.length - available)));
+  const visible = rows.slice(offset, offset + available);
+  while (visible.length < available) visible.push(line(""));
+  const keys =
+    width < 40
+      ? "1–5 view  ↔  ↕  q quit"
+      : width < 55
+        ? "1–5 views · ↔ thread · ↕ scroll · q quit"
+        : "1–5 views    ← → thread    ↑ ↓ browse    r refresh    q quit";
+  const status =
+    rows.length > available && width >= 75 ? "    " + (offset + 1) + "/" + rows.length : "";
+  const lines = [...top, ...visible, line(error || keys + status, error ? "blocked" : "dim")].slice(
+    0,
+    height,
+  );
+  const output = lines.map((item) => margin + paint(item, width, color));
+  return { lines: output, offset };
+}

@@ -1,3 +1,4 @@
+import { matchesGitHubRepo } from "../shared/github-repo.ts";
 import { Data, Effect } from "effect";
 import { exec, runSpawn } from "../shared/process.ts";
 import { once as fileOnce, claim as fileClaim, exclusiveCreate } from "../shared/files.ts";
@@ -123,13 +124,6 @@ function issueNumber(repo: string, value: string) {
   )
     throw new Error("Issue URL does not match configured repository");
   return p[4]!;
-}
-function matchesRepo(remote: string, repo: string) {
-  return [
-    `https://github.com/${repo}`,
-    `git@github.com:${repo}`,
-    `ssh://git@github.com/${repo}`,
-  ].some((x: any) => remote.replace(/\.git$/, "").toLowerCase() === x.toLowerCase());
 }
 function validBase(base: unknown) {
   return (
@@ -361,7 +355,7 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
         if (
           realpathSync(yield* command("git", ["rev-parse", "--show-toplevel"], checkout)) !==
             realpathSync(checkout) ||
-          !matchesRepo(yield* command("git", ["remote", "get-url", "origin"], checkout), repo)
+          !matchesGitHubRepo(yield* command("git", ["remote", "get-url", "origin"], checkout), repo)
         ) {
           return {
             state: "blocked",

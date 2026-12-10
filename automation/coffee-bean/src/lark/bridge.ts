@@ -19,6 +19,7 @@ import { createIssueFlow, issueReference } from "./github.ts";
 import { createDeliveryQueue } from "./delivery-queue.ts";
 import { createPaseoDelivery } from "./paseo-delivery.ts";
 import { createProgress, reportPeriod } from "./progress.ts";
+import { groupDirectory } from "./state-paths.ts";
 
 type BridgeOptions = {
   appId?: string | undefined;
@@ -88,7 +89,7 @@ export function openBridge({
 }: BridgeOptions) {
   if (![appId, appSecret, chatId, stateDir].every((v) => typeof v === "string" && v.trim()))
     throw new Error("Missing Lark pilot settings.");
-  const dir = join(stateDir!, digest(appId, chatId));
+  const dir = groupDirectory(stateDir!, appId!, chatId!);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const scope = Scope.makeUnsafe();
   try {

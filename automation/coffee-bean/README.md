@@ -34,22 +34,7 @@ If the reply gets lost, stay in the same chat and say **“Check the status of t
 
 ## How it works
 
-```mermaid
-flowchart TD
-    lark["Mention Coffee Bean in Lark"] --> thread["Answer in the thread and confirm filing"]
-    thread --> link["Receive the GitHub Issue link"]
-    link -.->|Request delivery in Lark| run
-    issue["Share the issue"] --> brief["Check the proposed change and tests"]
-    brief --> confirm["You confirm"]
-    confirm --> run["Save the settings and start or reuse one run"]
-    run --> build["Plan, make the change, and test it"]
-    build --> review["An independent reviewer checks the same version"]
-    review -->|Review and required checks pass| pr["Open the PR and share the link"]
-    review -->|First review finds a blocker| fix["Fix the rule and test the correction"]
-    fix -->|Checks pass| review
-    fix -->|The same rule fails again| child["Open a sub-issue and make a new plan"]
-    review -->|Second review finds a blocker| child
-```
+Follow the [delivery handbook](../../docs/delivery-handbook.md) for the workflow diagram, a first-task walkthrough, and how to resume a run.
 
 ### What has been tested?
 
@@ -107,7 +92,7 @@ Run `bun run bench` from `automation/coffee-bean` to [benchmark managed delivery
 
 ## Worker context
 
-Edit the [skill allowlist](skills/intake-task/references/skill-policy.json) to change which skills a role reads by default and which task conditions add others. Intake reads `intake-task`, the coordinator reads `run-paseo-workflow`, and a map worker reads `create-product-feature-map`. Ordinary planner, builder, fixer and reviewer assignments start with zero additional skill bodies. For visual acceptance, the Codex session with access to the app uses the installed Capture plugin. Select a screenshot for a static result or a recording for motion. Pass the artifact to the reviewer. [Visual evidence and missing captures](../../skills/run-paseo-workflow/references/review.md#visible-ui-captures)
+Edit `defaults` in the [skill allowlist](skills/intake-task/references/skill-policy.json) to change the skills a role reads on entry. `onDemand` lists the roles and task conditions for optional skills. `sources` maps skill IDs to files. Press `5` in the [terminal board](lark/README.md#open-the-terminal-board) to see the file and its current defaults. Intake reads `intake-task`, the coordinator reads `run-paseo-workflow`, and a map worker reads `create-product-feature-map`. Ordinary planner, builder, fixer and reviewer assignments start with zero additional skill bodies. For visual acceptance, the Codex session with access to the app uses the installed Capture plugin. Select a screenshot for a static result or a recording for motion. Pass the artifact to the reviewer. [Visual evidence and missing captures](../../skills/run-paseo-workflow/references/review.md#visible-ui-captures)
 
 | Allowlisted source | Entries |
 | --- | --- |

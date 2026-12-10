@@ -40,10 +40,10 @@ def snapshot(ref, brief):
     return revision, "\n".join([INSTRUCTION, *guides, "Confirmed brief", brief])
 
 
-def run(prompt, folder, permission_mode="plan"):
+def run(prompt, folder, permission_mode="plan", *, model=MODEL, effort="medium"):
     folder.mkdir()
     command = [
-        "claude", "-p", "--model", MODEL, "--effort", "medium", "--permission-mode", permission_mode,
+        "claude", "-p", "--model", model, "--effort", effort, "--permission-mode", permission_mode,
         "--tools", "", "--strict-mcp-config", "--setting-sources", "",
         "--no-session-persistence", "--output-format", "json",
     ]
@@ -59,8 +59,8 @@ def run(prompt, folder, permission_mode="plan"):
             plan = result.get("result")
             if not isinstance(plan, str) or not plan.strip():
                 raise ValueError("Claude did not return a plan")
-            if MODEL not in result.get("modelUsage", {}):
-                raise ValueError(f"Response did not report the requested model {MODEL}")
+            if model not in result.get("modelUsage", {}):
+                raise ValueError(f"Response did not report the requested model {model}")
             (folder / "plan.md").write_text(plan.strip() + "\n")
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             error = str(exc)

@@ -21,6 +21,38 @@ mkdir -p "$HOME/.config/coffee-bean"
 
 For a Bun-free listener, install its Node dependencies instead: from `automation/coffee-bean`, run `cd lark && npm ci`. Run the Node examples below from `automation/coffee-bean/lark`.
 
+## Open the terminal board
+
+From `automation/coffee-bean`, open a second terminal on the listener host.
+
+```sh
+bun --env-file="$HOME/.config/coffee-bean/lark.env" run board
+```
+
+For the Node installation, run `node --env-file="$HOME/.config/coffee-bean/lark.env" board.mjs` from `lark/`. To explore the blueprint before connecting a group, run `bun run board` with no Lark settings. The viewer needs only the state directory, app ID and chat ID to locate a group. It reads local records and makes zero model, Lark or Paseo calls.
+
+| Key | View |
+| --- | --- |
+| `1` | **Blueprint** shows the Lark delivery stages, the decision that advances each stage, the fix and review paths, and the selected thread's saved state. |
+| `2` | **Threads** lists this group's requests. Use ↑ and ↓ to select one. The ← and → keys switch threads in any view. |
+| `3` | **Activity** orders the selected thread's latest 30 Vercel Board messages and its issue's latest 30 delivery events by UTC time. Message previews show up to 220 characters. |
+| `4` | **Workers** shows the recorded coordinator. With `COFFEE_DELIVERY_STATE`, it also reads the implementer and reviewer IDs from a matching review-ready PR receipt. When the local Paseo agent files are available, it lists titles, IDs, providers and saved statuses for agents in the same checkout and workspace, including earlier attempts. |
+| `5` | **Skills** shows the active allowlist file and the skills each role loads by default. The board rereads the policy on refresh. |
+
+The active tab has a cyan background. On the thread list, blue means running, yellow means waiting, red means blocked, and green marks a ready state. The Blueprint marks independent review in magenta. Set `NO_COLOR=1` for monochrome. Piped snapshots are plain text.
+
+The terminal refreshes every three seconds. Use ↑ and ↓ to scroll, `r` to refresh now and `q` to quit. A running job can span planning, implementation and review. Its recorded agent activity gives more detail when available.
+
+The Lark interview launches Pi with tool and MCP discovery disabled and supplies the selected skill text. Managed delivery workers can inherit skills or MCP tools from their host. The Skills table shows the role defaults. Edit `defaults` in the [skill policy](../skills/intake-task/references/skill-policy.json) for skills that a role always loads. Use `onDemand` for task-specific choices and `sources` to register where the selector finds each skill. The listener reads its intake settings at startup. A hard limit requires checking the worker's effective inventory. [Worker launch controls](../../../skills/run-paseo-workflow/references/worker-context.md#apply-the-limit-at-launch)
+
+To inspect a saved replay, pass the group directory containing `receipts.sqlite` and `board/local.db`. An optional Lark root selects a thread. A snapshot prints once and works in a pipe.
+
+```sh
+bun run board --scope "$group_directory" --thread "$root_message_id" --snapshot
+```
+
+The activity view reads the local message projection shipped with the pinned `@vercel/board`. Its compatibility test writes a thread through the Board SDK and opens the viewer against that same database. [Terminal board checks](../test/lark/board.test.ts)
+
 ## Connect your group
 
 1. In the [Lark Developer Console](https://open.larksuite.com/app), create a custom app and add the **Bot** capability. Enable `im:message.group_at_msg:readonly`, `im:message:send_as_bot`, `im:resource` to download files and images, and `im:message.group_msg` to receive thread replies without a mention.
@@ -54,7 +86,42 @@ Set `COFFEE_LARK_GRILL_CONFIG` in `lark.env` to the **full path** of that JSON f
 | `skills` | The bot loads `intake-task`. Add installed, [allowlisted intake skills](../skills/intake-task/references/skill-policy.json) such as `grilling` or `design-automation-flow`. For pinned upstream skills, use `skillCheckouts`, for example `{"pstack":"/path/to/cursor-plugins"}`. |
 | `model` | Set a Pi provider/model ID available on this host. The example uses `openai-codex/gpt-6.2-sol`. |
 
+A clear local request can receive a brief before the repository is known. When the filing destination is ambiguous, the interview asks which repository should receive the issue. The brief names the repositories the requester wants changed and what to check in each. For example, one issue in a tracker repository can describe a fix scoped to a separate app. Actual issue filing uses the configured GitHub repository and requester permissions.
+
 Each model call receives the task, this interview's earlier replies and decisions, and the selected instructions. Tools and MCP are off. Team members can reply with option numbers or their own words, then send **確認需求** to save their own brief on the Board. Only the configured GitHub requester can file an issue from their own thread. If the model is unavailable, reply **重試** in the thread after service returns.
+
+### Measure a live intake pilot
+
+Set `COFFEE_LARK_INTAKE_PILOT=1` in the listener environment before starting it. Once the listener is connected, start the cohort from the Coffee Bean package directory. Use the same group settings as the listener.
+
+```sh
+bun --env-file="$HOME/.config/coffee-bean/lark.env" src/lark/intake-pilot-main.ts activate
+bun --env-file="$HOME/.config/coffee-bean/lark.env" src/lark/intake-pilot-main.ts status
+```
+
+The pilot enrolls up to 20 new intake threads and counts Pi calls through the first brief confirmation. Format repairs have separate receipts. An interrupted call or unavailable usage leaves an unknown value. Status reports fresh input, output and cache reads for each slot, plus the median fresh input and output combined across confirmed briefs with complete usage. Repeating activation retains the original cutoff.
+
+To review a slot on the host, find its root in `intake_pilot_threads` using the slot number as the rowid, then inspect its original request and recorded turns. Use `review SLOT SCOPE_CORRECTED UNNECESSARY_QUESTION` with the same command and environment. Set each flag to 1 if the thread exhibited the behavior or 0 after checking it. Count corrections against facts the requester had already supplied and distinguish them from later changes of mind. The reviewed count shows how many slots have been assessed.
+
+### Try feature-map evidence in intake
+
+On the listener host, add `featureMap` to the existing interview JSON to try the pilot. Use a local checkout whose `origin` matches `COFFEE_GITHUB_REPO`. Replace the example commit with a full SHA that contains the approved `docs/feature-map.md` in the [feature table format](../../../skills/create-product-feature-map/SKILL.md#write-one-row-per-user-outcome).
+
+```json
+{
+  "featureMap": {
+    "checkout": "/path/to/product",
+    "revision": "0123456789abcdef0123456789abcdef01234567",
+    "aliases": {
+      "stock.bulk-import": ["bulk import", "批次匯入"]
+    }
+  }
+}
+```
+
+Restart the listener. Start a new GitHub-bound intake or use `釐清 #123` on an existing issue. Mention the feature ID or a configured phrase in the request or a reply. For example, ask to skip a bad file and continue when the map says bulk import stops at the first invalid file. The bot asks whether to keep or change the documented rule before it asks how continuing would work. An unrelated README fix goes through ordinary intake.
+
+The listener loads the Git blob at startup. It sends up to three matching rows, along with the repository, commit, and map path. Rows over 2,000 characters are skipped. When the map is unavailable, no row matches, or more than three rows match, the interview continues without map evidence. Board-only requests use the ordinary interview. The planner checks the delivered change against the actual source. To disable the pilot, remove `featureMap` and restart the listener.
 
 ## Send files and rich text
 

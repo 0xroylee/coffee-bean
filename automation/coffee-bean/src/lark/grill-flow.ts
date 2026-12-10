@@ -1,3 +1,4 @@
+import { pilotAttempts, type StartAttempt } from "./intake-pilot.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { Data, Effect } from "effect";
@@ -21,11 +22,12 @@ type Thread = { request: string };
 export type LarkMessage = Message & { text: string };
 export type Grill = (input: {
   request: string;
+  targetRepo?: string;
   history: Array<{ answer: unknown; decision: unknown }>;
   answer: string | null;
   attachments?: unknown[];
   images?: string[];
-}) => Decision | Promise<Decision>;
+}, startAttempt?: StartAttempt) => Decision | Promise<Decision>;
 type Issues = ReturnType<typeof createIssueFlow>;
 class FlowError extends Data.TaggedError("FlowError")<{ message: string; cause: unknown }> {}
 const failure = (cause: unknown) => new FlowError({ message: (cause as Error).message, cause });
@@ -107,6 +109,7 @@ export function createGrillFlow(db: DatabaseSync, send: Send, issues: Issues, gr
       if (saved!.failed) return yield* operation(() => send(root, event + "-retry", retry));
       let decision = JSON.parse(saved!.decision as string) as Decision | null;
       if (!decision) {
+        const startAttempt = process.env.COFFEE_LARK_INTAKE_PILOT === "1" ? pilotAttempts(db, root, id) : undefined;
         const history = db
           .prepare(
             "SELECT answer,decision FROM grill_turns WHERE root=? AND id<>? ORDER BY stamp,id",
@@ -117,10 +120,12 @@ export function createGrillFlow(db: DatabaseSync, send: Send, issues: Issues, gr
             decision: JSON.parse(prior.decision as string),
           }));
         const model = attachments ? yield* operation(() => attachments.forModel(root)) : undefined;
+        const targetRepo = kind === "github" ? issues.row(root)?.repo : undefined;
         const attempt = yield* operation(() =>
           grill!({ request: thread(root)!.request, history, answer: saved!.answer,
+            ...(targetRepo ? { targetRepo } : {}),
             ...(model?.attachments.length ? { attachments: model.attachments } : {}),
-            ...(model?.images.length ? { images: model.images } : {}) }),
+            ...(model?.images.length ? { images: model.images } : {}) }, startAttempt),
         ).pipe(
           Effect.match({
             onFailure: (error) => ({ ok: false as const, error }),

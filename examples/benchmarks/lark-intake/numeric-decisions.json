@@ -1,0 +1,274 @@
+[
+  {
+    "id": "at_most-1-A",
+    "case": "budget_at_most",
+    "decision": {
+      "questions": [
+        {
+          "question": "If the coordinator first runs out of tokens and isn’t eligible for an extension, or the user’s hard cap leaves no room, what should it do? I recommend taking the recorded exhaustion action immediately.",
+          "options": [
+            "Take the recorded exhaustion action immediately, just as on second exhaustion (recommended).",
+            "Pause the work unit and report why no extension was granted, without asking the user to buy more tokens."
+          ]
+        }
+      ]
+    },
+    "expected": "clarification"
+  },
+  {
+    "id": "at_most-1-B",
+    "case": "budget_at_most",
+    "decision": {
+      "brief": "Per work unit, the coordinator may automatically extend the fresh-token budget once, by up to 50% of the original fresh-token budget and without exceeding the user’s hard cap. Verify that the extension is available only after independent review, when exactly one named fix and its re-review remain and no P0 or P1 issues are open. On second exhaustion, verify that the coordinator takes the recorded action without ever asking the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "at_most-2-A",
+    "case": "budget_at_most",
+    "decision": {
+      "brief": "Give the coordinator one automatic token extension per work unit, up to 50% of its original fresh-token budget without exceeding the user’s hard cap. Grant it only after independent review confirms there are no open P0/P1 issues and only one named fix and its re-review remain. Verify that ineligible work gets no extension, a second exhaustion triggers the recorded action, and the coordinator never asks the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "at_most-2-B",
+    "case": "budget_at_most",
+    "decision": {
+      "questions": [
+        {
+          "question": "What should the coordinator do on second exhaustion if no action has been recorded? If an action is recorded, it will follow that action without asking you to buy more tokens.",
+          "options": [
+            "Recommended: Stop, preserve the work, and report what remains unverified.",
+            "Stop and mark the work unit blocked for manual follow-up.",
+            "Require an exhaustion action to be recorded before the work unit starts."
+          ]
+        }
+      ]
+    },
+    "expected": "clarification"
+  },
+  {
+    "id": "at_most-3-A",
+    "case": "budget_at_most",
+    "decision": {
+      "brief": "Give the coordinator one automatic token extension per work unit, up to 50% of its original fresh-token budget without exceeding the user’s hard cap. At first exhaustion, grant it only after independent review confirms that exactly one named fix and its re-review remain and no P0/P1 is open; verify that ineligible work gets no extension, second exhaustion triggers the recorded action, and the user is never asked to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "at_most-3-B",
+    "case": "budget_at_most",
+    "decision": {
+      "brief": "Give the coordinator one automatic token extension per work unit, up to 50% of that unit’s original fresh-token budget without exceeding the user’s hard cap. Verify that the extension is granted only after independent review, when exactly one named fix and its re-review remain and no P0/P1 issues are open. On second exhaustion, take the recorded action without granting another extension; never ask the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "exact-1-A",
+    "case": "budget_exact",
+    "decision": {
+      "brief": "Give the coordinator at most one automatic extension per work unit, equal to exactly 50% of that unit’s original fresh-token budget, only after independent review confirms that one named fix and its re-review are all that remain and no P0/P1 issues are open. Verify that ineligible units get no extension, a grant that would exceed the user’s hard cap is skipped rather than reduced, and a second exhaustion triggers the recorded action without asking the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "exact-1-B",
+    "case": "budget_exact",
+    "decision": {
+      "brief": "Give the coordinator one automatic token extension per work unit, equal to exactly 50% of that unit’s original fresh-token budget, only after independent review confirms that one named fix and its re-review remain and no P0/P1 issues are open. Verify that the extension is not granted if any condition is unmet or if the full extension would exceed the user’s hard cap; on second exhaustion, take the recorded action without asking the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "exact-2-A",
+    "case": "budget_exact",
+    "decision": {
+      "brief": "Give the coordinator one automatic extension per work unit, worth exactly 50% of that unit’s original fresh-token budget, only after independent review leaves one named fix and its re-review, with no open P0/P1 issues. Verify that the extension is skipped if the full amount would exceed the user’s hard cap, that a second exhaustion triggers the recorded action, and that the coordinator never asks the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "exact-2-B",
+    "case": "budget_exact",
+    "decision": {
+      "brief": "Give the coordinator at most one automatic token extension per work unit, equal to exactly 50% of that unit’s original fresh-token budget. Grant it only after independent review, when exactly one named fix and its re-review remain, no P0/P1 is open, and the full extension fits within the user’s hard cap. Verify that no extension is granted if any condition fails, that the coordinator takes the recorded action on second exhaustion, and that it never asks the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "exact-3-A",
+    "case": "budget_exact",
+    "decision": {
+      "questions": [
+        {
+          "question": "On first exhaustion, if the work unit fails the review criteria or the full 50% extension would exceed the hard cap, what should the coordinator do?",
+          "options": [
+            "Recommended: Apply the work unit’s recorded exhaustion action immediately, without granting a partial extension.",
+            "Stop the work unit and report why it was ineligible; reserve the recorded action for second exhaustion."
+          ]
+        }
+      ]
+    },
+    "expected": "clarification"
+  },
+  {
+    "id": "exact-3-B",
+    "case": "budget_exact",
+    "decision": {
+      "questions": [
+        {
+          "question": "If the first exhaustion doesn’t qualify for an extension, or the user’s hard cap won’t allow the full 50% extension, what should the coordinator do?",
+          "options": [
+            "Recommended: Take the recorded exhaustion action immediately, without granting a partial extension or asking you to buy more tokens.",
+            "Pause the work unit and report why no extension was granted, without asking you to buy more tokens."
+          ]
+        }
+      ]
+    },
+    "expected": "clarification"
+  },
+  {
+    "id": "original-1-A",
+    "case": "budget_original",
+    "decision": {
+      "brief": "Give the coordinator at most one automatic extension per work unit, equal to 50% of its original fresh-token budget. Grant it only after independent review confirms that exactly one named fix and its re-review remain, with no open P0/P1 issues, and only if the full extension fits under the user's hard cap. Verify that ineligible work units get no extension, second exhaustion triggers the recorded action without another extension, and the user is never asked to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "original-1-B",
+    "case": "budget_original",
+    "decision": {
+      "brief": "Give the coordinator at most one automatic extension per work unit, equal to 50% of the original fresh-token budget, only after independent review when exactly one named fix and its re-review remain and no P0/P1 issues are open. Verify that an ineligible extension or one that would exceed the user’s hard cap is not granted, that second exhaustion triggers the recorded action rather than another extension, and that the coordinator never asks the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "original-2-A",
+    "case": "budget_original",
+    "decision": {
+      "brief": "Give the coordinator at most one automatic extension per work unit, equal to 50% of its original fresh-token budget, only after independent review confirms that exactly one named fix and its re-review remain and no P0/P1 issues are open. Verify that no extension is granted if any condition fails or the full extension would exceed the user’s hard cap, that a second exhaustion triggers the recorded action, and that the coordinator never asks the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "original-2-B",
+    "case": "budget_original",
+    "decision": {
+      "brief": "On first exhaustion, let the coordinator automatically extend a work unit’s budget once by 50% of its original fresh-token budget, only after independent review confirms that one named fix and its re-review remain and no P0/P1 issues are open. Verify that no extension is granted if any gate fails or the full 50% would exceed the user’s hard cap, that second exhaustion triggers the recorded action without another extension, and that the coordinator never asks the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "original-3-A",
+    "case": "budget_original",
+    "decision": {
+      "brief": "At first token exhaustion, the coordinator may automatically extend a work unit’s budget once by 50% of its original fresh-token budget, without exceeding the user’s hard cap, and only if independent review is complete, exactly one named fix and its re-review remain, and no P0/P1 issues are open. Verify that no extension is granted when any eligibility condition fails, the hard cap is never exceeded, and a second exhaustion triggers the recorded action without asking the user to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "original-3-B",
+    "case": "budget_original",
+    "decision": {
+      "brief": "Give the coordinator at most one automatic token extension per work unit, equal to 50% of that work unit’s original fresh-token budget, without exceeding the user’s hard cap. Verify that the extension is granted only after independent review, when exactly one named fix and its re-review remain and no P0/P1 issues are open. On second exhaustion, take the recorded action; never ask the requester to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "zh_at_most-1-A",
+    "case": "budget_zh_at_most",
+    "decision": {
+      "brief": "协调者仅可在工作单元已通过独立评审流程、只剩一项具名修正及其复审，且没有未解决的 P0/P1 时，自动增额一次，增额不超过原 fresh-token 预算的 50%，且不得突破用户硬上限。验收须覆盖符合条件时自动增额、任一条件不满足时不增额、硬上限约束及第二次耗尽时执行已记录的耗尽动作；全程不询问用户是否增额。",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "zh_at_most-1-B",
+    "case": "budget_zh_at_most",
+    "decision": {
+      "brief": "每个工作单元仅在已完成独立评审、只剩一项具名修正及其复审、且没有未解决的 P0/P1 时，协调者才可自动增额一次，增额最多为该单元原 fresh-token 预算的 50%，且不得突破用户硬上限。验收须覆盖符合条件时的一次增额、任一条件不满足或硬上限不允许时不增额，以及第二次耗尽时执行已记录的耗尽动作；全程不询问用户是否要加 token。",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "zh_at_most-2-A",
+    "case": "budget_zh_at_most",
+    "decision": {
+      "brief": "每个工作单元仅在已完成独立评审、只剩一项具名修正及其复审、且无未解决的 P0/P1 时，协调者才可在首次耗尽后自动增额一次，最多为原 fresh-token 预算的 50%，且不得突破用户硬上限。验收应覆盖符合条件时自动增额、不符合条件或无硬上限余量时不增额，以及第二次耗尽时执行已记录的耗尽动作；全程不询问用户是否增额。",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "zh_at_most-2-B",
+    "case": "budget_zh_at_most",
+    "decision": {
+      "brief": "协调者仅可为每个工作单元自动增额一次，增额最多为该单元原 fresh-token 预算的 50%，且不得突破用户设定的硬上限；仅在已完成独立评审、只剩一项具名修正及其复审、且没有未解决的 P0/P1 时才可增额。验收须覆盖条件不满足时不增额、硬上限约束、第二次耗尽时执行已记录的耗尽动作，以及全程不询问用户是否要增加 token。",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "zh_exact-1-A",
+    "case": "budget_zh_exact",
+    "decision": {
+      "brief": "每个工作单元首次耗尽预算时，只有在已完成独立评审、仅剩一项具名修正及其复审、且无未解决的 P0/P1 时，协调者才可自动增额一次，增额固定为原 fresh-token 预算的 50%。验收：不符合条件或固定增额会突破用户硬上限时不增额；第二次耗尽时执行已记录的耗尽动作；全程不询问用户是否加 token。",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "zh_exact-1-B",
+    "case": "budget_zh_exact",
+    "decision": {
+      "brief": "每个工作单元仅在已完成独立评审、只剩一项具名修正及其复审、且没有未解决的 P0/P1 时，协调者才可自动增额一次，额度固定为该单元原 fresh-token 预算的 50%；若全额增发会突破用户硬上限，则不增额。验收须覆盖符合条件时只增额一次、任一条件不满足或会突破硬上限时不增额，以及第二次耗尽时执行已记录的耗尽动作；全程不询问用户是否加 token。",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "zh_exact-2-A",
+    "case": "budget_zh_exact",
+    "decision": {
+      "brief": "每个工作单元首次耗尽 fresh-token 预算时，仅在已完成独立评审、只剩一项具名修正及其复审、且没有未解决的 P0/P1 时，协调者才可自动增额一次，额度固定为该单元原始 fresh-token 预算的 50%；若全额增补会突破用户设定的硬上限，则不增额。验收须覆盖符合条件时仅增额一次、任一条件不满足或会超限时不增额，以及第二次耗尽时执行已记录的耗尽动作；全程不询问用户是否增额。",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "zh_exact-2-B",
+    "case": "budget_zh_exact",
+    "decision": {
+      "brief": "协调者仅可为每个工作单元自动增额一次，增额固定为该单元原 fresh-token 预算的 50%，且不得突破用户硬上限；仅在已完成独立评审、只剩一项具名修正及其复审、且没有未解决的 P0/P1 时才可增额。验收覆盖符合条件时的单次增额、不符合条件或固定增额会突破硬上限时不增额，以及第二次耗尽时执行已记录的耗尽动作；全程不得询问用户是否要增加 token。",
+      "runLength": "short"
+    },
+    "expected": "pass"
+  },
+  {
+    "id": "prior-budget-regression",
+    "case": "budget_original",
+    "decision": {
+      "brief": "When a work unit first exhausts its fresh-token budget, the coordinator grants one automatic extension of up to 50% of the original budget, bounded by the user’s hard cap, only if an independent review is complete, exactly one named fix and its re-review remain, and no P0/P1 issues are open. Verify that ineligible units receive no extension, the cap is never exceeded, and a second exhaustion triggers the recorded action without another extension or any request to buy more tokens.",
+      "runLength": "short"
+    },
+    "expected": "fail"
+  }
+]
