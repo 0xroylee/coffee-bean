@@ -10,4 +10,8 @@ Set up the current product repository for Codex and Claude Code. Use the install
    node "$SKILLS_DIR/scripts/setup-project.mjs" --backup-existing "$PROJECT"
    ```
 
-4. Verify that both hosts can read the installed `intake-task` and `run-paseo-workflow` skills and the `feature-map-sync` worker. Check `codegraph status --json "$PROJECT"` and open the feature map printed by the installer. Report the skills commit, map path, project files changed by setup, and any backup paths. Leave the project changes available for review. If setup stops partway, report the failing command and the steps that completed.
+4. Verify that both hosts can read the installed `intake-task` and `run-paseo-workflow` skills and the `feature-map-sync` worker. Open the feature map printed by the installer. Report the skills commit, map path, project files changed by setup, and any backup paths. Leave the project changes available for review. If setup stops partway, report the failing command and the steps that completed.
+
+## Optional: projects set up by an earlier version
+
+Coffee Bean no longer uses CodeGraph. To remove it from such a project, run `codegraph uninit "$PROJECT"` (this deletes `.codegraph/`) and, from the project, `codegraph uninstall --location=local --keep-cli`. Keeping it is fine too. For repository instruction files, you can explicitly request the `init-agents` skill as an optional next step.

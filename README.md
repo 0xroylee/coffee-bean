@@ -101,7 +101,7 @@ New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a smal
 
 ## Set up a product project
 
-For CodeGraph and a product feature map, paste the [project setup prompt](docs/install-workdesk.md) into your assistant from the product checkout. It runs the [setup script](scripts/setup-project.mjs) and checks the resulting map.
+For a product feature map, paste the [project setup prompt](docs/install-workdesk.md) into your assistant from the product checkout. It runs the [setup script](scripts/setup-project.mjs) and checks the resulting map.
 
 ## Build on Coffee Bean
 

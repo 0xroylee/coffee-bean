@@ -28,4 +28,4 @@ Verify changed relative links and anchors, parse any changed profile metadata, a
 
 ## Find evidence
 
-Use `rg` for wording and file paths. Use CodeGraph for symbol relationships when indexed source supports them. This collection is mostly Markdown and configuration, so direct reads are usually the shortest path. Keep the local `.codegraph/` index outside version control.
+Use `rg` for wording and file paths. This collection is mostly Markdown and configuration, so direct reads are usually the shortest path.
