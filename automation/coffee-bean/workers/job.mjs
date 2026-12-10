@@ -12842,7 +12842,7 @@ function readBoard(scope, root, deliveryDir, agentRoot = join(process.env.PASEO_
 import { closeSync, existsSync as existsSync2, lstatSync, openSync, readFileSync as readFileSync3, readSync } from "node:fs";
 import { createConnection } from "node:net";
 import { homedir as homedir3 } from "node:os";
-import { dirname, join as join3 } from "node:path";
+import { dirname, join as join3, resolve as resolve5 } from "node:path";
 
 // src/workers/runtime.ts
 import { execFileSync } from "node:child_process";
@@ -12916,6 +12916,19 @@ var Herdr = Struct({
   startTimeoutMs: Number4
 });
 var decodeRuntime = decodeUnknownSync(Union2([Paseo, Herdr]));
+var decodeBinding = decodeUnknownSync(Struct({
+  target: String5,
+  session: NullOr(String5),
+  generation: NullOr(String5),
+  endpoint: NullOr(String5)
+}));
+var decodeObservation = decodeUnknownSync(Struct({
+  status: String5,
+  at: String5,
+  send: Boolean3,
+  lastStatus: optionalKey2(String5),
+  lastAt: optionalKey2(String5)
+}));
 
 class Refused extends Error {
 }
@@ -12993,14 +13006,6 @@ function command(name, args, cwd, timeout = 12000) {
   });
 }
 var json = (name, args, cwd, timeout) => JSON.parse(command(name, args, cwd, timeout));
-function workerAssets() {
-  return resolve4(process.env.COFFEE_WORKER_ASSETS ?? import.meta.dirname);
-}
-function operationPrompt(marker, text) {
-  return marker + `
-
-` + text;
-}
 
 // src/workers/herdr-runtime.ts
 var agent = Struct({
@@ -13187,7 +13192,7 @@ var herdrRuntime = {
     const view = paneInfo(call(job, ["pane", "get", pane])).result.pane;
     if (view.cwd !== job.checkout || view.foreground_cwd !== job.checkout)
       throw new Refused("Herdr pane checkout does not match the requested checkout.");
-    const extension = join3(workerAssets(), "herdr-submit.ts");
+    const extension = resolve5(process.env.COFFEE_WORKER_ASSETS ?? import.meta.dirname, "herdr-submit.ts");
     if (!existsSync2(extension))
       throw new Refused("The Coffee Bean Pi extension is missing.");
     const integration = join3(process.env.PI_CODING_AGENT_DIR ?? join3(homedir3(), ".pi/agent"), "extensions/herdr-agent-state.ts");
@@ -13410,6 +13415,19 @@ var paseoRuntime = {
   }
 };
 
+// src/shared/immediate-transaction.ts
+function immediateTransaction(db, action) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = action();
+    db.exec("COMMIT");
+    return result;
+  } catch (cause) {
+    db.exec("ROLLBACK");
+    throw cause;
+  }
+}
+
 // src/workers/store.ts
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -13437,19 +13455,6 @@ var jobRow = decodeUnknownSync(Struct({
   launch: Literals(["new", "attempted", "bound", "refused"]),
   observation: NullOr(String5),
   failure: NullOr(String5)
-}));
-var decodeBinding = decodeUnknownSync(Struct({
-  target: String5,
-  session: NullOr(String5),
-  generation: NullOr(String5),
-  endpoint: NullOr(String5)
-}));
-var decodeObservation = decodeUnknownSync(Struct({
-  status: String5,
-  at: String5,
-  send: Boolean3,
-  lastStatus: optionalKey2(String5),
-  lastAt: optionalKey2(String5)
 }));
 var operationRow = decodeUnknownSync(Struct({
   seq: Number4,
@@ -13550,17 +13555,6 @@ function openJobs(state) {
       input TEXT, output TEXT, failure TEXT, PRIMARY KEY(job_id,seq), UNIQUE(job_id,request_key)
     ) STRICT;
   `);
-  function transaction(f) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const value = f();
-      db.exec("COMMIT");
-      return value;
-    } catch (cause) {
-      db.exec("ROLLBACK");
-      throw cause;
-    }
-  }
   const byId = (id) => {
     const row = db.prepare("SELECT * FROM jobs WHERE id=?").get(id);
     if (!row)
@@ -13581,7 +13575,7 @@ function openJobs(state) {
     operation,
     view: (id, op) => publicView(byId(id), op ?? latest(db, id)),
     start(input) {
-      return transaction(() => {
+      return immediateTransaction(db, () => {
         const hash = createHash("sha256").update(input.content).digest("hex");
         const row = db.prepare("SELECT * FROM jobs WHERE checkout=? AND request_key=?").get(input.checkout, input.key);
         if (row) {
@@ -13622,7 +13616,7 @@ function openJobs(state) {
       db.prepare("UPDATE jobs SET observation=? WHERE id=? AND binding=?").run(JSON.stringify(observed), id, JSON.stringify(binding));
     },
     pinResume(id, prior) {
-      return transaction(() => {
+      return immediateTransaction(db, () => {
         const saved = byId(id);
         if (JSON.stringify(saved.binding) !== JSON.stringify(prior) || !prior.generation)
           return false;
@@ -13636,7 +13630,7 @@ function openJobs(state) {
       db.prepare("DELETE FROM worker_resumes WHERE job_id=? AND generation=?").run(id, generation);
     },
     rebind(id, prior, next) {
-      return transaction(() => {
+      return immediateTransaction(db, () => {
         const op = latest(db, id);
         if (op && (op.state === "submitting" || op.state === "accepted"))
           throw new Refused("Resolve the last submitted prompt before rebinding.");
@@ -13644,7 +13638,7 @@ function openJobs(state) {
       });
     },
     reserve(id, key, content) {
-      return transaction(() => {
+      return immediateTransaction(db, () => {
         const existing = db.prepare("SELECT * FROM operations WHERE job_id=? AND request_key=?").get(id, key);
         if (existing) {
           const op = operationRow(existing);
@@ -13683,7 +13677,9 @@ function dispatchAllowed(job) {
     throw new Refused(job.runtime.backend + " is disabled in workers.yaml.");
 }
 function prompt(op) {
-  return operationPrompt(op.marker, op.prompt);
+  return op.marker + `
+
+` + op.prompt;
 }
 async function discover(store, job, wait) {
   const deadline = Date.now() + (wait ? 1e4 : 0);
@@ -13764,12 +13760,19 @@ function validate2(key, content) {
   if (!content.trim() || Buffer.byteLength(content) > 12000)
     throw new Refused("The prompt must contain 1–12,000 bytes.");
 }
+async function withJobStore(work) {
+  const store = openJobs(jobStatePath());
+  try {
+    return await work(store);
+  } finally {
+    store.close();
+  }
+}
 async function startJob(input) {
   validate2(input.key, input.content);
   const checkout = realpathSync2(input.checkout);
   const settings = workerSettings();
-  const store = openJobs(jobStatePath());
-  try {
+  return withJobStore(async (store) => {
     let job = store.start({
       checkout,
       key: input.key,
@@ -13799,14 +13802,11 @@ async function startJob(input) {
       await submit(store, job, op);
     await refresh(store, store.byId(job.id));
     return store.view(job.id, store.operation(job.id, 1));
-  } finally {
-    store.close();
-  }
+  });
 }
 async function sendJob(id, key, content) {
   validate2(key, content);
-  const store = openJobs(jobStatePath());
-  try {
+  return withJobStore(async (store) => {
     const job = await refresh(store, store.byId(id));
     if (!job.binding)
       throw new Refused("The job has no verified worker. Inspect job status.");
@@ -13814,22 +13814,16 @@ async function sendJob(id, key, content) {
     await submit(store, job, op);
     await refresh(store, store.byId(id));
     return store.view(id, store.operation(id, op.seq));
-  } finally {
-    store.close();
-  }
+  });
 }
 async function statusJob(id) {
-  const store = openJobs(jobStatePath());
-  try {
+  return withJobStore(async (store) => {
     await refresh(store, store.byId(id));
     return store.view(id);
-  } finally {
-    store.close();
-  }
+  });
 }
 async function resumeJob(id) {
-  const store = openJobs(jobStatePath());
-  try {
+  return withJobStore(async (store) => {
     let job = await refresh(store, store.byId(id));
     dispatchAllowed(job);
     const prior = job.binding;
@@ -13863,9 +13857,7 @@ async function resumeJob(id) {
     }
     job = await refresh(store, store.byId(id));
     return store.view(job.id);
-  } finally {
-    store.close();
-  }
+  });
 }
 function listJobs(larkScope) {
   const local = readJobs(jobStatePath());
@@ -13918,17 +13910,18 @@ try {
       resume: [],
       list: ["checkout", "scope"]
     };
-    if (!(action in allowed) || !Object.hasOwn(allowed, action))
+    if (!Object.hasOwn(allowed, action))
       throw new Refused("Unknown job command.");
     const options = Object.fromEntries(allowed[action].map((name) => [name, { type: "string" }]));
-    const { values, positionals } = parseArgs({
-      args: args2,
-      options: { ...options, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
-      allowPositionals: true
-    });
+    const config = {
+      ...options,
+      json: { type: "boolean" },
+      help: { type: "boolean", short: "h" }
+    };
+    const { values, positionals } = parseArgs({ args: args2, options: config, allowPositionals: true });
     const [id, message] = positionals;
     const value = (key) => {
-      const entry = Object.getOwnPropertyDescriptor(values, key)?.value;
+      const entry = values[key];
       return typeof entry === "string" ? entry : undefined;
     };
     if (values.help)

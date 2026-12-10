@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync } from "node:fs";
-import { parseArgs } from "node:util";
+import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { listJobs, resumeJob, sendJob, startJob, statusJob } from "./jobs.ts";
 import { Refused } from "./runtime.ts";
 import type { JobView } from "./store.ts";
@@ -38,19 +38,18 @@ try {
       resume: [],
       list: ["checkout", "scope"],
     } as const;
-    if (!(action in allowed) || !Object.hasOwn(allowed, action))
+    if (!Object.hasOwn(allowed, action))
       throw new Refused("Unknown job command.");
     const options = Object.fromEntries(
       allowed[action as keyof typeof allowed].map((name) => [name, { type: "string" as const }]),
     );
-    const { values, positionals } = parseArgs({
-      args,
-      options: { ...options, json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
-      allowPositionals: true,
-    });
+    const config: ParseArgsOptionsConfig = {
+      ...options, json: { type: "boolean" }, help: { type: "boolean", short: "h" },
+    };
+    const { values, positionals } = parseArgs({ args, options: config, allowPositionals: true });
     const [id, message] = positionals;
     const value = (key: string) => {
-      const entry = Object.getOwnPropertyDescriptor(values, key)?.value;
+      const entry = values[key];
       return typeof entry === "string" ? entry : undefined;
     };
     if (values.help) console.log(usage);

@@ -14170,6 +14170,19 @@ var Herdr = Struct({
   startTimeoutMs: Number4
 });
 var decodeRuntime = decodeUnknownSync(Union2([Paseo, Herdr]));
+var decodeBinding = decodeUnknownSync(Struct({
+  target: String5,
+  session: NullOr(String5),
+  generation: NullOr(String5),
+  endpoint: NullOr(String5)
+}));
+var decodeObservation = decodeUnknownSync(Struct({
+  status: String5,
+  at: String5,
+  send: Boolean3,
+  lastStatus: optionalKey2(String5),
+  lastAt: optionalKey2(String5)
+}));
 function jobStatePath() {
   const path = process.env.COFFEE_WORKER_STATE ?? join6(homedir2(), ".local/state/coffee-bean/workers");
   if (!isAbsolute3(path))
@@ -14202,19 +14215,6 @@ var jobRow = decodeUnknownSync(Struct({
   launch: Literals(["new", "attempted", "bound", "refused"]),
   observation: NullOr(String5),
   failure: NullOr(String5)
-}));
-var decodeBinding = decodeUnknownSync(Struct({
-  target: String5,
-  session: NullOr(String5),
-  generation: NullOr(String5),
-  endpoint: NullOr(String5)
-}));
-var decodeObservation = decodeUnknownSync(Struct({
-  status: String5,
-  at: String5,
-  send: Boolean3,
-  lastStatus: optionalKey2(String5),
-  lastAt: optionalKey2(String5)
 }));
 var operationRow = decodeUnknownSync(Struct({
   seq: Number4,

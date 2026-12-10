@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { readBoard } from "../lark/board-view.ts";
 import { herdrRuntime } from "./herdr-runtime.ts";
 import { paseoRuntime } from "./paseo-runtime.ts";
-import { jobStatePath, operationPrompt, Refused, workerSettings } from "./runtime.ts";
+import { jobStatePath, Refused, workerSettings } from "./runtime.ts";
 import type { Backend, RuntimeAdapter } from "./runtime.ts";
 import { openJobs, readJobs } from "./store.ts";
 import type { Operation, SavedJob, Store } from "./store.ts";
@@ -17,7 +17,7 @@ function dispatchAllowed(job: SavedJob) {
 }
 
 function prompt(op: Operation) {
-  return operationPrompt(op.marker, op.prompt);
+  return op.marker + "\n\n" + op.prompt;
 }
 
 async function discover(store: Store, job: SavedJob, wait: boolean) {
@@ -104,6 +104,15 @@ function validate(key: string, content: string) {
     throw new Refused("The prompt must contain 1–12,000 bytes.");
 }
 
+async function withJobStore<T>(work: (store: Store) => Promise<T>): Promise<T> {
+  const store = openJobs(jobStatePath());
+  try {
+    return await work(store);
+  } finally {
+    store.close();
+  }
+}
+
 export async function startJob(input: {
   checkout: string;
   key: string;
@@ -114,8 +123,7 @@ export async function startJob(input: {
   validate(input.key, input.content);
   const checkout = realpathSync(input.checkout);
   const settings = workerSettings();
-  const store = openJobs(jobStatePath());
-  try {
+  return withJobStore(async (store) => {
     let job = store.start({
       checkout,
       key: input.key,
@@ -142,39 +150,30 @@ export async function startJob(input: {
     if (job.binding && job.observation?.send) await submit(store, job, op);
     await refresh(store, store.byId(job.id));
     return store.view(job.id, store.operation(job.id, 1));
-  } finally {
-    store.close();
-  }
+  });
 }
 
 export async function sendJob(id: string, key: string, content: string) {
   validate(key, content);
-  const store = openJobs(jobStatePath());
-  try {
+  return withJobStore(async (store) => {
     const job = await refresh(store, store.byId(id));
     if (!job.binding) throw new Refused("The job has no verified worker. Inspect job status.");
     const op = store.reserve(id, key, content);
     await submit(store, job, op);
     await refresh(store, store.byId(id));
     return store.view(id, store.operation(id, op.seq));
-  } finally {
-    store.close();
-  }
+  });
 }
 
 export async function statusJob(id: string) {
-  const store = openJobs(jobStatePath());
-  try {
+  return withJobStore(async (store) => {
     await refresh(store, store.byId(id));
     return store.view(id);
-  } finally {
-    store.close();
-  }
+  });
 }
 
 export async function resumeJob(id: string) {
-  const store = openJobs(jobStatePath());
-  try {
+  return withJobStore(async (store) => {
     let job = await refresh(store, store.byId(id));
     dispatchAllowed(job);
     const prior = job.binding;
@@ -208,9 +207,7 @@ export async function resumeJob(id: string) {
     }
     job = await refresh(store, store.byId(id));
     return store.view(job.id);
-  } finally {
-    store.close();
-  }
+  });
 }
 
 export function listJobs(larkScope?: string) {
