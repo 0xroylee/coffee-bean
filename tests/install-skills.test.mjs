@@ -13,7 +13,9 @@ function fixture(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const upstream = join(dir, 'upstream');
   const clone = join(dir, 'skill-mono');
-  const env = { ...process.env, CODEX_HOME: join(dir, 'codex'), CLAUDE_CONFIG_DIR: join(dir, 'claude') };
+  const home = join(dir, 'home');
+  const bin = join(home, '.local/bin');
+  const env = { ...process.env, HOME: home, PATH: [bin, dirname(process.execPath), '/usr/bin', '/bin'].join(':'), CODEX_HOME: join(dir, 'codex'), CLAUDE_CONFIG_DIR: join(dir, 'claude') };
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: 'pipe' });
   git(dir, 'init', '--quiet', '-b', 'main', upstream);
   function write(relative, contents) {
@@ -25,7 +27,7 @@ function fixture(t) {
     git(upstream, 'add', '.');
     git(upstream, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', message);
   }
-  for (const file of ['install', 'scripts/install-skills.sh']) {
+  for (const file of ['install', 'scripts/install-skills.sh', 'scripts/skill-mono']) {
     const dest = join(upstream, file);
     mkdirSync(dirname(dest), { recursive: true });
     copyFileSync(join(project, file), dest);
@@ -37,8 +39,41 @@ function fixture(t) {
   commit('Initial skills');
   git(dir, 'clone', '--quiet', upstream, clone);
   const run = (...args) => spawnSync(join(clone, 'install'), args, { cwd: dir, env, encoding: 'utf8' });
-  return { upstream, clone, env, write, commit, run };
+  return { upstream, clone, env, bin, dir, git, write, commit, run };
 }
+
+test('installed command updates its own checkout from another repository', t => {
+  const f = fixture(t);
+  const caller = join(f.dir, 'another project');
+  f.git(f.dir, 'clone', '--quiet', f.upstream, caller);
+  const callerHead = f.git(caller, 'rev-parse', 'HEAD');
+  assert.equal(f.run('codex').status, 0);
+  assert.equal(f.run('codex').status, 0);
+  f.write('skills/two/SKILL.md', 'new');
+  f.commit('Add a skill');
+  const env = { ...f.env, GIT_DIR: join(caller, '.git'), GIT_WORK_TREE: caller };
+  const update = spawnSync('skill-mono', ['update', 'codex'], { cwd: caller, env, encoding: 'utf8' });
+  assert.equal(update.status, 0, update.error?.message || update.stderr);
+  assert.deepEqual(f.git(caller, 'rev-parse', 'HEAD'), callerHead);
+  assert.ok(existsSync(join(f.env.CODEX_HOME, 'skills/two/SKILL.md')));
+  assert.equal(existsSync(f.env.CLAUDE_CONFIG_DIR), false);
+  assert.equal(f.git(caller, 'status', '--porcelain').toString(), '');
+  assert.deepEqual(f.git(f.clone, 'rev-parse', 'HEAD'), f.git(f.upstream, 'rev-parse', 'HEAD'));
+});
+
+test('installer explains PATH setup and preserves a foreign command', t => {
+  const f = fixture(t);
+  const outsidePath = { ...f.env, PATH: '/usr/bin:/bin' };
+  const install = () => spawnSync(join(f.clone, 'install'), [], { env: outsidePath, encoding: 'utf8' });
+  assert.match(install().stdout, /export PATH="\$HOME\/\.local\/bin:\$PATH"/);
+  const command = join(f.bin, 'skill-mono');
+  rmSync(command);
+  writeFileSync(command, 'my command', { mode: 0o755 });
+  const conflict = f.run('all', '--backup-existing');
+  assert.notEqual(conflict.status, 0);
+  assert.match(conflict.stderr, /skill-mono/);
+  assert.equal(readFileSync(command, 'utf8'), 'my command');
+});
 
 test('short commands install both hosts and link new entries after a fast-forward', t => {
   const f = fixture(t);

@@ -16,15 +16,15 @@ git clone https://github.com/0xroylee/skill-mono.git && cd skill-mono && ./insta
 
 Already cloned the repo? Run `./install` inside your checkout.
 
-**Update** from that same `skill-mono` folder.
+**Update** from any directory after installation.
 
 ```sh
-./install --update
+skill-mono update
 ```
 
-The installer links skills and worker profiles for both apps. Keep the folder in place. Updates fast-forward the current branch and link new entries. If your older checkout has no `./install` yet, run `git pull --ff-only && ./install` once.
+The installer puts the `skill-mono` command in `~/.local/bin` and links skills and worker profiles for both apps. If your shell cannot find the command, run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile. From the original checkout, `./install --update` also works. Keep the folder in place. Updates fast-forward the current branch and link new entries. If your older checkout has no `./install` yet, run `git pull --ff-only && ./install` once.
 
-- To install for one app, use `./install codex` or `./install claude`. Use the same name when updating, for example `./install --update codex`.
+- To install for one app, use `./install codex` or `./install claude`. Use the same name when updating, for example `skill-mono update codex`.
 - The installer reports conflicts and keeps your existing copies. To back them up and install the repo versions, run `./install all --backup-existing`.
 
 Open a new chat in your product repo and type `$intake-task` in Codex or `/intake-task` in Claude Code. To run a delivery, use a configured Paseo host with signed-in providers and GitHub access. [Start your first task](automation/coffee-bean/README.md#start-a-task)

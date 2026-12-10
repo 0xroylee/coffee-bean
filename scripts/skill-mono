@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+# Resolve the installed link without changing the caller's working directory.
+entry=$0
+while [ -L "$entry" ]; do
+    target=$(readlink "$entry")
+    case $target in
+        /*) entry=$target ;;
+        *) entry=$(dirname "$entry")/$target ;;
+    esac
+done
+repo=$(CDPATH='' cd "$(dirname "$entry")/.." && pwd -P)
+
+case ${1:-} in
+    update) shift; exec "$repo/install" --update "$@" ;;
+    ''|-h|--help) echo "Usage: skill-mono update [codex|claude|all] [--backup-existing]" ;;
+    *) echo "Unknown command: $1. Run skill-mono --help." >&2; exit 2 ;;
+esac

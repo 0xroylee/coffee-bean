@@ -12,6 +12,9 @@ case "${2:-}" in ""|--backup-existing) ;; *) echo "Unknown option: $2" >&2; exit
 backup_existing=${2:-}
 repo=$(CDPATH='' cd "$(dirname "$0")/.." && pwd -P)
 if [ "$update" = true ]; then
+    # A calling Git hook can export its own worktree, index and object store.
+    repo_env=$(git rev-parse --local-env-vars)
+    unset $repo_env
     git -C "$repo" pull --ff-only
     exec "$repo/scripts/install-skills.sh" "$@"
 fi
@@ -70,4 +73,25 @@ for host in codex claude; do
         [ -f "$src" ] && link_entry "$src" "$dest_root/agents/${src##*/}"
     done
 done
+
+bin_dir=$HOME/.local/bin
+launcher=$bin_dir/skill-mono
+source_launcher=$repo/scripts/skill-mono
+existing=$(command -v skill-mono || :)
+if [ -n "$existing" ] && [ ! "$existing" -ef "$source_launcher" ]; then
+    echo "Conflict, existing skill-mono command preserved: $existing" >&2
+    conflicts=1
+elif [ -e "$launcher" ] || [ -L "$launcher" ]; then
+    if [ ! "$launcher" -ef "$source_launcher" ]; then
+        echo "Conflict, existing entry preserved: $launcher" >&2
+        conflicts=1
+    fi
+else
+    mkdir -p "$bin_dir"
+    ln -s "$source_launcher" "$launcher"
+    echo "Installed: $launcher"
+fi
+if [ "$launcher" -ef "$source_launcher" ] && ! command -v skill-mono >/dev/null 2>&1; then
+    echo 'To use skill-mono in this shell, run: export PATH="$HOME/.local/bin:$PATH"'
+fi
 exit "$conflicts"
