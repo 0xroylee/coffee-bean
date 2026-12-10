@@ -65,3 +65,30 @@ Mention Coffee Bean in the configured group. For an existing issue, send `釐清
 - The coordinator continues ready work under your confirmed brief. Expect a question when delivery depends on a decision from you or needs additional permission. A verified PR link completes a request to open a PR. [Continue the confirmed work](../skills/run-paseo-workflow/references/kickoff.md#consume-the-confirmed-intake) · [PR completion](../automation/coffee-bean/skills/intake-task/references/review-to-pr.md)
 - Review allows up to two rounds per PR, counting the first independent review. Extra evidence for the same frozen version stays in its current round. A repeated failure after a correction or a confirmed blocker in round two stops that unit. The coordinator prepares the revised plan and reports the child link or local handoff. Starting implementation of the child requires your go-ahead. [Review decisions](../skills/run-paseo-workflow/references/review.md#decide-and-act)
 - The coordinator records a token and time budget for each unit. It applies one eligible token extension of 50% automatically and reports where work stopped if the limit is reached. [Budget conditions](../skills/run-paseo-workflow/references/kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts)
+
+## Read review priorities
+
+A review finding has a priority from P0 to P3. Priority describes impact. Your project can define its own levels. The table shows typical impact.
+
+| Priority | Typical impact | Example |
+| --- | --- | --- |
+| P0 | Critical. Data loss, a security exposure or an outage for every user. | A migration deletes saved orders. A commit exposes an API key. |
+| P1 | Major. A core supported action fails or gives a wrong result, with no workaround. | Checkout charges the wrong amount. `install` exits with success but installs nothing. |
+| P2 | Moderate. A limited defect, a gap in an agreed contract, or a worthwhile code improvement. | A CLI error omits a filename that the contract requires. A function name could be clearer. |
+| P3 | Minor. Polish with no effect on behavior. | A typo in help text. A preferred comment style. |
+
+**Priority does not decide what enters a correction. Evidence does.** A finding of any priority becomes a blocker only when it meets two conditions:
+
+1. It cites an acceptance criterion, a supported behavior, or an explicit repository or ownership rule.
+2. It shows expected versus observed behavior with a failing check, a matched capture or direct source proof.
+
+A blocker gives the verdict `NEEDS_CHANGES`. Only blockers can enter a correction. Other findings are advisories. P2 and P3 findings are advisory by default, also on a changed line. [Blockers and advisories](../skills/run-paseo-workflow/references/review.md#dispatch-one-reviewer) · [Correction assignment](../skills/run-paseo-workflow/references/implement.md#correction-assignment)
+
+For example, a review reports two P2 findings on the same CLI error formatter.
+
+| Finding | Rule and evidence | Decision |
+| --- | --- | --- |
+| `tool --config missing.yaml` prints `Error: file not found` without `missing.yaml`. | The agreed CLI error contract requires the filename. A check expects `missing.yaml` in the message and fails. | Blocker. It enters the correction. |
+| Rename `fmtErr` to `formatCliError`. | No rule requires the rename. Behavior does not change. | Advisory. Record it once. It does not enter the correction. |
+
+**When a candidate passes with only suggestions,** review ends on that candidate. Deliver the same frozen version unchanged. Record a worthwhile suggestion once in the run record or in one authorized follow-up issue. Do not apply it to the reviewed candidate, because any change needs a new freeze and uses a review round. If the reviewer returns `NEEDS_CHANGES` but the report has only suggestions and the required checks pass, ask the same reviewer for one clarification on the same frozen version. If the conflict continues, hold publication and report the unresolved verdict. A suggestion becomes required work only when you adopt it as a scope change with its own acceptance criterion. [Review decisions](../skills/run-paseo-workflow/references/review.md#decide-and-act)
