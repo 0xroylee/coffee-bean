@@ -7,6 +7,7 @@ import { Data, Effect } from "effect";
 import { createTextOnce, readJson } from "../shared/files.ts";
 import { exec } from "../shared/process.ts";
 import { coordinatorModel } from "./coordinator-route.ts";
+import { resolveRoutes } from "../routes/resolve.ts";
 import { deliveryError, initialDeliveryProgram } from "./initial-delivery.ts";
 
 export class DispatchError extends Data.TaggedError("DispatchError")<{
@@ -73,7 +74,8 @@ function input() {
   if (runLength !== undefined) {
     const defaultModel = coordinatorModel(runLength);
     v.model ??= defaultModel;
-    v.effort ??= "high";
+    v.effort ??=
+      resolveRoutes()[runLength === "long" ? "coordinator-long" : "coordinator-short"].route.effort;
   }
   const sending = v.assignment !== undefined;
   if (
@@ -209,7 +211,8 @@ export const dispatchProgram = Effect.gen(function* () {
       "--title",
       title,
       "--provider",
-      "claude",
+      resolveRoutes()[runLength === "long" ? "coordinator-long" : "coordinator-short"].route
+        .provider,
       "--model",
       claim.model,
       "--thinking",

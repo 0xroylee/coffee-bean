@@ -16,7 +16,6 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkAcceptance } from "../intake-task/open-reviewed-pr.ts";
-import { coordinatorModel } from "../intake-task/coordinator-route.ts";
 import { resolveConfigAsyncEffect } from "../intake-task/repo-config.ts";
 
 const root = packageRoot(import.meta.url);
@@ -80,10 +79,10 @@ function command(bin: string, args: string[], cwd?: string) {
 function json(bin: string, args: string[], cwd?: string) {
   return command(bin, args, cwd).pipe(
     Effect.match({
-      onFailure: error => ({ ok: false as const, error }),
-      onSuccess: output => ({ ok: true as const, output }),
+      onFailure: (error) => ({ ok: false as const, error }),
+      onSuccess: (output) => ({ ok: true as const, output }),
     }),
-    Effect.flatMap(result => {
+    Effect.flatMap((result) => {
       if (!result.ok) {
         const error = result.error;
         if (bin !== "node" || error.status !== 2 || !error.stdout) return Effect.fail(error);
@@ -424,8 +423,11 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
         // Replay old launch arguments when resuming a claim from before run-length routing.
         const confirmedLength = /(?:^|\n)Run length: (short|long)\s*$/.exec(job.accepted)?.[1];
         const runLength = pinned && pinned.runLength === undefined ? undefined : confirmedLength;
-        const model = settings.models.coordinator?.model ?? coordinatorModel(runLength ?? "short");
-        const effort = settings.models.coordinator?.effort ?? "high";
+        const { resolveRoutes } = yield* Effect.promise(() => import("../routes/resolve.ts"));
+        const coordinatorRoute = resolveRoutes({ repo: { models: settings.models } })[
+          runLength === "long" ? "coordinator-long" : "coordinator-short"
+        ].route;
+        const { model, effort } = coordinatorRoute;
         if (!model.startsWith("claude-")) {
           return {
             state: "blocked",

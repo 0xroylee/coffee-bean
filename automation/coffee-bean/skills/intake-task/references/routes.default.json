@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "roles": {
+    "coordinator-short": {
+      "label": "Short-run coordinator",
+      "route": {
+        "provider": "claude",
+        "model": "claude-sonnet-5-5",
+        "effort": "high",
+        "mode": "auto"
+      }
+    },
+    "coordinator-long": {
+      "label": "Long-run coordinator and planning partner",
+      "route": {
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "mode": "auto"
+      }
+    },
+    "plan": {
+      "label": "Planner, when selected for a bounded planning question",
+      "route": {
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "medium",
+        "mode": "plan"
+      }
+    },
+    "plan-specialist": {
+      "label": "Specialist planner, when selected",
+      "route": {
+        "provider": "claude",
+        "model": "claude-fable-5-1",
+        "effort": "high",
+        "mode": "plan"
+      },
+      "alternatives": [
+        {
+          "when": "Specialist planner selected for Pi",
+          "route": {
+            "provider": "pi",
+            "model": "openai-codex/gpt-6.2-astra",
+            "effort": "high"
+          }
+        }
+      ]
+    },
+    "build": {
+      "label": "Build and fix",
+      "route": {
+        "provider": "codex",
+        "model": "gpt-6.1-terra",
+        "effort": "high",
+        "mode": "auto-review",
+        "fast": true
+      },
+      "alternatives": [
+        {
+          "when": "Opt-in Claude build route",
+          "route": {
+            "provider": "claude",
+            "model": "claude-sonnet-5-5",
+            "effort": "high",
+            "mode": "auto"
+          }
+        }
+      ]
+    },
+    "build-mechanical": {
+      "label": "Mechanical edit with known pattern and acceptance check",
+      "route": {
+        "provider": "codex",
+        "model": "gpt-6-luna",
+        "effort": "high",
+        "mode": "auto-review",
+        "fast": true
+      }
+    },
+    "review": {
+      "label": "Independent review",
+      "route": {
+        "provider": "pi",
+        "model": "openai-codex/gpt-6.2-sol",
+        "effort": "high"
+      },
+      "alternatives": [
+        {
+          "when": "for consequential trade-offs",
+          "route": {
+            "provider": "pi",
+            "model": "openai-codex/gpt-6.2-astra",
+            "effort": "high"
+          }
+        },
+        {
+          "when": "for broad or unusually complex work (with either review model)",
+          "route": {
+            "provider": "pi",
+            "model": "openai-codex/gpt-6.2-sol",
+            "effort": "xhigh"
+          }
+        }
+      ]
+    },
+    "grill": {
+      "label": "Lark intake grill",
+      "route": {
+        "provider": "pi",
+        "model": "openai-codex/gpt-6.2-sol",
+        "effort": "low"
+      }
+    }
+  }
+}

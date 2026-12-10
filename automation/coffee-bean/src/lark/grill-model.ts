@@ -1,3 +1,4 @@
+import { resolveRoutes } from "../routes/resolve.ts";
 import { meteredPi } from "./metered-pi.ts";
 import type { StartAttempt } from "./intake-pilot.ts";
 import { loadIntakeFeatureMap } from "./intake-feature-map.ts";
@@ -163,7 +164,7 @@ function runPiEffect({ model, instructions, conversation, images }: GenerateInpu
     "--model",
     model,
     "--thinking",
-    "low",
+    resolveRoutes().grill.route.effort,
     "--system-prompt",
     instructions,
   ];
@@ -221,7 +222,7 @@ export function createGrill(
     ) {
       throw new Error("Unknown Lark grill setting or invalid configuration.");
     }
-    const model = requireText(config.model ?? "openai-codex/gpt-6.2-sol", "Pi model", 160);
+    const model = requireText(config.model ?? resolveRoutes().grill.route.model, "Pi model", 160);
     const maxQuestions = config.maxQuestions ?? 3;
     if (!Number.isInteger(maxQuestions) || maxQuestions < 1 || maxQuestions > 3) {
       throw new Error("maxQuestions must be 1, 2, or 3.");
