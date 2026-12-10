@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
+import { piSessionPath, type HerdrView } from "./board-herdr.ts";
 
 export type Thread = {
   root: string;
@@ -16,7 +17,13 @@ export type Thread = {
   pr: string | null;
   reason: string | null;
 };
-type Agent = { title: string; id: string; provider: string; status: string };
+type Agent = {
+  title: string;
+  id: string;
+  provider: string;
+  status: string;
+  piSession?: { path: string; checkout: string };
+};
 type Event = { time: number; text: string; source: string };
 export type BoardView = {
   threads: Thread[];
@@ -24,6 +31,7 @@ export type BoardView = {
   events: Event[];
   workers: { role: string; id: string }[];
   agents: Agent[];
+  herdr?: HerdrView;
   notices: string[];
 };
 export const emptyBoard = (): BoardView => ({
@@ -49,21 +57,84 @@ function objectFile(file: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-// The saved Paseo agent files are grouped by checkout. Locate that directory
-// through the recorded coordinator, then require both workspace ID and cwd.
-function workspaceAgents(root: string, checkout: string, coordinator: string): Agent[] {
+type SavedRecord = { name: string; data: Record<string, unknown> };
+function agentRecords(dir: string): SavedRecord[] {
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".json"))
+    .map((name) => ({
+      name,
+      data: objectFile(join(dir, name)),
+    }));
+}
+
+function uniqueSessionPaths(
+  dirs: string[],
+  primary: string,
+  records: SavedRecord[],
+  scope: { checkout: string; workspaceId: string; coordinator: string },
+  candidates: Map<string, string>,
+) {
+  const ids = new Map<string, number>();
+  const claims = new Map<string, number>();
+  try {
+    for (const dir of dirs) {
+      for (const { name, data } of dir === primary ? records : agentRecords(dir)) {
+        const fileId = name.slice(0, -5);
+        ids.set(fileId, (ids.get(fileId) ?? 0) + 1);
+        if (typeof data.id === "string" && data.id !== fileId)
+          ids.set(data.id, (ids.get(data.id) ?? 0) + 1);
+
+        if (typeof data.cwd === "string" && data.cwd !== scope.checkout) continue;
+        if (typeof data.workspaceId === "string" && data.workspaceId !== scope.workspaceId)
+          continue;
+        // Even a stale or duplicated run can contest the path of an otherwise eligible worker.
+        const saved = data.persistence;
+        if (
+          saved &&
+          typeof saved === "object" &&
+          "nativeHandle" in saved &&
+          typeof saved.nativeHandle === "string"
+        )
+          claims.set(saved.nativeHandle, (claims.get(saved.nativeHandle) ?? 0) + 1);
+      }
+    }
+  } catch {
+    // Incomplete metadata cannot establish unique ownership.
+    return new Map<string, string>();
+  }
+  if (ids.get(scope.coordinator) !== 1) return new Map<string, string>();
+  return new Map(
+    [...candidates].filter(([id, path]) => ids.get(id) === 1 && claims.get(path) === 1),
+  );
+}
+
+// The saved Paseo agent files are grouped by checkout. Locate the display rows through
+// the recorded coordinator. Only the opt-in Herdr lookup needs to verify sibling claims.
+function workspaceAgents(
+  root: string,
+  checkout: string,
+  coordinator: string,
+  sessionWorkerIds?: Set<string>,
+): Agent[] {
   if (!/^[\w-]+$/.test(coordinator) || !existsSync(root)) return [];
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const dir = join(root, entry.name);
+  const dirs = readdirSync(root, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(root, entry.name));
+  for (const dir of dirs) {
     const anchor = join(dir, coordinator + ".json");
     if (!existsSync(anchor)) continue;
     const leader = objectFile(anchor);
-    if (leader.id !== coordinator || leader.cwd !== checkout || !leader.workspaceId) continue;
-    const agents = [];
-    for (const name of readdirSync(dir)) {
-      if (!name.endsWith(".json")) continue;
-      const agent = objectFile(join(dir, name));
+    if (
+      leader.id !== coordinator ||
+      leader.cwd !== checkout ||
+      typeof leader.workspaceId !== "string" ||
+      !leader.workspaceId
+    )
+      continue;
+    const records = agentRecords(dir);
+    const candidates = new Map<string, string>();
+    const agents: Agent[] = [];
+    for (const { name, data: agent } of records) {
       if (
         agent.cwd !== checkout ||
         agent.workspaceId !== leader.workspaceId ||
@@ -71,6 +142,10 @@ function workspaceAgents(root: string, checkout: string, coordinator: string): A
         name !== agent.id + ".json"
       )
         continue;
+      if (sessionWorkerIds?.has(agent.id)) {
+        const path = piSessionPath(agent);
+        if (path) candidates.set(agent.id, path);
+      }
       agents.push({
         id: agent.id,
         title: typeof agent.title === "string" ? agent.title : "?",
@@ -78,12 +153,30 @@ function workspaceAgents(root: string, checkout: string, coordinator: string): A
         status: typeof agent.lastStatus === "string" ? agent.lastStatus : "?",
       });
     }
+    if (candidates.size) {
+      const paths = uniqueSessionPaths(
+        dirs,
+        dir,
+        records,
+        { checkout, workspaceId: leader.workspaceId, coordinator },
+        candidates,
+      );
+      for (const agent of agents) {
+        const path = paths.get(agent.id);
+        if (path) agent.piSession = { path, checkout };
+      }
+    }
     return agents.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   }
   return [];
 }
 
-function workerEvidence(view: BoardView, deliveryDir: string, agentRoot: string) {
+function workerEvidence(
+  view: BoardView,
+  deliveryDir: string,
+  agentRoot: string,
+  includeSessions: boolean,
+) {
   const t = view.selected;
   if (!t?.runId || !t.issue) return;
   const ref =
@@ -113,7 +206,12 @@ function workerEvidence(view: BoardView, deliveryDir: string, agentRoot: string)
       view.notices.push("Could not read the release identities.");
     }
   }
-  view.agents = workspaceAgents(agentRoot, resolve(dir, "checkout"), t.runId);
+  view.agents = workspaceAgents(
+    agentRoot,
+    resolve(dir, "checkout"),
+    t.runId,
+    includeSessions ? new Set(view.workers.map((w) => w.id)) : undefined,
+  );
 }
 
 function readMessages(view: BoardView, scope: string) {
@@ -152,6 +250,7 @@ export function readBoard(
   root?: string,
   deliveryDir?: string,
   agentRoot = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "agents"),
+  includeSessions = false,
 ) {
   const view = emptyBoard();
   const path = join(scope, "receipts.sqlite");
@@ -212,7 +311,7 @@ export function readBoard(
   if (view.selected?.runId) view.workers.push({ role: "Coordinator", id: view.selected.runId });
   if (deliveryDir) {
     try {
-      workerEvidence(view, deliveryDir, agentRoot);
+      workerEvidence(view, deliveryDir, agentRoot, includeSessions);
     } catch {
       view.notices.push("Paseo run evidence unavailable.");
     }

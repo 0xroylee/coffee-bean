@@ -12119,6 +12119,51 @@ function makeOption(schema) {
 function make2(schema) {
   return makeConstructorSync(toType(schema.ast));
 }
+function is(schema) {
+  return _is(schema.ast);
+}
+function makeIs(ast) {
+  if (!compilerAdaptersEnabled) {
+    const parser = asExit(run(ast));
+    return (input) => {
+      const exit = parser(input, defaultParseOptions);
+      if (isSuccess3(exit))
+        return true;
+      getSchemaIssueOrThrow(exit.cause, "Type guard adapter can only return false for schema issues");
+      return false;
+    };
+  }
+  const entry = resolve2(ast);
+  const guard = entry.is;
+  if (guard !== undefined) {
+    return (input) => {
+      try {
+        return guard(input, defaultParseOptions);
+      } catch (error) {
+        getSchemaIssueOrThrow(die2(error), "Type guard adapter can only return false for schema issues");
+        return false;
+      }
+    };
+  }
+  const parser = entry.parser;
+  return (input) => {
+    const exit = runSyncExit2(parserResult(parser(input, defaultParseOptions), input));
+    if (isSuccess3(exit))
+      return true;
+    getSchemaIssueOrThrow(exit.cause, "Type guard adapter can only return false for schema issues");
+    return false;
+  };
+}
+function _is(ast) {
+  const typeAST = toType(ast);
+  let guard = (input) => {
+    guard = makeIs(typeAST);
+    return guard(input);
+  };
+  return (input) => {
+    return guard(input);
+  };
+}
 function decodeUnknownEffect(schema, options) {
   const parser = run(schema.ast);
   return withParseOptions(parser, options);
@@ -12152,6 +12197,9 @@ function runWithCompiler(compiler, ast) {
   return (input, options) => {
     return parserResult((parser ??= compiler(ast))(input, options ?? defaultParseOptions), input);
   };
+}
+function asExit(parser) {
+  return (input, options) => runSyncExit2(parser(input, options));
 }
 function exitToOption(exit) {
   if (isSuccess3(exit))
@@ -12348,6 +12396,7 @@ function runSchemaErrorSync(self) {
   }
   throw getSchemaErrorOrThrow(exit.cause, "Sync adapter can only throw schema errors");
 }
+var is2 = is;
 function decodeUnknownEffect2(schema, options) {
   const parser = decodeUnknownEffect(schema, options);
   return (input, options) => {
@@ -12376,6 +12425,7 @@ function Literal2(literal) {
   });
   return out;
 }
+var Unknown2 = /* @__PURE__ */ make4(unknown);
 var String5 = /* @__PURE__ */ make4(string2);
 var Number4 = /* @__PURE__ */ make4(number2);
 function makeStruct(ast, fields) {
@@ -12396,6 +12446,9 @@ function Record(key, value) {
     value
   });
 }
+var ArraySchema = /* @__PURE__ */ lambda((schema) => make4(new Arrays(false, [], [schema.ast]), {
+  value: schema
+}));
 var NonEmptyArray = /* @__PURE__ */ lambda((schema) => make4(new Arrays(false, [schema.ast], [schema.ast]), {
   value: schema
 }));
@@ -12757,6 +12810,67 @@ function readBlueprint(path) {
   return path ? parseBlueprint(readFileSync(path, "utf8"), path) : defaultBlueprint;
 }
 
+// src/lark/board-herdr.ts
+import { execFileSync } from "node:child_process";
+import { isAbsolute } from "node:path";
+var Pi = Literal2("pi");
+var isPiRun = is2(Struct({
+  provider: Pi,
+  runtimeInfo: Struct({ provider: Pi, sessionId: String5 }),
+  persistence: Struct({
+    provider: Pi,
+    sessionId: String5,
+    nativeHandle: String5
+  })
+}));
+function piSessionPath(run) {
+  if (isPiRun(run) && run.runtimeInfo.sessionId && run.runtimeInfo.sessionId === run.persistence.sessionId && isAbsolute(run.persistence.nativeHandle))
+    return run.persistence.nativeHandle;
+  return;
+}
+var list = decodeUnknownSync(Struct({
+  result: Struct({ agents: ArraySchema(Unknown2) })
+}));
+var isPiPane = is2(Struct({
+  agent: Pi,
+  cwd: String5,
+  pane_id: String5,
+  agent_status: String5,
+  agent_session: Struct({
+    agent: Pi,
+    source: Literal2("herdr:pi"),
+    kind: Literal2("path"),
+    value: String5
+  })
+}));
+function readHerdrSessions(view) {
+  const bindings = view.agents.flatMap((agent) => {
+    const roles = view.workers.filter((w) => w.id === agent.id);
+    if (!agent.piSession || !roles.length)
+      return [];
+    return [{ role: roles.map((w) => w.role).join(" / "), ...agent.piSession }];
+  });
+  if (!bindings.length)
+    return { panes: [], note: "No uniquely bound Pi session in the saved delivery roles." };
+  try {
+    const raw = execFileSync("herdr", ["agent", "list"], {
+      encoding: "utf8",
+      timeout: 1000,
+      killSignal: "SIGKILL",
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    const agents = list(JSON.parse(raw)).result.agents.filter(isPiPane);
+    const panes = bindings.flatMap((binding) => {
+      const hits = agents.filter((a) => a.cwd === binding.checkout && a.agent_session.value === binding.path);
+      const [hit] = hits;
+      return hits.length === 1 && hit?.pane_id && hit.agent_status ? [{ role: binding.role, pane: hit.pane_id, status: hit.agent_status }] : [];
+    });
+    return panes.length ? { panes } : { panes, note: "No unique open Herdr pane matches the recorded Pi sessions." };
+  } catch {
+    return { panes: [], note: "Herdr unavailable. Check the CLI and local server." };
+  }
+}
+
 // src/lark/board-view.ts
 import { existsSync, readFileSync as readFileSync2, readdirSync } from "node:fs";
 import { join, resolve as resolve3 } from "node:path";
@@ -12786,26 +12900,60 @@ function objectFile(file) {
     throw new Error("Invalid record");
   return value;
 }
-function workspaceAgents(root, checkout, coordinator) {
+function agentRecords(dir) {
+  return readdirSync(dir).filter((name) => name.endsWith(".json")).map((name) => ({
+    name,
+    data: objectFile(join(dir, name))
+  }));
+}
+function uniqueSessionPaths(dirs, primary, records, scope, candidates) {
+  const ids = new Map;
+  const claims = new Map;
+  try {
+    for (const dir of dirs) {
+      for (const { name, data } of dir === primary ? records : agentRecords(dir)) {
+        const fileId = name.slice(0, -5);
+        ids.set(fileId, (ids.get(fileId) ?? 0) + 1);
+        if (typeof data.id === "string" && data.id !== fileId)
+          ids.set(data.id, (ids.get(data.id) ?? 0) + 1);
+        if (typeof data.cwd === "string" && data.cwd !== scope.checkout)
+          continue;
+        if (typeof data.workspaceId === "string" && data.workspaceId !== scope.workspaceId)
+          continue;
+        const saved = data.persistence;
+        if (saved && typeof saved === "object" && "nativeHandle" in saved && typeof saved.nativeHandle === "string")
+          claims.set(saved.nativeHandle, (claims.get(saved.nativeHandle) ?? 0) + 1);
+      }
+    }
+  } catch {
+    return new Map;
+  }
+  if (ids.get(scope.coordinator) !== 1)
+    return new Map;
+  return new Map([...candidates].filter(([id, path]) => ids.get(id) === 1 && claims.get(path) === 1));
+}
+function workspaceAgents(root, checkout, coordinator, sessionWorkerIds) {
   if (!/^[\w-]+$/.test(coordinator) || !existsSync(root))
     return [];
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory())
-      continue;
-    const dir = join(root, entry.name);
+  const dirs = readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => join(root, entry.name));
+  for (const dir of dirs) {
     const anchor = join(dir, coordinator + ".json");
     if (!existsSync(anchor))
       continue;
     const leader = objectFile(anchor);
-    if (leader.id !== coordinator || leader.cwd !== checkout || !leader.workspaceId)
+    if (leader.id !== coordinator || leader.cwd !== checkout || typeof leader.workspaceId !== "string" || !leader.workspaceId)
       continue;
+    const records = agentRecords(dir);
+    const candidates = new Map;
     const agents = [];
-    for (const name of readdirSync(dir)) {
-      if (!name.endsWith(".json"))
-        continue;
-      const agent = objectFile(join(dir, name));
+    for (const { name, data: agent } of records) {
       if (agent.cwd !== checkout || agent.workspaceId !== leader.workspaceId || typeof agent.id !== "string" || name !== agent.id + ".json")
         continue;
+      if (sessionWorkerIds?.has(agent.id)) {
+        const path = piSessionPath(agent);
+        if (path)
+          candidates.set(agent.id, path);
+      }
       agents.push({
         id: agent.id,
         title: typeof agent.title === "string" ? agent.title : "?",
@@ -12813,11 +12961,19 @@ function workspaceAgents(root, checkout, coordinator) {
         status: typeof agent.lastStatus === "string" ? agent.lastStatus : "?"
       });
     }
+    if (candidates.size) {
+      const paths = uniqueSessionPaths(dirs, dir, records, { checkout, workspaceId: leader.workspaceId, coordinator }, candidates);
+      for (const agent of agents) {
+        const path = paths.get(agent.id);
+        if (path)
+          agent.piSession = { path, checkout };
+      }
+    }
     return agents.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
   }
   return [];
 }
-function workerEvidence(view, deliveryDir, agentRoot) {
+function workerEvidence(view, deliveryDir, agentRoot, includeSessions) {
   const t = view.selected;
   if (!t?.runId || !t.issue)
     return;
@@ -12838,7 +12994,7 @@ function workerEvidence(view, deliveryDir, agentRoot) {
       view.notices.push("Could not read the release identities.");
     }
   }
-  view.agents = workspaceAgents(agentRoot, resolve3(dir, "checkout"), t.runId);
+  view.agents = workspaceAgents(agentRoot, resolve3(dir, "checkout"), t.runId, includeSessions ? new Set(view.workers.map((w) => w.id)) : undefined);
 }
 function readMessages(view, scope) {
   if (!view.selected)
@@ -12866,7 +13022,7 @@ function readMessages(view, scope) {
     db.close();
   }
 }
-function readBoard(scope, root, deliveryDir, agentRoot = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "agents")) {
+function readBoard(scope, root, deliveryDir, agentRoot = join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "agents"), includeSessions = false) {
   const view = emptyBoard();
   const path = join(scope, "receipts.sqlite");
   if (!existsSync(path))
@@ -12911,7 +13067,7 @@ function readBoard(scope, root, deliveryDir, agentRoot = join(process.env.PASEO_
     view.workers.push({ role: "Coordinator", id: view.selected.runId });
   if (deliveryDir) {
     try {
-      workerEvidence(view, deliveryDir, agentRoot);
+      workerEvidence(view, deliveryDir, agentRoot, includeSessions);
     } catch {
       view.notices.push("Paseo run evidence unavailable.");
     }
@@ -12929,7 +13085,7 @@ function groupDirectory(state, app, chat) {
 
 // src/lark/board-layout.ts
 import { readFileSync as readFileSync4 } from "node:fs";
-import { isAbsolute, join as join5, relative, sep } from "node:path";
+import { isAbsolute as isAbsolute2, join as join5, relative, sep } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 // node_modules/chalk/source/vendor/ansi-styles/index.js
@@ -13852,6 +14008,13 @@ function body(page, view, width, policy, blueprint) {
     ];
     if (view.selected?.runId && roles.length === 1)
       result.push(...note("Implementer and reviewer IDs unavailable in the release evidence."));
+    if (view.herdr) {
+      result.push(line(""), line("Open Pi sessions in Herdr", "title"));
+      if (view.herdr.note)
+        result.push(...note(view.herdr.note));
+      else
+        result.push(...table(width, ["ROLE", "PANE", "STATUS"], [Math.min(25, Math.floor(width / 3)), 0, 9], view.herdr.panes.map((p) => row(p.role, p.pane, p.status))));
+    }
     result.push(line(""), line("Issue workspace", "title"), ...note("Saved statuses include earlier attempts."));
     if (!view.agents.length)
       return [...result, ...note("No matching local Paseo agent records.")];
@@ -13862,7 +14025,7 @@ function body(page, view, width, policy, blueprint) {
     ];
   }
   const localPath = relative(process.cwd(), policy.file);
-  const policyPath = isAbsolute(policy.file) && !localPath.startsWith(".." + sep) ? localPath : policy.file;
+  const policyPath = isAbsolute2(policy.file) && !localPath.startsWith(".." + sep) ? localPath : policy.file;
   const result = [
     line("Skill allowlist", "title"),
     ...wrap(clean(policyPath), width).map((s) => line(s)),
@@ -13949,8 +14112,9 @@ function boardFrame(view, policy, page, columns, height, offset, color, error = 
 
 // src/lark/board-main.ts
 var usage = [
-  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--view NAME] [--snapshot]",
+  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--view NAME] [--herdr] [--snapshot]",
   "Views: " + pages.join(", ").toLowerCase() + ". A snapshot with --view prints only that page.",
+  "Add --herdr to show matching open Pi sessions on the Workers page (read-only).",
   "With no scope, use COFFEE_LARK_STATE, LARK_APP_ID and COFFEE_LARK_CHAT_ID.",
   "With no settings, display the workflow blueprint. COFFEE_DELIVERY_STATE adds worker evidence.",
   "Set COFFEE_BOARD_BLUEPRINT or use --blueprint to load a local YAML blueprint."
@@ -13963,6 +14127,7 @@ function run2() {
       thread: { type: "string" },
       blueprint: { type: "string" },
       view: { type: "string" },
+      herdr: { type: "boolean" },
       snapshot: { type: "boolean" },
       help: { type: "boolean", short: "h" }
     }
@@ -13982,25 +14147,30 @@ function run2() {
     scope = groupDirectory(state, app, chat);
   }
   const { stdin, stdout } = process;
+  const printSnapshot = values.snapshot || !stdin.isTTY || !stdout.isTTY;
+  let page = selectedPage ? pages.indexOf(selectedPage) : 0;
   const blueprintPath = values.blueprint ?? process.env.COFFEE_BOARD_BLUEPRINT;
   let root = values.thread;
   const load = () => {
-    const view = scope ? readBoard(scope, root, process.env.COFFEE_DELIVERY_STATE) : emptyBoard();
+    const showHerdr = values.herdr && (pages[page] === "Workers" || printSnapshot && !selectedPage);
+    const view = scope ? readBoard(scope, root, process.env.COFFEE_DELIVERY_STATE, undefined, showHerdr) : emptyBoard();
     if (!scope)
       view.notices.push("Blueprint only. Supply a group scope to see its threads.");
     if (root && !view.selected)
       throw new Error("Unknown thread in this group: " + root);
+    if (showHerdr)
+      view.herdr = readHerdrSessions(view);
     return view;
   };
   let view = load();
   root = view.selected?.root;
   let policy = readBoardPolicy();
   let blueprint = readBlueprint(blueprintPath);
-  if (values.snapshot || !stdin.isTTY || !stdout.isTTY) {
+  if (printSnapshot) {
     console.log(snapshot(view, policy, Boolean(values.thread), blueprint, selectedPage));
     return;
   }
-  let page = selectedPage ? pages.indexOf(selectedPage) : 0, scroll = 0, error = "", closed = false;
+  let scroll = 0, error = "", closed = false;
   const render = () => {
     const frame = boardFrame(view, policy, pages[page], stdout.columns, stdout.rows, scroll, !process.env.NO_COLOR && process.env.TERM !== "dumb" && stdout.getColorDepth() > 1, error, blueprint);
     scroll = frame.offset;
@@ -14071,6 +14241,10 @@ function run2() {
       scroll = 0;
     } else
       return;
+    if (values.herdr && pages[page] === "Workers" && !view.herdr) {
+      refresh();
+      return;
+    }
     render();
   }
   emitKeypressEvents(stdin);

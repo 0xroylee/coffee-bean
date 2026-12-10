@@ -310,6 +310,19 @@ function body(page: Page, view: BoardView, width: number, policy: PolicyView, bl
     ];
     if (view.selected?.runId && roles.length === 1)
       result.push(...note("Implementer and reviewer IDs unavailable in the release evidence."));
+    if (view.herdr) {
+      result.push(line(""), line("Open Pi sessions in Herdr", "title"));
+      if (view.herdr.note) result.push(...note(view.herdr.note));
+      else
+        result.push(
+          ...table(
+            width,
+            ["ROLE", "PANE", "STATUS"],
+            [Math.min(25, Math.floor(width / 3)), 0, 9],
+            view.herdr.panes.map((p) => row(p.role, p.pane, p.status)),
+          ),
+        );
+    }
     result.push(
       line(""),
       line("Issue workspace", "title"),

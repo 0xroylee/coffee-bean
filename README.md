@@ -29,7 +29,7 @@ The installer puts the `skill-mono` command in `~/.local/bin` and links skills a
 
 Open a new chat in your product repo and type `$intake-task` in Codex or `/intake-task` in Claude Code. To run a delivery, use a configured Paseo host with signed-in providers and GitHub access. [Start your first task](automation/coffee-bean/README.md#start-a-task)
 
-To open the delivery blueprint from any directory, run `skill-mono board` with Node.js 24 or later. To inspect saved work, pass `--scope` with the local group directory. Add `--view workers --snapshot` to print the selected thread and its workers. [Terminal board](automation/coffee-bean/lark/README.md#open-the-terminal-board)
+To open the delivery blueprint from any directory, run `skill-mono board` with Node.js 24 or later. To inspect saved work, pass `--scope` with the local group directory. Add `--view workers --snapshot` to print the selected thread and its workers. With Herdr, add `--herdr` to see which recorded Pi sessions are open there. [Terminal board](automation/coffee-bean/lark/README.md#open-the-terminal-board)
 
 ### Set up a product project
 

@@ -1,5 +1,9 @@
 # Bug FAQ
 
+## Why can a recorded Pi worker have no matching Herdr pane?
+
+Paseo can run Pi outside Herdr. For a session open in Herdr, the Board must match one recorded role to one pane. If a coordinator and a historical worker claim the same session path, copying the historical worker's record used to hide its claim and make the pane appear under Coordinator. The Board now counts claims across the workspace's saved records before deciding which worker can display a pane. Adding a duplicate keeps the ambiguous pane hidden. Saved Paseo rows remain available. [Public CLI regression test](../automation/coffee-bean/test/lark/board-herdr.test.ts)
+
 ## Why did running the setup tests change the installed command?
 
 At `a769106`, running the project setup tests with an empty `~/.local/bin` could link the host's `skill-mono` command to the test checkout. The fixture isolated both apps' settings but inherited the parent home directory and command search path. The fixture now installs into its own temporary home. The [setup test](../tests/setup-project.test.mjs) checks that the command resolves there. Running it with a disposable parent home should leave that parent's `.local/bin` untouched.

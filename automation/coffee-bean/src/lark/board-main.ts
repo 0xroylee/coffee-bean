@@ -2,13 +2,15 @@ import { emitKeypressEvents } from "node:readline";
 import type { Key } from "node:readline";
 import { parseArgs } from "node:util";
 import { readBlueprint } from "./board-blueprint.ts";
+import { readHerdrSessions } from "./board-herdr.ts";
 import { emptyBoard, readBoard } from "./board-view.ts";
 import { groupDirectory } from "./state-paths.ts";
 import { boardFrame, clean, pages, readBoardPolicy, snapshot } from "./board-layout.ts";
 
 const usage = [
-  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--view NAME] [--snapshot]",
+  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--view NAME] [--herdr] [--snapshot]",
   "Views: " + pages.join(", ").toLowerCase() + ". A snapshot with --view prints only that page.",
+  "Add --herdr to show matching open Pi sessions on the Workers page (read-only).",
   "With no scope, use COFFEE_LARK_STATE, LARK_APP_ID and COFFEE_LARK_CHAT_ID.",
   "With no settings, display the workflow blueprint. COFFEE_DELIVERY_STATE adds worker evidence.",
   "Set COFFEE_BOARD_BLUEPRINT or use --blueprint to load a local YAML blueprint.",
@@ -20,6 +22,7 @@ function run() {
       thread: { type: "string" },
       blueprint: { type: "string" },
       view: { type: "string" },
+      herdr: { type: "boolean" },
       snapshot: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -39,24 +42,30 @@ function run() {
     scope = groupDirectory(state, app, chat);
   }
   const { stdin, stdout } = process;
+  const printSnapshot = values.snapshot || !stdin.isTTY || !stdout.isTTY;
+  let page = selectedPage ? pages.indexOf(selectedPage) : 0;
   const blueprintPath = values.blueprint ?? process.env.COFFEE_BOARD_BLUEPRINT;
   let root = values.thread;
   const load = () => {
-    const view = scope ? readBoard(scope, root, process.env.COFFEE_DELIVERY_STATE) : emptyBoard();
+    const showHerdr =
+      values.herdr && (pages[page] === "Workers" || (printSnapshot && !selectedPage));
+    const view = scope
+      ? readBoard(scope, root, process.env.COFFEE_DELIVERY_STATE, undefined, showHerdr)
+      : emptyBoard();
     if (!scope) view.notices.push("Blueprint only. Supply a group scope to see its threads.");
     if (root && !view.selected) throw new Error("Unknown thread in this group: " + root);
+    if (showHerdr) view.herdr = readHerdrSessions(view);
     return view;
   };
   let view = load();
   root = view.selected?.root;
   let policy = readBoardPolicy();
   let blueprint = readBlueprint(blueprintPath);
-  if (values.snapshot || !stdin.isTTY || !stdout.isTTY) {
+  if (printSnapshot) {
     console.log(snapshot(view, policy, Boolean(values.thread), blueprint, selectedPage));
     return;
   }
-  let page = selectedPage ? pages.indexOf(selectedPage) : 0,
-    scroll = 0,
+  let scroll = 0,
     error = "",
     closed = false;
   const render = () => {
@@ -135,6 +144,10 @@ function run() {
       page = Number(key.name) - 1;
       scroll = 0;
     } else return;
+    if (values.herdr && pages[page] === "Workers" && !view.herdr) {
+      refresh();
+      return;
+    }
     render();
   }
   emitKeypressEvents(stdin);
