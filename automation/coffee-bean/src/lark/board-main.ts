@@ -6,6 +6,8 @@ import { readHerdrSessions } from "./board-herdr.ts";
 import { emptyBoard, readBoard } from "./board-view.ts";
 import { groupDirectory } from "./state-paths.ts";
 import { boardFrame, clean, pages, readBoardPolicy, snapshot } from "./board-layout.ts";
+import { jobStatePath } from "../workers/runtime.ts";
+import { readJobs } from "../workers/store.ts";
 
 const usage = [
   "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--view NAME] [--herdr] [--snapshot]",
@@ -55,6 +57,16 @@ function run() {
     if (!scope) view.notices.push("Blueprint only. Supply a group scope to see its threads.");
     if (root && !view.selected) throw new Error("Unknown thread in this group: " + root);
     if (showHerdr) view.herdr = readHerdrSessions(view);
+    if (pages[page] === "Workers" || (printSnapshot && !selectedPage)) {
+      try {
+        const { jobs, notices } = readJobs(jobStatePath());
+        view.localJobs = jobs;
+        view.notices.push(...notices);
+      } catch {
+        view.localJobs = [];
+        view.notices.push("Local job records unavailable. Saved data was retained.");
+      }
+    }
     return view;
   };
   let view = load();
@@ -144,7 +156,7 @@ function run() {
       page = Number(key.name) - 1;
       scroll = 0;
     } else return;
-    if (values.herdr && pages[page] === "Workers" && !view.herdr) {
+    if (pages[page] === "Workers" && (!view.localJobs || (values.herdr && !view.herdr))) {
       refresh();
       return;
     }

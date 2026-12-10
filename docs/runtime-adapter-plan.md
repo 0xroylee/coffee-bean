@@ -1,0 +1,153 @@
+# Herdr and Paseo worker backends
+
+**Design and acceptance plan.** The requester confirmed that Herdr and Paseo can each own jobs, with one backend per job. Claude Opus 5.5 High coordinated the design through Paseo at baseline `5d070cd`. The first release covers local CLI dispatch and the Workers board. Orca is a later adapter. [Intake](../skills/intake-task/SKILL.md) · [Workflow](../skills/run-paseo-workflow/SKILL.md)
+
+## Goal and success
+
+An operator on one host can start a job on Herdr or Paseo. They can see which system owns it and which actions it supports. Every follow-up goes only to that owner. This matters when two workers share a checkout, or when one Pi session is visible in both systems. A prompt sent to the wrong worker changes another job, and a duplicated launch spends a second model session on the same work.
+
+Success means four things. Each confirmed write reaches the single worker identified by the job record. A lost response never leads to a second launch or a second prompt. Saved history stays readable when either backend is down. Existing Lark delivery jobs behave as they do today.
+
+Production Lark jobs remain under the existing Paseo delivery route. The local CLI can read those jobs and directs operators to their Lark thread for actions. [Delivery wiring](../automation/coffee-bean/src/lark/bridge.ts) · [Queue seam](../automation/coffee-bean/src/lark/delivery-queue.ts)
+
+## V1 support targets
+
+Start with exact versions on a single macOS arm64 host. These are the versions installed for the design checks. Add a version to the supported release matrix after it passes the adapter acceptance cases on the real runtime.
+
+Pi is the first fixture provider because both backends can run it and its native log records distinct user and assistant entries. The common provider isolates routing differences between Herdr and Paseo. The adapter contract accepts evidence from each provider through its own adapter.
+
+| Runtime | V1 target | Evidence today |
+| --- | --- | --- |
+| Herdr | **0.9.0** with **Pi 1.7.0** and Herdr's bundled Pi integration in a dedicated local Herdr session | Start, continuation and prompt receipt recovery passed in the loopback sandbox. A prototype rejected stale writes after replacing a worker and after reopening its session. The production path still needs acceptance checks. |
+| Paseo | **0.20.3** with the local daemon | Start, continuation and prompt receipt recovery passed with a Pi worker in the loopback sandbox. The planned Claude launch profile still needs its own adapter acceptance check. |
+| Orca | Future release | **1.4.302** was used for the recorded pane attribution benchmark. The duplicate session case reproduced in all three trials. |
+
+The Coffee Bean package requires Node.js 24 or later and Bun 1.4.4 or later. The design environment uses Node.js 24.7.0 and Bun 1.4.4. V1 acceptance covers the pinned backend versions above. Other versions, platforms, remote hosts and Herdr agent types need their own compatibility runs. [Package requirements](../automation/coffee-bean/package.json)
+
+## Run local jobs
+
+Run `skill-mono job --help` for syntax. The bundled CLI requires Node.js 24 or later. Set `COFFEE_WORKER_CONFIG` to your YAML file or use the default path shown below. The local job store uses SQLite in `COFFEE_WORKER_STATE`. Each job pins its checkout, backend, runtime options, worker binding and latest observation. Each operation stores its stable key, unique prompt marker, state and receipt. A transaction serializes request-key lookup and operation allocation. Conditional updates claim launch and send separately before the native calls.
+
+```
+Launch: new → attempted → bound | refused
+        attempted + missing backend evidence → launch unknown
+Send:   ready → submitting → accepted → completed
+        submitting → refused (confirmed rejection)
+        submitting + missing backend evidence → remain submitting
+```
+
+Retrying the same start key returns the original job even if the default has changed. New text under a saved key is refused. A job accepts one unresolved prompt at a time. Recovery reads evidence and never blindly replays a claimed effect. Unreadable data stays on disk. Herdr sends through a private Pi endpoint whose session ID and generation must match the binding saved for that operation. [Job store](../automation/coffee-bean/src/workers/store.ts) · [Pi endpoint](../automation/coffee-bean/workers/herdr-submit.ts)
+
+**Proof of acceptance and completion.** For Paseo, collect the unique matching `user_message` in the bound agent's timeline and record its `messageId`. Correlate the timeline and any native session evidence by the bound session and unique operation marker. Keep the Paseo and native message IDs in separate fields. A Paseo continuation received a different timeline ID from its Pi entry in the sandbox. For Herdr, read the Pi session file reported by the integration and match the user entry containing `[coffee-bean <jobId>/<op> <nonce>]`. Completion requires a result attributable to that entry and a fresh settled observation. Leave completion pending when intervening activity makes attribution ambiguous. Treat `prompt --wait` and terminal text as observations.
+
+## History and older Paseo compatibility
+
+Lark rows in `implementation_jobs` are listed as `lark:<owner>/<repo>#<issue>`, owned by Paseo, with the identity `run_id`. They are read in place with no migration and no rewrite. Older agent records with no `persistence` or `workspaceId` keep the current board rules, and a missing field cannot establish ownership. Legacy handoffs with no `deliveryVersion` keep their existing refusal. Claims made before run-length routing keep their replay rule. Attribution across systems keeps the board's rule. A Paseo Pi session shows as "also open in Herdr" only when exactly one pane matches both the checkout and the session path and exactly one saved record claims that path. Work is never routed by checkout, title prefix or first match. [Saved-record rules](../automation/coffee-bean/src/lark/board-view.ts)
+
+## When one backend fails
+
+Recovery and retries address the backend saved on the job.
+
+| Failure | Same-backend jobs | Other backend |
+| --- | --- | --- |
+| Herdr server down or CLI missing | Last observation shown with its time and "Herdr unavailable". Writes refused with zero effect. Ops in flight stay `submitted` or `unknown` | Paseo jobs and Lark delivery unchanged |
+| Paseo daemon down | Same treatment from saved records. Lark queue backs off with its existing `attempts`/`next_at` | Herdr jobs unchanged |
+| Pane closed or agent archived | Job `lost`. History readable, writes refused | Unaffected |
+| Two native matches | Job `ambiguous`. Writes refused until one match remains | Unaffected |
+
+Recovery first checks evidence on the recorded backend. If the outcome remains unknown, retain the pending attempt and inspect its native evidence. Starting a separate job uses a new key.
+
+## Worked examples
+
+| Case | Expected result and check |
+| --- | --- |
+| **Shared checkout.** Herdr job A in pane p2 and Paseo job B use one checkout. B's Pi session is also open in pane p3 | `job send A` gives 1 prompt to p2 and 0 to B. `job send B` gives 1 `paseo send` to B's agent and 0 keys to p3. A design that routes by cwd fails here because it can pick p3 |
+| **Two competing sends** to A | One claims the next operation. The other reports that an earlier operation is pending. Total prompts = 1 |
+| **Same `start` twice** | Both resolve to `j-3f9a1c20`. Launches = 1 |
+| **Two jobs claim pane p2** | The second is refused with "pane w1:p2 reserved by j-3f9a1c20". Launches = 1 |
+| **Restart after a Paseo launch whose reply was lost** | Lookup by title finds 1 agent, which is bound. Launches = 1 |
+| **Restart after a Herdr start whose reply was lost** | One `agent list` match on name, cwd and session gives `bound`. No match gives `launch-unknown`, and `start` is then refused. A later deliberate attempt uses a new key after the operator reconciles the original |
+| **Herdr prompt whose reply was lost** | Nonce found in the session file means `accepted`. If the record is missing, the op stays `unknown` and resend is refused. The operator can inspect the original worker and refresh status. In the accepted-but-reply-lost fixture, prompts = 1 |
+| **Herdr `agent_prompt_stalled`** | The text may have been typed, so the op becomes `unknown` and not `rejected` |
+| **Herdr agent already working.** Turn 1 is active and a race passes the idle check | `--wait` returns `idle` from turn 1. Op 2 shows "accepted, not completed" until a reply follows its nonce entry. Wrongly marking it complete fails the check |
+| **Default changed** from paseo to herdr after job B | B stays Paseo. Replaying B’s original start key returns B. A different start key uses Herdr |
+| **Same send key after completion** | Returns the recorded result. Changing text produces a conflict. Extra prompts = 0 |
+| **Unreadable job or malformed config** | Show the saved history and “Needs review” or a config error. Verify the original bytes match and write count is zero |
+| **Herdr disabled** while job A exists | A is readable. Writes are refused with "backend herdr is disabled in workers.yaml". Prompts = 0 |
+| **Rejected PR route** with `--backend herdr` | Refused with "Herdr cannot verify reviewer route. Use the authorized Lark delivery route". Launches = 0 |
+
+## Feasibility probes
+
+Run these checks against a disposable checkout and pane before enabling Herdr writes.
+
+### Sandbox milestone
+
+The sandbox ran the pinned Herdr, Paseo and Pi binaries with separate runtime profiles, a disposable Git checkout per run, and a fixed-response loopback model. Both backends used Pi. The test discarded the send CLI's response for one prompt per backend after recording its intent. A fresh recovery process matched the unique user entry in the saved session, without sending a prompt. The accepted-but-reply-lost fixture covers controller recovery while the runtimes remain live.
+
+| Check | Observation |
+| --- | --- |
+| Two workers in the same checkout | All three completed runs had two distinct native sessions. Every ordinary prompt appeared once in the intended session and zero times in the other. |
+| Lost prompt response | Both prompts per run were recovered from their original session in a fresh process. Each caused one model call. Recovery caused zero additional calls. |
+| Herdr without the Pi integration | `agent get` omitted the native session path. Two prompts returned `agent_prompt_stalled` even though their user entries and replies were present in Pi. |
+| Herdr with the bundled Pi integration | The named pane exposed its native Pi session path. The same fast and delayed prompts returned a settled observation after the corresponding native reply. |
+| Paseo continuation | Each tested continuation had one matching message in the Paseo timeline and one in Pi. Their message IDs differed. |
+| Worker replaced after validation | The replacement reused the same agent name and pane ID with a different Pi session. A prompt sent to the saved name reached the replacement. Its session had one prompt and the original session had zero. |
+
+**Release decision.** Keep Herdr writes gated. Herdr 0.9.0 accepts a target and text, with optional wait settings. Its request accepts no field for the expected Pi session. The sandbox validated a candidate delivery path in which a Pi extension receives an expected session ID and process generation over a private Unix socket. It checks both values and submits in that Pi process. Herdr still owns the pane and starts the worker. Production acceptance still needs endpoint ownership and discovery, recovery after a lost launch response, daemon restart and permission coverage. Paseo and the read-only board can proceed independently. [Herdr 0.9.0 prompt request schema](https://github.com/herdrdev/herdr/blob/v0.9.0/src/api/schema/agents.rs#L179)
+
+### Session-bound submission probe
+
+The prototype reused the pinned Herdr and Pi versions and a fixed-response loopback model. A small Pi extension listened in a private directory and verified the expected native session ID and launch generation before calling Pi's submission method. The test deliberately reused the same socket path, Herdr agent name and pane ID. The reply to a valid submission indicates handoff to Pi. The native user entry and its assistant child provide turn evidence.
+
+Three fresh runs completed. Nine valid socket submissions produced one user entry and one reply each. Six stale requests were rejected, with zero entries or model calls attributable to those requests.
+
+| Case | Observation |
+| --- | --- |
+| Valid submission to the original worker | One native user entry and its assistant reply. |
+| Replace the worker with a different Pi session | An old request was rejected with a session mismatch. The replacement received zero prompts from the old request. |
+| Reopen the original Pi session in a new process | An old request was rejected with a generation mismatch. A request carrying the new binding reached the resumed session. |
+
+This probe covers stale identity after a controlled restart or replacement. The production adapter must define how it establishes the socket and generation, validates the listener and rebinds a resumed job. Durability and idempotency still belong to the job module.
+
+- **P1.** Does `herdr agent list` show the `start` name, or another stable ID, after a lost response? If not, a lost Herdr start can only end as `launch-unknown`.
+- **P2.** Does the Pi session file record each submitted prompt verbatim and promptly, with an entry ID, followed by the reply? Herdr receipts depend on it. If it fails, prove equivalent provider-native evidence before enabling Herdr writes for that profile. Keep status and Paseo work available during that investigation.
+- **P3.** Can Coffee Bean establish a ready shell, verify the checkout and run the allowed Pi profile inside a dedicated Herdr session with the intended tool privileges?
+- **P4.** Can a pane be replaced or repurposed between validation and prompt submission? Prove selection is tied to the recorded worker under the supported runtime and pane ownership policy.
+- **P5.** After a stall, does the typed text stay in the input box?
+
+Coffee Bean can guarantee at most one submission attempt per effect. The Pi evidence probe determines whether the UI can confirm acceptance and completion.
+
+## Vertical units and entry-point checks
+
+| Unit | Smallest action through `skill-mono job` | Check, and what follows a failure |
+| --- | --- | --- |
+| U0 probes | P1–P5 on disposable panes | Record the observations. A failed Pi receipt or target binding probe holds Herdr writes. Paseo and read-only board work can proceed |
+| U1 Herdr start and status | Start in pane p2, kill the CLI during the call, rerun `status` | One launch and a bound identity. Duplicate-pane and offline cases readable and refused for writes. U3 can proceed either way |
+| U2 Herdr send | Send while working, then while idle, then with the response lost | Prompt counts as in the examples. A completion taken from an earlier turn fails |
+| U3 Paseo local jobs and `lark:` listing | Paseo job B in A's checkout, sends to both | Exact routing. `lark:` writes refused. Existing dispatch, delivery-queue and paseo-delivery tests still pass |
+| U4 Board owner column | `skill-mono board --herdr --snapshot` | Shows owner, actions and observation time. Zero native writes |
+
+Group Herdr start and continuation together. Group Paseo local jobs and Board integration together. Confirm PR boundaries against the size and dependencies of the implementation. [Herdr board test](../automation/coffee-bean/test/lark/board-herdr.test.ts) · [Dispatch tests](../automation/coffee-bean/test/dispatch-once.test.ts) · [Queue tests](../automation/coffee-bean/test/lark/delivery-queue.test.ts)
+
+## Feature map
+
+- **`lark.board` (affected).** The Workers page gains an owner column and supported actions.
+- **`lark.delivery` (affected, shared flow at risk).** It gains read-only `lark:` listing with no change in behavior.
+- **`task.intake` (affected, shared flow at risk).** Its dispatch claim and receipt formats are reused unchanged.
+- **`worker.route`.** An operator starts a job on a selected backend and continues it through its owner.
+
+[Feature map](feature-map.md)
+
+## Orca later
+
+An Orca adapter must pass the same deletion and uniqueness checks. The recorded counterexample still applies. Its public lookup reported one match while two panes shared a session, so it would need an identity that a duplicate cannot satisfy.
+
+## Evidence and scope
+
+The bundled CLI was exercised against Herdr 0.9.0, Paseo 0.20.3 and Pi 1.7.0 in separate local runtime profiles with one disposable checkout. The harness discarded both launch responses and one Paseo submit response after the corresponding backend calls succeeded. It recovered all three records, ran one continuation per backend, and verified the saved owners and receipts in the Workers snapshot. After restarting the dedicated Herdr runtime, it resumed the same Pi session, rejected a request with the old generation and sent one valid continuation. A replacement worker in the same pane received zero instructions from the old job.
+
+The Paseo receipt check also covers a turn with 108 tool items and multiple assistant messages. It looks up the full text timeline and leaves completion pending if an intervening user message makes the result ambiguous. [Paseo receipt regression test](../automation/coffee-bean/test/workers/paseo-runtime.test.ts)
+
+Baseline verification used Bun 1.4.4 and passed 10 existing tests for Herdr board attribution, Paseo delivery and worker interruption. [Herdr agent automation](https://herdr.dev/tui/docs/agent-automation/) · [Paseo CLI](https://paseo.sh/docs/cli)
+
+The saved Orca observations reproduced the hold decision in three trials.

@@ -7445,6 +7445,9 @@ function isString(input) {
 function isNumber(input) {
   return typeof input === "number";
 }
+function isBoolean(input) {
+  return typeof input === "boolean";
+}
 function isSymbol(input) {
   return typeof input === "symbol";
 }
@@ -10250,6 +10253,16 @@ var Declaration = class extends ASTNodeImpl {
     return "<Declaration>";
   }
 };
+var Null = class extends ASTNodeImpl {
+  _tag = "Null";
+  getParser() {
+    return fromConst(this, null);
+  }
+  getExpected() {
+    return "null";
+  }
+};
+var null_ = /* @__PURE__ */ new Null;
 var Unknown = class extends ASTNodeImpl {
   _tag = "Unknown";
   getParser() {
@@ -10343,6 +10356,16 @@ function hasCheck(checks, id) {
   return checks.some((check) => check.annotations?.representation?.id === id || check._tag === "FilterGroup" && hasCheck(check.checks, id));
 }
 var number2 = /* @__PURE__ */ new Number3;
+var Boolean2 = class extends ASTNodeImpl {
+  _tag = "Boolean";
+  getParser() {
+    return fromRefinement(this, isBoolean);
+  }
+  getExpected() {
+    return "boolean";
+  }
+};
+var boolean = /* @__PURE__ */ new Boolean2;
 var Arrays = class extends ASTNodeImpl {
   _tag = "Arrays";
   isMutable;
@@ -12426,8 +12449,10 @@ function Literal2(literal) {
   return out;
 }
 var Unknown2 = /* @__PURE__ */ make4(unknown);
+var Null2 = /* @__PURE__ */ make4(null_);
 var String5 = /* @__PURE__ */ make4(string2);
 var Number4 = /* @__PURE__ */ make4(number2);
+var Boolean3 = /* @__PURE__ */ make4(boolean);
 function makeStruct(ast, fields) {
   return make4(ast, {
     fields,
@@ -12480,6 +12505,7 @@ function Literals(literals) {
     }
   });
 }
+var NullOr = /* @__PURE__ */ lambda((self) => Union2([self, Null2]));
 function decodeTo2(to, transformation) {
   return (from) => {
     return make4(decodeTo(from.ast, to.ast, transformation ? makeTransformation(transformation) : passthrough2()), {
@@ -13996,12 +14022,24 @@ function body(page, view, width, policy, blueprint) {
     ];
   }
   if (page === "Workers") {
+    const local = (view.localJobs ?? []).flatMap((job) => [
+      line(`${job.id} · ${job.owner} · ${job.status}`, stateTone(job.status)),
+      ...note([
+        job.target,
+        job.operation ? `op ${job.operation.seq} ${job.operation.state}` : null,
+        job.operation?.input ? `receipt ${job.operation.input}` : null,
+        job.observedAt ? `observed ${job.observedAt}` : null,
+        job.lastObservation ? `last saved ${job.lastObservation.status} ${job.lastObservation.at}` : null,
+        `actions ${job.actions.join(", ")}`
+      ].filter(Boolean).join(" · "))
+    ]);
     const configured = table(width, ["ROLE KEY", "BLUEPRINT ROLE"], [13, 0], Object.entries(blueprint.roles).map(([id, label]) => row(id, label)));
     const roles = view.workers.map((w) => ({
       cells: [w.role, w.id],
       tones: [w.role === "Reviewer" ? "review" : w.role === "Implementer" ? "running" : "accent"]
     }));
     const result = [
+      ...local.length ? [line("Local jobs", "title"), ...local, line("")] : [],
       ...configured,
       line(""),
       ...roles.length ? table(width, ["DELIVERY ROLE", "RECORDED AGENT ID"], [14, 0], roles) : note("No agent IDs recorded for this thread.")
@@ -14110,6 +14148,145 @@ function boardFrame(view, policy, page, columns, height, offset, color, error = 
   return { lines: output, offset };
 }
 
+// src/workers/runtime.ts
+import { homedir as homedir2 } from "node:os";
+import { isAbsolute as isAbsolute3, join as join6, resolve as resolve4 } from "node:path";
+var Paseo = Struct({
+  backend: Literal2("paseo"),
+  enabled: Boolean3,
+  host: NullOr(String5),
+  provider: Literals(["claude", "pi"]),
+  model: optionalKey2(String5),
+  thinking: optionalKey2(String5)
+});
+var Herdr = Struct({
+  backend: Literal2("herdr"),
+  enabled: Boolean3,
+  session: String5,
+  configRoot: String5,
+  provider: String5,
+  model: String5,
+  tools: ArraySchema(Literals(["read", "grep", "find", "ls", "bash", "edit", "write"])),
+  startTimeoutMs: Number4
+});
+var decodeRuntime = decodeUnknownSync(Union2([Paseo, Herdr]));
+function jobStatePath() {
+  const path = process.env.COFFEE_WORKER_STATE ?? join6(homedir2(), ".local/state/coffee-bean/workers");
+  if (!isAbsolute3(path))
+    throw new Error("COFFEE_WORKER_STATE must be an absolute path.");
+  return path;
+}
+
+// src/workers/store.ts
+import {
+  closeSync,
+  constants,
+  existsSync as existsSync3,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  realpathSync
+} from "node:fs";
+import { join as join7 } from "node:path";
+import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
+var jobRow = decodeUnknownSync(Struct({
+  id: String5,
+  checkout: String5,
+  runtime: String5,
+  pane: NullOr(String5),
+  binding: NullOr(String5),
+  token: NullOr(String5),
+  socket: NullOr(String5),
+  session_file: NullOr(String5),
+  launch: Literals(["new", "attempted", "bound", "refused"]),
+  observation: NullOr(String5),
+  failure: NullOr(String5)
+}));
+var decodeBinding = decodeUnknownSync(Struct({
+  target: String5,
+  session: NullOr(String5),
+  generation: NullOr(String5),
+  endpoint: NullOr(String5)
+}));
+var decodeObservation = decodeUnknownSync(Struct({
+  status: String5,
+  at: String5,
+  send: Boolean3,
+  lastStatus: optionalKey2(String5),
+  lastAt: optionalKey2(String5)
+}));
+var operationRow = decodeUnknownSync(Struct({
+  seq: Number4,
+  marker: String5,
+  prompt: String5,
+  state: Literals(["ready", "submitting", "accepted", "completed", "refused"]),
+  input: NullOr(String5),
+  output: NullOr(String5),
+  failure: NullOr(String5)
+}));
+function decodeJob(row) {
+  const j = jobRow(row);
+  return {
+    id: j.id,
+    checkout: j.checkout,
+    runtime: decodeRuntime(JSON.parse(j.runtime)),
+    pane: j.pane,
+    launch: j.launch,
+    binding: j.binding ? decodeBinding(JSON.parse(j.binding)) : null,
+    observation: j.observation ? decodeObservation(JSON.parse(j.observation)) : null,
+    failure: j.failure,
+    launchToken: j.token,
+    socket: j.socket,
+    sessionFile: j.session_file
+  };
+}
+function publicView(job, op) {
+  const status = job.launch === "bound" ? job.observation?.status ?? "status pending" : job.launch === "attempted" ? "launch unknown" : job.launch === "new" ? "launch pending" : "refused";
+  const terminal = !op || op.state === "completed" || op.state === "refused";
+  return {
+    id: job.id,
+    checkout: job.checkout,
+    owner: job.runtime.backend,
+    target: job.binding?.target ?? job.pane,
+    status,
+    observedAt: job.observation?.at ?? null,
+    lastObservation: job.observation?.lastStatus && job.observation.lastAt ? { status: job.observation.lastStatus, at: job.observation.lastAt } : null,
+    actions: [
+      "status",
+      ...(status === "needs resume" || status === "unavailable") && job.runtime.backend === "herdr" && job.binding ? ["resume"] : [],
+      ...terminal && job.observation?.send ? ["send"] : []
+    ],
+    operation: op ? { seq: op.seq, state: op.state, input: op.input, output: op.output, failure: op.failure } : null,
+    reason: job.failure
+  };
+}
+function readJobs(state) {
+  const file = join7(state, "jobs.sqlite");
+  if (!existsSync3(file))
+    return { jobs: [], notices: [] };
+  const db = new DatabaseSync2(file, { readOnly: true, timeout: 1000 });
+  try {
+    const notices = [];
+    const jobs = db.prepare("SELECT * FROM jobs ORDER BY created DESC").all().flatMap((row) => {
+      try {
+        const job = decodeJob(row);
+        return [publicView(job, latest(db, job.id))];
+      } catch {
+        notices.push("A local job record needs review. Its saved data was retained.");
+        return [];
+      }
+    });
+    return { jobs, notices };
+  } finally {
+    db.close();
+  }
+}
+function latest(db, id) {
+  const row = db.prepare("SELECT * FROM operations WHERE job_id=? ORDER BY seq DESC LIMIT 1").get(id);
+  return row ? operationRow(row) : null;
+}
+
 // src/lark/board-main.ts
 var usage = [
   "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--view NAME] [--herdr] [--snapshot]",
@@ -14160,6 +14337,16 @@ function run2() {
       throw new Error("Unknown thread in this group: " + root);
     if (showHerdr)
       view.herdr = readHerdrSessions(view);
+    if (pages[page] === "Workers" || printSnapshot && !selectedPage) {
+      try {
+        const { jobs, notices } = readJobs(jobStatePath());
+        view.localJobs = jobs;
+        view.notices.push(...notices);
+      } catch {
+        view.localJobs = [];
+        view.notices.push("Local job records unavailable. Saved data was retained.");
+      }
+    }
     return view;
   };
   let view = load();
@@ -14241,7 +14428,7 @@ function run2() {
       scroll = 0;
     } else
       return;
-    if (values.herdr && pages[page] === "Workers" && !view.herdr) {
+    if (pages[page] === "Workers" && (!view.localJobs || values.herdr && !view.herdr)) {
       refresh();
       return;
     }

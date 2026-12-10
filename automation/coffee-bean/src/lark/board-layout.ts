@@ -289,6 +289,17 @@ function body(page: Page, view: BoardView, width: number, policy: PolicyView, bl
     ];
   }
   if (page === "Workers") {
+    const local = (view.localJobs ?? []).flatMap((job) => [
+      line(`${job.id} · ${job.owner} · ${job.status}`, stateTone(job.status)),
+      ...note([
+        job.target,
+        job.operation ? `op ${job.operation.seq} ${job.operation.state}` : null,
+        job.operation?.input ? `receipt ${job.operation.input}` : null,
+        job.observedAt ? `observed ${job.observedAt}` : null,
+        job.lastObservation ? `last saved ${job.lastObservation.status} ${job.lastObservation.at}` : null,
+        `actions ${job.actions.join(", ")}`,
+      ].filter(Boolean).join(" · ")),
+    ]);
     const configured = table(
       width,
       ["ROLE KEY", "BLUEPRINT ROLE"],
@@ -302,6 +313,7 @@ function body(page: Page, view: BoardView, width: number, policy: PolicyView, bl
       }),
     );
     const result = [
+      ...(local.length ? [line("Local jobs", "title"), ...local, line("")] : []),
       ...configured,
       line(""),
       ...(roles.length

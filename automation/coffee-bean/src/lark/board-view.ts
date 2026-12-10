@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { homedir } from "node:os";
 import { piSessionPath, type HerdrView } from "./board-herdr.ts";
+import type { JobView } from "../workers/store.ts";
 
 export type Thread = {
   root: string;
@@ -32,6 +33,7 @@ export type BoardView = {
   workers: { role: string; id: string }[];
   agents: Agent[];
   herdr?: HerdrView;
+  localJobs?: JobView[];
   notices: string[];
 };
 export const emptyBoard = (): BoardView => ({
