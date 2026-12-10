@@ -19,7 +19,7 @@ mkdir -p "$HOME/.config/coffee-bean"
 (umask 077 && cp -n lark/.env.example "$HOME/.config/coffee-bean/lark.env")
 ```
 
-For a Bun-free listener, install its Node dependencies instead: from `automation/coffee-bean`, run `cd lark && npm ci`. Run the Node examples below from `automation/coffee-bean/lark`.
+For a Node-only listener, start with the prebuilt `coffee-bean-node.tar.gz` from [Releases](https://github.com/0xroylee/coffee-bean/releases). From the extracted directory, run `npm ci --prefix automation/coffee-bean/lark`. Run the Node examples below from `automation/coffee-bean/lark`. To use Node from a source checkout, first run `./install` at the repo root to build its runtime bundles.
 
 ## Open the terminal board
 
@@ -266,8 +266,8 @@ cd automation/coffee-bean
 bun install --frozen-lockfile
 bun run lint
 bun run typecheck
-bun test
 bun run build
+bun test
 bun run check:bundles
 bun run parity
 bun run bench
@@ -277,7 +277,7 @@ bun run bench
 
 A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning. By default, short runs use Sonnet 5.5 and long runs use Opus 5.5 as coordinator.
 
-The tests simulate Lark, GitHub, and Paseo using temporary files. No bot credentials are needed. For a change to the conversation, start with [intake](../src/lark/intake.ts). For retries or PR notifications, start with the [delivery queue](../src/lark/delivery-queue.ts). The [Paseo worker](../src/lark/paseo-delivery.ts) starts or resumes an implementation run. The legacy `.mjs` entry points are generated bundles; edit the TypeScript sources and run `bun run build`. The parity command runs those bundles with Node and removes Bun from the child PATH.
+The tests simulate Lark, GitHub, and Paseo using temporary files. No bot credentials are needed. For a change to the conversation, start with [intake](../src/lark/intake.ts). For retries or PR notifications, start with the [delivery queue](../src/lark/delivery-queue.ts). The [Paseo worker](../src/lark/paseo-delivery.ts) starts or resumes an implementation run. Edit the TypeScript sources and run `bun run build` to generate the Node entry points in your checkout. The parity command runs those bundles with Node and removes Bun from the child PATH.
 
 For changes to the shared workflow, run the wider suite from the repo root.
 
