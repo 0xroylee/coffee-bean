@@ -7,4 +7,6 @@ Use this for a decision about review quality, token usage or latency. For ordina
 3. Check the work actually completed. Score known blockers caught or missed, unsupported blockers, and incorrect verdicts. Keep failures, retries and incomplete runs visible. A missed required blocker disqualifies that variant from an efficiency win.
 4. Compare complete, quality-qualified runs. Report sample counts, medians and ranges for tokens and wall time, plus raw error and miss counts across **all** attempts. A single pair is a case observation. If the apparent gain falls within ordinary variation, report it as inconclusive. For a cross-project claim, repeat on a different project shape.
 
+When comparing pre-build examples on matched deliveries, include the cost of preparing and running the example. Record where the first observation exposed the defect, the result on the final candidate, and any extra freeze caused by an advisory edit after PASS. Count those freezes separately from corrections of confirmed blockers.
+
 Adapted from pstack’s [benchmark checklist](https://github.com/cursor/plugins/blob/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack/skills/benchmark-checklist/SKILL.md).

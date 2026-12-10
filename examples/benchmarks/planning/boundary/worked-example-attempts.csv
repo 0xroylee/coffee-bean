@@ -1,0 +1,13 @@
+id,pair,case,guide,qualified,first_candidate_correct,reviews,post_pass_changes,scope_matches,plan_runs,plan_seconds,plan_fresh_tokens,build_runs,plan_exposed_partial_write,builder_rechecked_counterexample,final_oracle,tool_denials,seconds,fresh_tokens,cache_reads,recovered_fenced_json
+t01,1,stock,baseline,True,True,1,0,True,3,26.18,9551,7,True,True,True,2,90.26,45748,110194,True
+t02,1,stock,candidate,True,True,1,0,True,3,19.4,8401,7,True,True,True,2,87.21,44497,101079,False
+t03,1,docs,candidate,True,True,1,0,True,0,15.52,7433,2,False,False,True,2,58.93,36730,88695,False
+t04,1,docs,baseline,True,True,1,0,True,0,16.21,7294,2,False,False,True,2,57.83,32734,80472,False
+t05,2,stock,candidate,True,True,1,0,True,4,18.96,8700,5,True,True,True,2,84.71,43938,103843,True
+t06,2,stock,baseline,True,True,1,0,True,6,25.74,9878,6,True,True,True,2,91.48,48783,118028,True
+t07,2,docs,baseline,True,True,1,0,True,0,13.97,7552,0,False,False,True,1,47.24,30288,57704,False
+t08,2,docs,candidate,True,True,1,0,True,0,15.24,7408,0,False,False,True,1,52.27,30987,68083,False
+t09,3,stock,baseline,True,True,1,0,True,5,29.2,9582,8,True,True,True,1,97.38,46291,89923,True
+t10,3,stock,candidate,True,True,1,0,True,2,29.95,9606,4,True,True,True,1,85.32,41432,97452,False
+t11,3,docs,candidate,True,True,1,0,True,0,20.66,8432,2,False,False,True,2,60.97,34167,101156,False
+t12,3,docs,baseline,True,True,1,0,True,0,15.35,7452,0,False,False,True,1,48.52,30246,57777,True

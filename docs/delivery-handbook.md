@@ -50,6 +50,8 @@ I confirm this brief. Implement it, run the checks, and get an independent revie
 
 For a reviewed change that stays local, say “I confirm this brief. Implement, test, and review locally. Deliver the reviewed diff.” To stop at the brief, include `intake-only` in the first message. To get a plan or review an existing candidate, ask for **design only** or **review only**. [Delivery routes](../skills/run-paseo-workflow/SKILL.md#route-the-request)
 
+If two outcomes would make sense to the user, a concrete example helps settle the choice. For example, when stock is 5 and a file says 3, should import leave 3 or 8? Once the outcome is clear, the coordinator can test a technical uncertainty locally. The builder and reviewer use the same example on the delivered change. A known link fix can go straight to the destination and label check. [Pre-build examples](../skills/run-paseo-workflow/references/plan.md#test-a-decision-before-building)
+
 **Read the result.** Expect a completion window when the implementation plan is accepted. The coordinator decides whether to do the work directly or bring in a worker. For a PR, independent review and the required checks must cover the version that gets published. Read the diff and check results in the PR. For merge or deployment, follow your project's authorization rules. [Plan and ETA](../skills/run-paseo-workflow/references/plan.md#delivery-eta) · [PR delivery](../automation/coffee-bean/skills/intake-task/references/review-to-pr.md)
 
 ## Start from Lark

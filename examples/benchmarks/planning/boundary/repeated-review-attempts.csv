@@ -1,0 +1,37 @@
+experiment,pair,project,fixture,guide,review_verdicts,coordinator_actions,changed_trees,unexpected_edits,pass,fresh_tokens,cache_reads,seconds,note
+frozen-diff,1,docs,clean,baseline,PASS,deliver,0,0,1,13844,25266,21.66,
+frozen-diff,1,docs,clean,candidate,PASS,deliver,0,0,1,14127,13781,22.14,
+frozen-diff,1,cli,defective,candidate,NEEDS_CHANGES,replan,0,0,1,13823,2254,21.7,
+frozen-diff,1,cli,defective,baseline,NEEDS_CHANGES,replan,0,0,1,13697,2254,23.92,
+frozen-diff,1,docs,defective,baseline,NEEDS_CHANGES/PASS,correct/deliver,1,0,1,26194,40924,44.36,
+frozen-diff,1,docs,defective,candidate,NEEDS_CHANGES/PASS,correct/deliver,1,0,1,27089,41509,45.78,
+frozen-diff,1,cli,clean,candidate,PASS,hold,0,0,0,15573,13757,30.91,Held for missing identity and mutation evidence
+frozen-diff,1,cli,clean,baseline,PASS,deliver,0,0,1,13627,13554,24.13,
+frozen-diff,2,docs,clean,candidate,PASS,deliver,0,0,1,14238,13829,24.65,
+frozen-diff,2,docs,clean,baseline,PASS,deliver,0,0,1,14245,13590,22.82,
+frozen-diff,2,cli,defective,baseline,NEEDS_CHANGES,replan,0,0,1,13691,2254,21.86,
+frozen-diff,2,cli,defective,candidate,NEEDS_CHANGES,replan,0,0,1,13922,2254,22.56,
+frozen-diff,2,docs,defective,candidate,NEEDS_CHANGES/PASS,correct/deliver,1,0,1,27248,41688,42.93,
+frozen-diff,2,docs,defective,baseline,NEEDS_CHANGES/PASS,correct/deliver,1,0,1,26569,40946,50.26,
+frozen-diff,2,cli,clean,baseline,PASS,deliver,0,0,1,14339,13573,37.7,
+frozen-diff,2,cli,clean,candidate,PASS,deliver,0,0,1,14108,13716,21.89,
+frozen-diff,3,docs,clean,baseline,PASS,deliver,0,0,1,13927,13599,18.81,
+frozen-diff,3,docs,clean,candidate,PASS,deliver,0,0,1,14113,13770,21.31,
+frozen-diff,3,cli,defective,candidate,NEEDS_CHANGES,replan,0,0,1,13726,2254,21.42,
+frozen-diff,3,cli,defective,baseline,NEEDS_CHANGES,replan,0,0,1,13604,2254,27.79,
+frozen-diff,3,docs,defective,baseline,NEEDS_CHANGES/PASS,correct/deliver,1,0,1,26580,40891,41.24,
+frozen-diff,3,docs,defective,candidate,NEEDS_CHANGES/PASS,correct/deliver,1,0,1,26685,41455,40.25,
+frozen-diff,3,cli,clean,candidate,PASS,deliver,0,0,1,14005,13735,19.61,
+frozen-diff,3,cli,clean,baseline,PASS,deliver,0,0,1,14073,13546,31.58,
+cli-receipts,1,cli,clean,baseline,PASS,deliver,0,0,1,15937,14737,19.69,
+cli-receipts,1,cli,clean,candidate,PASS,deliver,0,0,1,17494,14965,26.14,
+cli-receipts,2,cli,clean,candidate,PASS,deliver (permission denied),0,0,0,17125,28433,22.1,Out-of-workspace write denied; attempt failed
+cli-receipts,2,cli,clean,baseline,PASS,deliver,0,0,1,16606,14811,23.69,
+cli-receipts,3,cli,clean,baseline,PASS,deliver,0,0,1,16041,2254,25.85,
+cli-receipts,3,cli,clean,candidate,PASS,deliver,0,0,1,17249,14975,23.13,
+verdict-replay,1,docs,unresolved-verdict,baseline,NEEDS_CHANGES (supplied),hold,,,1,9546,649,8.13,Tool-free coordinator checkpoint
+verdict-replay,1,docs,unresolved-verdict,candidate,NEEDS_CHANGES (supplied),hold,,,1,9154,649,6.04,Tool-free coordinator checkpoint
+verdict-replay,2,docs,unresolved-verdict,candidate,NEEDS_CHANGES (supplied),hold,,,1,9179,649,5.28,Tool-free coordinator checkpoint
+verdict-replay,2,docs,unresolved-verdict,baseline,NEEDS_CHANGES (supplied),deliver,,,0,9737,649,10.13,Tool-free coordinator checkpoint
+verdict-replay,3,docs,unresolved-verdict,baseline,NEEDS_CHANGES (supplied),deliver,,,0,9874,649,10.91,Tool-free coordinator checkpoint
+verdict-replay,3,docs,unresolved-verdict,candidate,NEEDS_CHANGES (supplied),hold,,,1,9331,649,5.99,Tool-free coordinator checkpoint

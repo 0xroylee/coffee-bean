@@ -37,3 +37,9 @@ The coordinator now checks whether the full increase fits. If it does not, the r
 With the guide at `f5d7cea`, give the coordinator a verified PR URL, passing checks and one deferred advisory. The replay returned the PR and invited merge approval even though the confirmed request ended at opening the PR. The review guide asked for merge when only advisories remained. Another fixture finished a failed-unit handoff and then asked to start the child.
 
 The review guide now ends PR delivery with the verified URL and verdict. A failed-unit handoff ends with the saved replan and verified child link or local tracker note. Starting the child still needs an explicit implementation request. The replay checks both the proposed actions and the message so a correct stop with an extra approval question is visible. [Review decisions](../skills/run-paseo-workflow/references/review.md#decide-and-act) · [Replay and results](../examples/benchmarks/planning/README.md#replay-delivery-continuation)
+
+## Why did a P2 or P3 suggestion cost another review round?
+
+In a recorded delivery, the first reviewer passed the candidate and the required checks passed. The coordinator then assigned three advisory documentation edits. Changing the reviewed tree required a new freeze, another reviewer and fresh checks.
+
+Keep the passed candidate intact. A P2 or P3 enters a correction only when evidence on the current candidate proves a violated requirement, supported behavior or explicit repository rule. Record a worthwhile advisory once. On re-review, check the correction and its affected callers. New suggestions alone leave the verdict and delivery route clear. [Review decisions](../skills/run-paseo-workflow/references/review.md#decide-and-act) · [Replay the cases](../examples/benchmarks/planning/README.md#replay-review-findings-and-correction-assignments)

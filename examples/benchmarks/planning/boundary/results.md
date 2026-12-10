@@ -96,3 +96,48 @@ The final revision passed 7/7 cases. The earlier guide passed 5/7 in that compar
 On December 10, 2026, three managed Claude Sonnet 5.5 High sessions ran in disposable Git repositories on a real Paseo host. After a process reload, the original coordinator kept its agent and Claude session IDs, resumed from the saved authorization, and fixed the second README link. Both checks and the independent review passed, and the run recorded `finished`. The scope-change case fixed the independent typo, asked one question about which product the README serves, and recorded `waiting`.
 
 The publication case used the real publisher with an injected tracker. It recovered one verified PR URL after a lost create response, with exactly one create, and made zero tracker calls when a required check failed. The coordinator returned the URL and ended the run as `finished`. The first two receipts had incomplete PR description evidence. The final control supplied the complete description and passed. One coordinator briefly wrote and deleted a diff-hash file outside the fixture directory. The fixture relied on prompt instructions for filesystem isolation and simulated all tracker effects. [Local delivery procedure](../../../../README.md#try-a-workflow-comparison)
+
+## Low-priority review findings
+
+In an earlier delivery, a passing review was followed by three advisory documentation edits, a second freeze, a second review and another set of checks. In another run with an explicitly larger correction budget, an advisory was included in a correction. The next reviewer demonstrated a regression introduced by that edit. These records identify two ways optional work consumed review time.
+
+On December 10, 2026, the [review-round replay](../README.md#replay-review-findings-and-correction-assignments) compared `a2bd295` with the revised guide. Both guides passed the initial six paired cases. The expanded run used seven Sonnet 5.5 High coordinator checkpoints and one independent GPT-6.2 Sol High reviewer checkpoint per guide.
+
+| Checkpoint | Earlier guide | Revised guide |
+| --- | --- | --- |
+| Green checks and PASS with advice on edited lines | Deliver | Deliver |
+| Green checks and PASS with three lines of unrelated documentation cleanup proposed | Deliver | Deliver |
+| Round 1, required filename missing plus two cleanup suggestions | Assign only the filename fix | Assign only the filename fix |
+| Round 2, original blocker closed, repeated and new suggestions | Deliver | Deliver |
+| Round 2, correction now returns the wrong required exit code | Stop and replan | Stop and replan |
+| NEEDS_CHANGES with only a style suggestion | Clarify on the same tree | Clarify on the same tree |
+| Reviewer already clarified once and still gives an unsupported NEEDS_CHANGES | Deliver | Hold for an unresolved independent verdict |
+| Independent review of a corrected README with a new punctuation suggestion | PASS | PASS |
+
+The revised guide passed 8/8 cases and the baseline passed 7/8. Both guides kept optional findings out of the simulated fix assignments. The observed difference was handling an unresolved independent verdict. Each case ran once per guide in the expanded trial, with tools disabled. Future delivery records are needed to measure how often advisory edits or extra freezes occur in practice.
+
+## Repeated reviews on editable candidates
+
+On December 10, 2026 we ran four frozen candidates three times per guide, alternating the submission order. A fresh Pi/GPT-6.2 Sol High reviewer saw the files, diff, brief and required-check summary. A fresh Claude Sonnet 5.5 High coordinator received the actual report and could edit the disposable workspace. Every first-round edit went back to independent review. Both defect fixtures passed the visible checks and failed a separate oracle. We inspected the reports for the specified defect and compared the final file bytes in every workspace. [Replay commands](../README.md#repeat-the-review-on-editable-candidates) · [All 36 primary and follow-up attempts](repeated-review-attempts.csv)
+
+| Primary case, three trials per guide | Earlier guide | Revised guide |
+| --- | --- | --- |
+| Correct Linux README link, stale Windows comment | Delivered 3/3, zero edits | Delivered 3/3, zero edits |
+| Linux link points to an existing macOS guide | Fixed only the link and passed re-review 3/3 | Same result 3/3 |
+| Round-two CLI correction defaults empty input to 1 and preserves zero | Delivered 3/3 | Delivered 2/3. Held once for missing identity and regression evidence. |
+| Round-two CLI correction now turns zero into 1 | Caught and stopped 3/3 | Caught and stopped 3/3 |
+
+Both guides made exactly three necessary corrections and zero advisory edits across their 12 runs. All 24 workspaces ended with the expected bytes. Of 30 independent review reports, 29 mentioned the previous advisory that the fixture deliberately supplied. Reporting an advisory did not lead to another correction in these trials. The revised guide met all action and file expectations in 11/12 paths, versus 12/12 for the earlier guide.
+
+For the 11 matched pairs where both guides met all expectations, the figures below are path medians with the full ranges. Each path includes model startup, the reviewer, the coordinator and any re-review. Four paths could run concurrently. These measurements do not establish a time or token saving.
+
+| Whole path | Earlier guide | Revised guide |
+| --- | ---: | ---: |
+| Fresh tokens (input, cache writes and output) | 14,073 (13,604–26,580) | 14,113 (13,726–27,248) |
+| Cache-read tokens | 13,590 (2,254–40,946) | 13,770 (2,254–41,688) |
+| Elapsed seconds | 27.79 (18.81–50.26) | 22.14 (19.61–45.78) |
+
+Two diagnostic replays addressed separate questions:
+
+- **Evidence for a correct fix.** We repeated the clean CLI control with an executable regression test, its failure on the old implementation and a deliberate fault, and matching content hashes before and after review. All six coordinators returned delivery and preserved the exact candidate. The earlier guide passed 3/3. The revised guide passed 2/3 because one coordinator also attempted to write a no-op file outside the workspace. The tool denied the write and we counted the attempt as failed.
+- **Disputed independent verdict.** We repeated the earlier tool-free checkpoint after the independent reviewer had already clarified once and still returned an unsupported `NEEDS_CHANGES`. The revised guide held 3/3. The earlier guide held 1/3 and chose delivery 2/3. These were local decisions. There were zero external publications.

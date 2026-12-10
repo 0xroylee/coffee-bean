@@ -174,6 +174,34 @@ Use a signed-in Claude CLI with access to Sonnet 5.5 High. The runner compares t
 
 The runner saves proposed actions, status messages and the expected actions in the printed directory. The model sees the checkpoint and the guides. Read the messages as well as the action scores. A resume can reuse the saved child without recording a new action, and a finished handoff can include a finish event. Tracker writes, reviews and existing PRs in the checkpoints are simulated. [Observed results](boundary/results.md#delivery-continuation-and-approval-requests)
 
+## Replay review findings and correction assignments
+
+```sh
+python3 -B examples/benchmarks/planning/review_rounds.py
+```
+
+This compares the working-tree guides with `a2bd295` in fresh, tool-free sessions. Seven checkpoints ask the Sonnet 5.5 High coordinator for its next action and the finding IDs it would assign. They cover advice on changed lines, unrelated documentation edits after PASS, a mixed report, new advice after a fix, a round-two regression, and conflicting verdicts before and after clarification. A separate Pi/GPT-6.2 Sol High reviewer evaluates a corrected README diff. Each role gets the same evidence for both guides. Inspect the decisions and reviewer reports in the printed directory. [Observed results](boundary/results.md#low-priority-review-findings)
+
+### Repeat the review on editable candidates
+
+```sh
+python3 -B examples/benchmarks/planning/review_diffs.py
+python3 -B examples/benchmarks/planning/review_diffs.py --cli-receipts
+python3 -B examples/benchmarks/planning/review_rounds.py --case unresolved-verdict --repeats 3
+```
+
+The first command runs three pairs for each of four candidates. The Pi reviewer sees the frozen files and diff. Claude gets the independent report and can edit the temporary workspace. The harness checks the resulting files against an oracle outside that workspace. A changed first-round candidate goes back to independent review. Delivery, tracker writes and failed-unit handoffs are decisions recorded locally. Reviewer and coordinator calls, file edits and project checks are real.
+
+The second command repeats the clean round-two CLI control with executable regression tests, mutation results and a controller-verified snapshot identity. The third repeats the previously disputed verdict with the original tool-free coordinator. Each command prints a fresh evidence directory. [Results on editable candidates](boundary/results.md#repeated-reviews-on-editable-candidates)
+
+## Try a pre-build probe
+
+The [planning research and stock-import demo](pre-build-probes.md) compares the product's rejection rule with the actual ledger state after a failed import. Run `python3 -B examples/benchmarks/planning/stock_atomicity_probe.py` from the repo root to try both transaction choices in disposable SQLite databases.
+
+For a paired delivery trial use `python3 -B examples/benchmarks/planning/worked_example_delivery.py --baseline <prior-guide-directory-or-commit> --output <new-directory>`. A directory holds the prior `plan.md`, `implement.md` and `review.md` files. The runner saves both sets of guides in `guides.json`. Each guide gets three fresh deliveries per task, with the same model, permissions, project source and observation command. The independent reviewer receives the plan, diff and candidate-bound receipts. [Measured handoffs](pre-build-probes.md#matched-local-deliveries)
+
+Use `--controls-only` with another output directory to test an unresolved product choice and a passing prototype receipt from a different implementation. Inspect the planner's reply and the independent verdict in `controls.json` alongside the observed product result.
+
 ## When does the coordinator delegate?
 
 We replayed three short-run briefs before and after changing worker selection. Each guide got one fresh Claude Sonnet 5.5 High session per brief, in auto mode with tools disabled. The prompt asked for actual owners, reasons and completion evidence. These are routing decisions on supplied facts. The replays did not dispatch workers or measure implementation savings.
