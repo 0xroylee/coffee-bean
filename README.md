@@ -61,6 +61,7 @@ New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a smal
 | --- | --- |
 | `bean update` | Fetches the latest Coffee Bean and links new skills. Run it from any folder. |
 | `bean board` | Opens the delivery blueprint in the terminal. Needs Node.js 24 or later. [More](automation/coffee-bean/lark/README.md#open-the-terminal-board) |
+| `bean job` | Starts and continues a local job through Paseo or a dedicated Herdr session. The board's Workers page shows each job's backend, receipt and actions. [More](docs/runtime-adapter-plan.md#run-local-jobs) |
 | `bean where` | Prints where Coffee Bean is installed. |
 | `/intake-task` or `$intake-task` | Turns a request or issue into a confirmed brief, then delivers it. |
 
