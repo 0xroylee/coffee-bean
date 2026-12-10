@@ -26,7 +26,7 @@ The Coffee Bean package requires Node.js 24 or later and Bun 1.4.4 or later. The
 
 ## Run local jobs
 
-Run `skill-mono job --help` for syntax. The bundled CLI requires Node.js 24 or later. Set `COFFEE_WORKER_CONFIG` to your YAML file or use the default path shown below. The local job store uses SQLite in `COFFEE_WORKER_STATE`. Each job pins its checkout, backend, runtime options, worker binding and latest observation. Each operation stores its stable key, unique prompt marker, state and receipt. A transaction serializes request-key lookup and operation allocation. Conditional updates claim launch and send separately before the native calls.
+Run `bean job --help` for syntax. The bundled CLI requires Node.js 24 or later. Set `COFFEE_WORKER_CONFIG` to your YAML file or use the default path shown below. The local job store uses SQLite in `COFFEE_WORKER_STATE`. Each job pins its checkout, backend, runtime options, worker binding and latest observation. Each operation stores its stable key, unique prompt marker, state and receipt. A transaction serializes request-key lookup and operation allocation. Conditional updates claim launch and send separately before the native calls.
 
 ```
 Launch: new → attempted → bound | refused
@@ -119,13 +119,13 @@ Coffee Bean can guarantee at most one submission attempt per effect. The Pi evid
 
 ## Vertical units and entry-point checks
 
-| Unit | Smallest action through `skill-mono job` | Check, and what follows a failure |
+| Unit | Smallest action through `bean job` | Check, and what follows a failure |
 | --- | --- | --- |
 | U0 probes | P1–P5 on disposable panes | Record the observations. A failed Pi receipt or target binding probe holds Herdr writes. Paseo and read-only board work can proceed |
 | U1 Herdr start and status | Start in pane p2, kill the CLI during the call, rerun `status` | One launch and a bound identity. Duplicate-pane and offline cases readable and refused for writes. U3 can proceed either way |
 | U2 Herdr send | Send while working, then while idle, then with the response lost | Prompt counts as in the examples. A completion taken from an earlier turn fails |
 | U3 Paseo local jobs and `lark:` listing | Paseo job B in A's checkout, sends to both | Exact routing. `lark:` writes refused. Existing dispatch, delivery-queue and paseo-delivery tests still pass |
-| U4 Board owner column | `skill-mono board --herdr --snapshot` | Shows owner, actions and observation time. Zero native writes |
+| U4 Board owner column | `bean board --herdr --snapshot` | Shows owner, actions and observation time. Zero native writes |
 
 Group Herdr start and continuation together. Group Paseo local jobs and Board integration together. Confirm PR boundaries against the size and dependencies of the implementation. [Herdr board test](../automation/coffee-bean/test/lark/board-herdr.test.ts) · [Dispatch tests](../automation/coffee-bean/test/dispatch-once.test.ts) · [Queue tests](../automation/coffee-bean/test/lark/delivery-queue.test.ts)
 

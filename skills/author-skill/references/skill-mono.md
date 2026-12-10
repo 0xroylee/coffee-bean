@@ -1,6 +1,6 @@
 # Contributing a bundled skill
 
-Work from the skill-mono checkout. Each installable skill appears at `skills/<name>/SKILL.md`. For a Coffee Bean skill, edit the canonical directory under `automation/coffee-bean/skills/` and expose it through the matching link under `skills/`.
+Work from the Coffee Bean checkout. Each installable skill appears at `skills/<name>/SKILL.md`. For a Coffee Bean skill, edit the canonical directory under `automation/coffee-bean/skills/` and expose it through the matching link under `skills/`.
 
 Use YAML front matter with `name` matching the directory and a `description` that can select the skill on its own. Check the host metadata when the invocation changes. Make the examples use the published name.
 

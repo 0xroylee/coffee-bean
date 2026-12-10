@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 const project = fileURLToPath(new URL('../', import.meta.url));
 
 function fixture(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'skill-mono install '));
+  const dir = mkdtempSync(join(tmpdir(), 'coffee-bean install '));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const upstream = join(dir, 'upstream');
-  const clone = join(dir, 'skill-mono');
+  const clone = join(dir, 'coffee-bean');
   const home = join(dir, 'home');
   const bin = join(home, '.local/bin');
   const tools = join(dir, 'tools');
@@ -30,7 +30,7 @@ function fixture(t) {
     git(upstream, 'add', '.');
     git(upstream, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', message);
   }
-  for (const file of ['install', 'scripts/install-skills.sh', 'scripts/skill-mono']) {
+  for (const file of ['install', 'scripts/install-skills.sh', 'scripts/bean', 'scripts/skill-mono']) {
     const dest = join(upstream, file);
     mkdirSync(dirname(dest), { recursive: true });
     copyFileSync(join(project, file), dest);
@@ -55,7 +55,7 @@ test('installed command updates its own checkout from another repository', t => 
   f.write('skills/two/SKILL.md', 'new');
   f.commit('Add a skill');
   const env = { ...f.env, GIT_DIR: join(caller, '.git'), GIT_WORK_TREE: caller };
-  const update = spawnSync('skill-mono', ['update', 'codex'], { cwd: caller, env, encoding: 'utf8' });
+  const update = spawnSync('bean', ['update', 'codex'], { cwd: caller, env, encoding: 'utf8' });
   assert.equal(update.status, 0, update.error?.message || update.stderr);
   assert.deepEqual(f.git(caller, 'rev-parse', 'HEAD'), callerHead);
   assert.ok(existsSync(join(f.env.CODEX_HOME, 'skills/two/SKILL.md')));
@@ -69,12 +69,12 @@ test('installer explains PATH setup and preserves a foreign command', t => {
   const outsidePath = { ...f.env, PATH: '/usr/bin:/bin' };
   const install = () => spawnSync(join(f.clone, 'install'), [], { env: outsidePath, encoding: 'utf8' });
   assert.match(install().stdout, /export PATH="\$HOME\/\.local\/bin:\$PATH"/);
-  const command = join(f.bin, 'skill-mono');
+  const command = join(f.bin, 'bean');
   rmSync(command);
   writeFileSync(command, 'my command', { mode: 0o755 });
   const conflict = f.run('all', '--backup-existing');
   assert.notEqual(conflict.status, 0);
-  assert.match(conflict.stderr, /skill-mono/);
+  assert.match(conflict.stderr, /bean/);
   assert.equal(readFileSync(command, 'utf8'), 'my command');
 });
 
@@ -96,13 +96,13 @@ test('installed board uses the caller directory for relative paths', t => {
   for (const flags of [[], ['--blueprint', 'custom board.yaml']]) {
     const args = [...flags, '--snapshot'];
     const direct = run(process.execPath, [join(pkg, 'lark/board.mjs'), ...args]);
-    const actual = run('skill-mono', ['board', ...args]);
+    const actual = run('bean', ['board', ...args]);
     assert.equal(direct.status, 0, direct.stderr);
     assert.equal(actual.status, 0, actual.stderr);
     assert.equal(actual.stdout, direct.stdout);
     assert.match(actual.stdout, flags.length ? /Caller blueprint/ : /Blueprint only/);
   }
-  const missing = run('skill-mono', ['board', '--scope', 'missing group', '--thread', 'om_missing']);
+  const missing = run('bean', ['board', '--scope', 'missing group', '--thread', 'om_missing']);
   assert.notEqual(missing.status, 0);
   assert.equal(existsSync(join(caller, 'missing group')), false);
 });
@@ -159,4 +159,15 @@ test('removes the retired skill link owned by this checkout and preserves a fore
   assert.equal(f.run().status, 0);
   assert.equal(lstatSync(codexLink, { throwIfNoEntry: false }), undefined);
   assert.ok(lstatSync(claudeLink).isSymbolicLink());
+});
+
+test('a pre-rename skill-mono link keeps working and update installs bean', t => {
+  const f = fixture(t);
+  mkdirSync(f.bin, { recursive: true });
+  symlinkSync(join(f.clone, 'scripts/skill-mono'), join(f.bin, 'skill-mono'));
+  const update = spawnSync('skill-mono', ['update', 'codex'], { cwd: f.dir, env: f.env, encoding: 'utf8' });
+  assert.equal(update.status, 0, update.stderr);
+  assert.match(update.stderr, /now called bean/);
+  assert.equal(realpathSync(join(f.bin, 'bean')), realpathSync(join(f.clone, 'scripts/bean')));
+  assert.equal(spawnSync('bean', ['where'], { env: f.env, encoding: 'utf8' }).stdout.trim(), realpathSync(f.clone));
 });

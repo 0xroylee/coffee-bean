@@ -1,7 +1,7 @@
 #!/bin/sh
+# Deprecated name kept so installs from before the rename keep working.
+# Run `bean update` once; it installs the `bean` command.
 set -eu
-
-# Resolve the installed link without changing the caller's working directory.
 entry=$0
 while [ -L "$entry" ]; do
     target=$(readlink "$entry")
@@ -10,30 +10,5 @@ while [ -L "$entry" ]; do
         *) entry=$(dirname "$entry")/$target ;;
     esac
 done
-repo=$(CDPATH='' cd "$(dirname "$entry")/.." && pwd -P)
-
-case ${1:-} in
-    update) shift; exec "$repo/install" --update "$@" ;;
-    board)
-        shift
-        if ! command -v node >/dev/null 2>&1; then
-            echo "skill-mono board requires Node.js 24 or later." >&2
-            exit 1
-        fi
-        exec node "$repo/automation/coffee-bean/lark/board.mjs" "$@"
-        ;;
-    job)
-        shift
-        if ! command -v node >/dev/null 2>&1; then
-            echo "skill-mono job requires Node.js 24 or later." >&2
-            exit 1
-        fi
-        exec node "$repo/automation/coffee-bean/workers/job.mjs" "$@"
-        ;;
-    ''|-h|--help)
-        echo "Usage: skill-mono update [codex|claude|all] [--backup-existing]"
-        echo "       skill-mono board [options] (see skill-mono board --help)"
-        echo "       skill-mono job [command] (see skill-mono job --help)"
-        ;;
-    *) echo "Unknown command: $1. Run skill-mono --help." >&2; exit 2 ;;
-esac
+echo "skill-mono is now called bean. This alias will be removed in a later release." >&2
+exec "$(dirname "$entry")/bean" "$@"

@@ -1,9 +1,9 @@
-# Install Roy's Workdesk skills in this project
+# Install Coffee Bean in this project
 
-Set up the current product repository for Codex and Claude Code. Use the installer from `https://github.com/0xroylee/skill-mono.git`.
+Set up the current product repository for Codex and Claude Code. Use the installer from `https://github.com/0xroylee/coffee-bean.git`.
 
 1. Set `PROJECT` to the absolute path from `git rev-parse --show-toplevel` in the product checkout. Record its current Git status so you can distinguish setup changes from existing work. Check that Node, Git and a signed-in Codex CLI are available.
-2. Set `SKILLS_DIR` to a persistent checkout of the skills repo, normally `$HOME/Sites/skill-mono`. For a fresh install, clone the URL above with `--branch main`. To reuse a checkout, verify its origin and fast-forward its clean `main` to `origin/main` after fetching. If that path contains other work, clone into a new persistent directory and use that as `SKILLS_DIR`. The installed skills link back to this checkout.
+2. Set `SKILLS_DIR` to a persistent checkout of the skills repo, normally `$HOME/.coffee-bean`. For a fresh install, clone the URL above with `--branch main`. To reuse a checkout, verify its origin and fast-forward its clean `main` to `origin/main` after fetching. If that path contains other work, clone into a new persistent directory and use that as `SKILLS_DIR`. The installed skills link back to this checkout.
 3. Run the project installer from your shell.
 
    ```sh

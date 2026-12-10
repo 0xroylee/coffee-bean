@@ -7,8 +7,8 @@ A group member mentions Coffee Bean to describe a task. With the intake intervie
 Use Git, Bun 1.4.4 or newer, and Node.js 24 or newer on the computer that will run the bot. If you already have a checkout, start at the `cd` step with its path.
 
 ```sh
-git clone https://github.com/0xroylee/skill-mono.git
-cd skill-mono/automation/coffee-bean
+git clone https://github.com/0xroylee/coffee-bean.git
+cd coffee-bean/automation/coffee-bean
 bun install --frozen-lockfile
 ```
 
@@ -23,7 +23,7 @@ For a Bun-free listener, install its Node dependencies instead: from `automation
 
 ## Open the terminal board
 
-After running the repository installer, open `skill-mono board` from any directory with Node.js 24 or later. It shows the blueprint with no configuration. To inspect saved records, run `skill-mono board --scope /path/to/group` or supply the three environment settings below. Relative paths such as `--blueprint ./workflow.yml` resolve from your current directory.
+After running the repository installer, open `bean board` from any directory with Node.js 24 or later. It shows the blueprint with no configuration. To inspect saved records, run `bean board --scope /path/to/group` or supply the three environment settings below. Relative paths such as `--blueprint ./workflow.yml` resolve from your current directory.
 
 To use Bun with the listener settings file, run this from `automation/coffee-bean` on the listener host.
 
@@ -41,7 +41,7 @@ For the Node installation, run `node --env-file="$HOME/.config/coffee-bean/lark.
 | `4` | **Workers** shows the roles named in the blueprint and the recorded coordinator. With `COFFEE_DELIVERY_STATE`, it also reads the implementer and reviewer IDs from a matching review-ready PR receipt. When the local Paseo agent files are available, it lists titles, IDs, providers and saved statuses for agents in the same checkout and workspace, including earlier attempts. |
 | `5` | **Skills** shows the active allowlist file and the skills each role loads by default. The board rereads the policy on refresh. |
 
-To see which recorded Pi workers have a session open in Herdr, use `skill-mono board --scope "$group_directory" --thread "$root_message_id" --view workers --herdr --snapshot`. Set `COFFEE_DELIVERY_STATE` to the local delivery state directory. The Workers view queries `herdr agent list` when it has an eligible saved role. A pane appears when its checkout and official Pi session path uniquely match the saved Paseo worker. A historical worker that claims the same session file makes the match ambiguous, even when its own record is duplicated. The status describes the open pane. A normal Paseo dispatch can complete without opening a Herdr pane. If the CLI or server is unavailable, the page still shows the saved Paseo records.
+To see which recorded Pi workers have a session open in Herdr, use `bean board --scope "$group_directory" --thread "$root_message_id" --view workers --herdr --snapshot`. Set `COFFEE_DELIVERY_STATE` to the local delivery state directory. The Workers view queries `herdr agent list` when it has an eligible saved role. A pane appears when its checkout and official Pi session path uniquely match the saved Paseo worker. A historical worker that claims the same session file makes the match ambiguous, even when its own record is duplicated. The status describes the open pane. A normal Paseo dispatch can complete without opening a Herdr pane. If the CLI or server is unavailable, the page still shows the saved Paseo records.
 
 The active tab has a cyan background. On the thread list, blue means running, yellow means waiting, red means blocked, and green marks a ready state. The Blueprint marks independent review in magenta. Set `NO_COLOR=1` for monochrome. Piped snapshots are plain text.
 
@@ -66,7 +66,7 @@ The YAML describes the stages and roles shown in the terminal. Recorded workers 
 To inspect a saved replay, pass the group directory containing `receipts.sqlite` and `board/local.db`. An optional Lark root selects a thread. A snapshot prints once and works in a pipe. Set `--view` to `blueprint`, `threads`, `activity`, `workers` or `skills` to start on that tab or print only that view in a snapshot. With `--thread`, the Threads snapshot shows only the selected thread.
 
 ```sh
-skill-mono board --scope "$group_directory" --thread "$root_message_id" --view workers --snapshot
+bean board --scope "$group_directory" --thread "$root_message_id" --view workers --snapshot
 ```
 
 The activity view reads the local message projection shipped with the pinned `@vercel/board`. Its compatibility test writes a thread through the Board SDK and opens the viewer against that same database. [Terminal board checks](../test/lark/board.test.ts)

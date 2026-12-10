@@ -13887,11 +13887,11 @@ function listJobs(larkScope) {
 
 // src/workers/job-main.ts
 var usage = `Usage:
-  skill-mono job start --key KEY --brief FILE [--checkout DIR] [--backend paseo|herdr] [--pane ID]
-  skill-mono job send JOB --key KEY PROMPT
-  skill-mono job status JOB
-  skill-mono job resume JOB
-  skill-mono job list [--checkout DIR] [--scope LARK_GROUP_DIRECTORY]
+  bean job start --key KEY --brief FILE [--checkout DIR] [--backend paseo|herdr] [--pane ID]
+  bean job send JOB --key KEY PROMPT
+  bean job status JOB
+  bean job resume JOB
+  bean job list [--checkout DIR] [--scope LARK_GROUP_DIRECTORY]
 Add --json for structured output.`;
 function display(view) {
   const op = view.operation;

@@ -1,116 +1,141 @@
-# skill-mono
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/social/readme-hero-dark.svg">
+  <img src="brand/social/readme-hero.svg" alt="coffee bean. Requests in. Reviewed pull requests out." width="100%">
+</picture>
 
-<img src="automation/coffee-bean/assets/coffee-bean-logo.png" alt="Coffee Bean mascot" width="220">
+Coffee Bean is an agent factory for Claude Code and Codex. You describe a change in your coding assistant, Lark or a GitHub issue. Bean asks only the questions you need to answer, then plans, builds, tests and reviews the change, and sends you the pull request.
 
-Use Coffee Bean to turn a request into a reviewed pull request. [Start from Lark or your coding assistant](automation/coffee-bean/README.md#start-a-task). To set up the bot, [install and run the Lark listener](automation/coffee-bean/lark/README.md#install-the-listener). To work on the code, [run the development tests](automation/coffee-bean/lark/README.md#develop-and-test-locally).
+```sh
+curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.sh | sh
+```
+
+## What you get
+
+| | |
+| --- | --- |
+| <img src="brand/mascot/poses/automation.svg" width="96" alt=""> | **Automation.** One request goes to one reviewed PR. Start it from Claude Code, Codex, a GitHub issue or a Lark group. A coordinator plans and delegates, workers build and test, and an independent reviewer checks the result before anything is published. |
+| <img src="brand/mascot/poses/blueprint.svg" width="96" alt=""> | **Blueprint.** The delivery path is a blueprint you can read and change. Run `bean board` to see each stage, who owns it and which workers are active. |
+| <img src="brand/mascot/poses/benchmark.svg" width="96" alt=""> | **Benchmarking.** Compare two versions of a skill or workflow on the same cases. Behavior is scored first, then tokens and time. |
+
+## Works with
+
+| | Supported | Planned |
+| --- | --- | --- |
+| **Coding assistants** | Claude Code, Codex | |
+| **Models** | Every Claude model and every Codex model your assistant can run | |
+| **Start work from** | Claude Code, Codex, GitHub issues, Lark | Slack, Linear |
+| **Publish to** | GitHub pull requests | |
+| **Install** | One `curl` command, or `git clone` | `npx coffee-bean` |
+
+By default, a bounded task is coordinated by Sonnet 5.5 High. Work that needs planning with you is coordinated by Opus 5.5 High. [Coordinator selection](automation/coffee-bean/skills/intake-task/references/handoff.md#choose-the-coordinator)
+
+## Your first pull request in three steps
 
 <a id="on-demand-invocation"></a>
 
-## Install on a Paseo host
+**Before you start:** you need Git and a signed-in Claude Code or Codex. To get PRs delivered, you also need a [Paseo](https://paseo.sh) host with your assistant and GitHub signed in.
 
-Use Git on the computer where you run Codex or Claude Code. Start in a directory where you keep projects.
+**1. Install.** Paste the command above into a terminal. It downloads Coffee Bean to `~/.coffee-bean` and gives both assistants the skills. It also adds the `bean` command.
 
-```sh
-git clone https://github.com/0xroylee/skill-mono.git && cd skill-mono && ./install
-```
-
-Already cloned the repo? Run `./install` inside your checkout.
-
-**Update** from any directory after installation.
-
-```sh
-skill-mono update
-```
-
-The installer puts the `skill-mono` command in `~/.local/bin` and links skills and worker profiles for both apps. If your shell cannot find the command, run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile. From the original checkout, `./install --update` also works. Keep the folder in place. Updates fast-forward the current branch and link new entries. If your older checkout has no `./install` yet, run `git pull --ff-only && ./install` once.
-
-- To install for one app, use `./install codex` or `./install claude`. Use the same name when updating, for example `skill-mono update codex`.
-- The installer reports conflicts and keeps your existing copies. To back them up and install the repo versions, run `./install all --backup-existing`.
-
-Open a new chat in your product repo and type `$intake-task` in Codex or `/intake-task` in Claude Code. To run a delivery, use a configured Paseo host with signed-in providers and GitHub access. [Start your first task](automation/coffee-bean/README.md#start-a-task)
-
-To open the delivery blueprint from any directory, run `skill-mono board` with Node.js 24 or later. To inspect saved work, pass `--scope` with the local group directory. Add `--view workers --snapshot` to print the selected thread and its workers. With Herdr, add `--herdr` to see which recorded Pi sessions are open there. [Terminal board](automation/coffee-bean/lark/README.md#open-the-terminal-board)
-
-Use `skill-mono job` to start and continue a local job through Paseo or a dedicated Herdr session. The Workers board shows which backend owns each job, its latest receipt and available actions. [Run local jobs](docs/runtime-adapter-plan.md#run-local-jobs)
-
-### Set up a product project
-
-For CodeGraph and a project feature map, follow the [Workdesk installation prompt](https://github.com/0xroylee/skill-mono/blob/main/docs/install-workdesk.md). It runs the [project setup script](scripts/setup-project.mjs) from the product checkout and verifies the resulting map.
-
-## Default delivery path
-
-New to Coffee Bean? Follow the [delivery handbook](docs/delivery-handbook.md) to take a small issue through your first PR.
-
-**Create or find the issue → clarify the brief → confirm → run Paseo → implement → test → review → open the PR.**
-
-**Review priorities.** P0 is critical, P1 major, P2 moderate and P3 minor. At any priority, a finding blocks delivery only when evidence shows a violation of an agreed requirement, supported behavior or repository rule. P2 and P3 findings are advisory by default. Once the checks pass and the reviewer gives `PASS`, deliver the reviewed version. [P0–P3 examples in the handbook](docs/delivery-handbook.md#read-review-priorities) · [Review verdict rules](skills/run-paseo-workflow/references/review.md#decide-and-act)
-
-### 1. Start from an idea or an issue
-
-Open a new **Codex chat** in the repo where the change belongs. Pick one prompt. In Claude Code, use `/intake-task` in place of `$intake-task`.
-
-**New idea** — replace the refund example with your task.
+**2. Ask.** Open Claude Code or Codex in the project you want to change and describe the change.
 
 ```text
-$intake-task Create a GitHub issue in this repo for refunding orders cancelled before shipment. Ask up to three independent questions at once, then show me the brief for confirmation.
+/intake-task Add a "Cancel order" button that refunds orders cancelled before shipment.
 ```
 
-**Existing issue** — paste its URL.
+In Codex, type `$intake-task` instead of `/intake-task`. You can also paste a GitHub issue URL in place of the description.
+
+**3. Confirm.** Bean checks the code, asks about the decisions only you can make, and shows a brief. When the brief is right, reply:
 
 ```text
-$intake-task Intake <issue URL>. Check the repo, ask me about open decisions, and show me the brief for confirmation.
+I confirm this brief. Implement it, run the checks and get an independent review. After it passes, open the PR and send me its URL.
 ```
 
-### 2. Confirm what should ship
+Bean replies with the PR link. Merging and deploying stay your call. Each needs its own approval.
 
-Intake checks the issue and code first. It asks you about decisions that change the outcome, such as whether a refund includes shipping. Check the scope, acceptance criteria and delivery permissions in the brief. Use the following reply in the same chat when you are ready to approve PR delivery.
+New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a small issue through to its first PR.
 
-```text
-I confirm this brief. Implement it, run the checks and get an independent review. After it passes, commit and push to the task branch, open the PR and send me its verified URL.
-```
+## Everyday commands
 
-Intake hands the confirmed brief to `run-paseo-workflow` once. A bounded task uses Sonnet 5.5 High as coordinator. Ask to plan together, or bring work with dependent milestones or an unresolved design choice, and Opus 5.5 High plans with you and coordinates delivery in the same session. The coordinator can plan, implement and test directly, or delegate a bounded task when another worker adds value. An independent reviewer checks the candidate before publication. Merge and deployment each require separate authorization. [Coordinator selection](skills/intake-task/references/handoff.md#choose-the-coordinator)
+| Command | What it does |
+| --- | --- |
+| `bean update` | Fetches the latest Coffee Bean and links new skills. Run it from any folder. |
+| `bean board` | Opens the delivery blueprint in the terminal. Needs Node.js 24 or later. [More](automation/coffee-bean/lark/README.md#open-the-terminal-board) |
+| `bean job` | Starts and continues a local job through Paseo or a dedicated Herdr session. The board's Workers page shows each job's backend, receipt and actions. [More](docs/runtime-adapter-plan.md#run-local-jobs) |
+| `bean where` | Prints where Coffee Bean is installed. |
+| `/intake-task` or `$intake-task` | Turns a request or issue into a confirmed brief, then delivers it. |
 
-For **local delivery**, confirm with `I confirm this brief. Implement, test and review locally. Deliver the reviewed diff.` For **intake only**, include `intake-only` in your first message. You can also request **design only** for a plan or **review only** for findings and a verdict. [Delivery routes](automation/coffee-bean/README.md#start-a-task)
-
-## Create or improve a skill
-
-Every new or revised bundled skill follows the [authoring guideline](skills/author-skill/SKILL.md). In Codex, try `$author-skill Improve intake-task so a status question stays in chat.` In Claude Code use `/author-skill`. Check the intended request alongside one that should take a different route.
-
-## Label a pull request
-
-Run `$label-pr-by-area Label <PR URL> by affected modules and features` in Codex, or `/label-pr-by-area` in Claude Code. Use “suggest labels” for a read-only preview. The [labeling guide](skills/label-pr-by-area/SKILL.md) traces labels to the diff and preserves existing labels.
+<a id="install-on-a-paseo-host"></a>
 
 <details>
-<summary>Benchmark examples, run records and other skills</summary>
+<summary><b>Install options and troubleshooting</b></summary>
 
-### Review a skill
+- **Only one assistant:** `curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.sh | sh -s -- codex`, or use `claude` in place of `codex`. Use the same name when updating: `bean update codex`.
+- **Install somewhere else:** set `COFFEE_BEAN_HOME=/path/to/folder` before `sh`.
+- **From a clone:** `git clone https://github.com/0xroylee/coffee-bean.git && cd coffee-bean && ./install`. Keep the folder in place, because the skills link back to it.
+- **`bean: command not found`:** run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile (`~/.zshrc` or `~/.bashrc`).
+- **"Conflict, existing entry preserved":** you already have a skill or worker with the same name. Run `bean update all --backup-existing` to back up yours and use Coffee Bean's.
+- **Upgrading from `skill-mono`:** your old `skill-mono` command still works and points to `bean`. Run `skill-mono update` once to install `bean`.
 
-In Codex, run `$review-skill Review skills/intake-task for how it handles dependent questions.` In Claude Code use `/review-skill`. The [review guide](skills/review-skill/SKILL.md) separates confirmed problems from cases that still need a test.
+</details>
 
-### Try a workflow comparison
+## Start from Lark or a GitHub issue
 
-Use the [planning benchmark examples](examples/benchmarks/planning/README.md) to compare two skill revisions on a price editor, an inventory CLI, or a one-link README fix. Each run saves the plans for scoring against the same case.
+- **Lark:** mention Coffee Bean in a group and describe the task. The bot asks its questions in the thread, files the issue and posts the PR link there. [Set up the Lark listener](automation/coffee-bean/lark/README.md#install-the-listener)
+- **GitHub issue:** paste the issue URL after `/intake-task`. [Start a task](automation/coffee-bean/README.md#start-a-task)
 
-Open `skill-mono` in Codex and paste this prompt. In Claude Code, use `/run-paseo-workflow`.
+<a id="default-delivery-path"></a>
+
+## How a delivery runs
+
+**Request or issue → clarify the brief → you confirm → plan → build → test → independent review → PR.**
+
+- A reviewer finding blocks delivery only when there is evidence of a broken requirement, behavior or repository rule. Priorities run from P0, critical, to P3, minor. P2 and P3 findings are advisory by default. [Review priorities](docs/delivery-handbook.md#read-review-priorities) · [Verdict rules](skills/run-paseo-workflow/references/review.md#decide-and-act)
+- Other routes: include `intake-only` to stop at the brief. For **local delivery**, confirm with `Implement, test and review locally. Deliver the reviewed diff.` You can also ask for **design only** or **review only**. [Delivery routes](automation/coffee-bean/README.md#start-a-task)
+- Run records live under `~/.local/state/paseo-plan-build-review/` on the Paseo host. To trace a worker, run `paseo agent logs <agent-id>`. [Launch and verification guide](skills/run-paseo-workflow/references/launch-gate.md)
+
+<a id="set-up-a-product-project"></a>
+
+## Set up a product project
+
+For CodeGraph and a product feature map, paste the [project setup prompt](docs/install-workdesk.md) into your assistant from the product checkout. It runs the [setup script](scripts/setup-project.mjs) and checks the resulting map.
+
+## Build on Coffee Bean
+
+<a id="create-or-improve-a-skill"></a>
+
+**Create or improve a skill.** Every bundled skill follows the [authoring guide](skills/author-skill/SKILL.md). Try `/author-skill Improve intake-task so a status question stays in chat.` Check one request that should trigger the skill and one that should take a different route.
+
+<a id="review-a-skill"></a>
+
+**Review a skill.** `/review-skill Review skills/intake-task for how it handles dependent questions.` The [review guide](skills/review-skill/SKILL.md) separates confirmed problems from cases that still need a test.
+
+<a id="label-a-pull-request"></a>
+
+**Label a pull request.** `/label-pr-by-area Label <PR URL> by affected modules and features`. Say "suggest labels" for a read-only preview. [Labeling guide](skills/label-pr-by-area/SKILL.md)
+
+<a id="try-a-workflow-comparison"></a>
+
+<details>
+<summary><b>Benchmark two versions of a skill</b></summary>
+
+The [planning benchmark examples](examples/benchmarks/planning/README.md) compare two skill revisions on a price editor, an inventory CLI and a one-link README fix. Open this repo in your assistant and paste:
 
 ```text
-$run-paseo-workflow Compare intake-task at 0072a2e and 9b66c00 with a mock tracker and dispatcher.
+/run-paseo-workflow Compare intake-task at 0072a2e and 9b66c00 with a mock tracker and dispatcher.
 Test a confirmed README fix, an undecided refund policy and a repeated confirmation after a lost dispatch receipt.
 Run each case three times per version in fresh sessions. Alternate A/B order and fix the model, effort, tools and case inputs.
 Record questions, dispatches, original-run recovery, input/output tokens, cache reads and elapsed time. Score behavior first. Compare costs only for pairs that both passed.
 ```
 
-Use a disposable repo to exercise the local route with real workers.
+To exercise local delivery with real workers in a throwaway repo:
 
 ```text
-$run-paseo-workflow Verify local delivery end to end in a disposable repo with a failing README check and a confirmed synthetic issue. Run plan, build, test and independent review. Save the original failure, passing checks, reviewed diff, verdict and any operator approvals.
+/run-paseo-workflow Verify local delivery end to end in a disposable repo with a failing README check and a confirmed synthetic issue. Run plan, build, test and independent review. Save the original failure, passing checks, reviewed diff, verdict and any operator approvals.
 ```
 
-### Trace a run
-
-Run records live under `~/.local/state/paseo-plan-build-review/` on the Paseo host. Find your task's `run-record.md`, copy the relevant agent ID and run `paseo agent logs <agent-id>`. [Launch and verification guide](skills/run-paseo-workflow/references/launch-gate.md)
-
-For feature maps, repo setup, automation design, UI review and known bugs, see the [skill and feature map](docs/feature-map.md). For benchmark scoring, see the [comparison procedure](skills/run-paseo-workflow/references/compare-runs.md).
+Scoring rules are in the [comparison procedure](skills/run-paseo-workflow/references/compare-runs.md).
 
 </details>
+
+For every skill, entry point and check, see the [feature map](docs/feature-map.md). Bean's look, logo and colours are in the [brand kit](brand/README.md).

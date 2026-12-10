@@ -40,10 +40,10 @@ Follow the [delivery handbook](../../docs/delivery-handbook.md) for the workflow
 
 | Path | Coverage |
 | --- | --- |
-| Lark request to reviewed PR | In the Lark desktop app, repeating the filing confirmation returned the same [issue #40](https://github.com/0xroylee/skill-mono/issues/40). The requester sent **開始實作**. After one host recovery, the original run posted the independently reviewed [PR #41](https://github.com/0xroylee/skill-mono/pull/41) in the same thread. The [run report](https://github.com/0xroylee/skill-mono/pull/36) records the interruption and recovery. |
-| Issue to PR | A supervised live run went from [issue #17](https://github.com/0xroylee/skill-mono/issues/17) to [PR #21](https://github.com/0xroylee/skill-mono/pull/21). The PR contained the exact version the reviewer passed. The controller handled permissions, the commit, push and PR. |
+| Lark request to reviewed PR | In the Lark desktop app, repeating the filing confirmation returned the same [issue #40](https://github.com/0xroylee/coffee-bean/issues/40). The requester sent **開始實作**. After one host recovery, the original run posted the independently reviewed [PR #41](https://github.com/0xroylee/coffee-bean/pull/41) in the same thread. The [run report](https://github.com/0xroylee/coffee-bean/pull/36) records the interruption and recovery. |
+| Issue to PR | A supervised live run went from [issue #17](https://github.com/0xroylee/coffee-bean/issues/17) to [PR #21](https://github.com/0xroylee/coffee-bean/pull/21). The PR contained the exact version the reviewer passed. The controller handled permissions, the commit, push and PR. |
 | Lost reply | Separate live Paseo tests recovered the original run after a lost launch reply and confirmed the original assignment after a lost send reply. Concurrent confirmations and missing evidence also have [automated tests with a simulated dispatcher](test/dispatch-once.test.ts). |
-| Fix and review again | [PR #41's review record](https://github.com/0xroylee/skill-mono/pull/41) shows that the first review found two problems. One correction fixed both and the second review passed. A live run that ends with a blocker in round 2 and opens a sub-issue remains unverified. |
+| Fix and review again | [PR #41's review record](https://github.com/0xroylee/coffee-bean/pull/41) shows that the first review found two problems. One correction fixed both and the second review passed. A live run that ends with a blocker in round 2 and opens a sub-issue remains unverified. |
 
 The [benchmark](bench/initial-delivery.mjs) measures local handoff and retry time. A fully unattended issue-to-PR run is still unverified.
 

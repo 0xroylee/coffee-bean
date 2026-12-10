@@ -31,7 +31,7 @@ function excludeIndex(project) {
 }
 
 function updateMap(project) {
-  const scratch = mkdtempSync(join(tmpdir(), 'skill-mono-map-'));
+  const scratch = mkdtempSync(join(tmpdir(), 'coffee-bean-map-'));
   try {
     const schema = join(scratch, 'schema.json');
     const receipt = join(scratch, 'receipt.json');
