@@ -169,6 +169,8 @@ After the issue link and the bot's invitation appear, the original requester can
 
 For an existing issue, mention Coffee Bean in a new group message and send **釐清 #123** or **開始實作 #123**. You can use the full GitHub issue URL in place of `#123`. Reply **確認需求** to save the brief for later, or reply **開始實作** after reviewing the latest brief to start the run. If the issue closes, kickoff stops. If the title or body changes, the bot asks you to check an updated brief.
 
+A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning. By default, short runs use Sonnet 5.5 and long runs use Opus 5.5 as coordinator.
+
 ## Check progress and reports
 
 Mention Coffee Bean with any of these commands in the configured group.
@@ -259,28 +261,4 @@ To stop it for this login, run `launchctl bootout "gui/$(id -u)/dev.coffeebean.l
 
 ## Develop and test locally
 
-Work in a separate checkout when a listener is running. From the repo root, install the package and run its checks.
-
-```sh
-cd automation/coffee-bean
-bun install --frozen-lockfile
-bun run lint
-bun run typecheck
-bun run build
-bun test
-bun run check:bundles
-bun run parity
-bun run bench
-```
-
-`bun run lint` runs Oxlint on the TypeScript source, scripts, and tests. To lint one file, run `bun run lint src/lark/bridge.ts`. To check its formatting with Biome, run `bun run format src/lark/bridge.ts`. Add `--write` to apply the formatting.
-
-A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning. By default, short runs use Sonnet 5.5 and long runs use Opus 5.5 as coordinator.
-
-The tests simulate Lark, GitHub, and Paseo using temporary files. No bot credentials are needed. For a change to the conversation, start with [intake](../src/lark/intake.ts). For retries or PR notifications, start with the [delivery queue](../src/lark/delivery-queue.ts). The [Paseo worker](../src/lark/paseo-delivery.ts) starts or resumes an implementation run. Edit the TypeScript sources and run `bun run build` to generate the Node entry points in your checkout. The parity command runs those bundles with Node and removes Bun from the child PATH.
-
-For changes to the shared workflow, run the wider suite from the repo root.
-
-```sh
-node --test tests/*.test.mjs
-```
+Developer commands, checks and code pointers are in the [automation guide](../AGENTS.md).
