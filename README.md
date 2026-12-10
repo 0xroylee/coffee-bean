@@ -73,6 +73,7 @@ New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a smal
 - **Only one assistant:** `curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.sh | sh -s -- codex`, or use `claude` in place of `codex`. Use the same name when updating: `bean update codex`.
 - **Install somewhere else:** set `COFFEE_BEAN_HOME=/path/to/folder` before `sh`.
 - **Install from a release:** download `coffee-bean-node.tar.gz` from [Releases](https://github.com/0xroylee/coffee-bean/releases), extract it into a permanent directory, and run `./install` in that directory. The prebuilt commands run with Node.js 24 or later. To upgrade, put the new archive at the same installation path and run `./install` again.
+- **Publish a release:** push a version tag such as `v1.2.3` on a commit on `main`. GitHub Actions builds and checks the Node package, then creates the Release with the archive attached.
 - **Build a source checkout:** run `./install` to build and link the commands. The installer uses your installed Bun or runs the pinned Bun version through npm for the build.
 - **From a clone:** `git clone https://github.com/0xroylee/coffee-bean.git && cd coffee-bean && ./install`. Keep the folder in place, because the skills link back to it.
 - **`bean: command not found`:** run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile (`~/.zshrc` or `~/.bashrc`).
