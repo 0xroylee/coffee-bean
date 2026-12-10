@@ -39,6 +39,8 @@ New to Coffee Bean? Follow the [delivery handbook](docs/delivery-handbook.md) to
 
 **Create or find the issue → clarify the brief → confirm → run Paseo → implement → test → review → open the PR.**
 
+**Review priorities.** P0 is critical, P1 major, P2 moderate and P3 minor. At any priority, a finding blocks delivery only when evidence shows a violation of an agreed requirement, supported behavior or repository rule. P2 and P3 findings are advisory by default. Once the checks pass and the reviewer gives `PASS`, deliver the reviewed version. [P0–P3 examples in the handbook](docs/delivery-handbook.md#read-review-priorities) · [Review verdict rules](skills/run-paseo-workflow/references/review.md#decide-and-act)
+
 ### 1. Start from an idea or an issue
 
 Open a new **Codex chat** in the repo where the change belongs. Pick one prompt. In Claude Code, use `/intake-task` in place of `$intake-task`.
