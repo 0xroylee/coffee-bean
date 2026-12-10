@@ -28,7 +28,7 @@ link_entry() {
             echo "Linked: $dest"
         elif [ "$backup_existing" = --backup-existing ]; then
             if [ -z "$backup_dir" ]; then
-                backup_dir=$(mktemp -d "$dest_root/skill-mono-backup.XXXXXXXX")
+                backup_dir=$(mktemp -d "$dest_root/coffee-bean-backup.XXXXXXXX")
                 mkdir -p "$backup_dir/skills" "$backup_dir/agents"
             fi
             saved="$backup_dir/${dest#"$dest_root"/}"
@@ -75,11 +75,11 @@ for host in codex claude; do
 done
 
 bin_dir=$HOME/.local/bin
-launcher=$bin_dir/skill-mono
-source_launcher=$repo/scripts/skill-mono
-existing=$(command -v skill-mono || :)
+launcher=$bin_dir/bean
+source_launcher=$repo/scripts/bean
+existing=$(command -v bean || :)
 if [ -n "$existing" ] && [ ! "$existing" -ef "$source_launcher" ]; then
-    echo "Conflict, existing skill-mono command preserved: $existing" >&2
+    echo "Conflict, existing bean command preserved: $existing" >&2
     conflicts=1
 elif [ -e "$launcher" ] || [ -L "$launcher" ]; then
     if [ ! "$launcher" -ef "$source_launcher" ]; then
@@ -91,7 +91,13 @@ else
     ln -s "$source_launcher" "$launcher"
     echo "Installed: $launcher"
 fi
-if [ "$launcher" -ef "$source_launcher" ] && ! command -v skill-mono >/dev/null 2>&1; then
-    echo 'To use skill-mono in this shell, run: export PATH="$HOME/.local/bin:$PATH"'
+# Point a pre-rename skill-mono link at the deprecation shim's new target.
+legacy=$bin_dir/skill-mono
+if [ -L "$legacy" ] && [ ! -e "$legacy" ] && [ "$(readlink "$legacy")" = "$repo/scripts/skill-mono" ]; then
+    rm "$legacy"
+    echo "Removed stale launcher: $legacy"
+fi
+if [ "$launcher" -ef "$source_launcher" ] && ! command -v bean >/dev/null 2>&1; then
+    echo 'To use bean in this shell, run: export PATH="$HOME/.local/bin:$PATH"'
 fi
 exit "$conflicts"

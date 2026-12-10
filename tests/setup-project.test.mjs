@@ -58,9 +58,9 @@ test('adopts conflicting copies only with a backup and reuses the existing map a
   assert.equal(first.status, 0, first.stderr);
   const second = run('--backup-existing');
   assert.equal(second.status, 0, second.stderr);
-  assert.equal(realpathSync(join(env.HOME, '.local/bin/skill-mono')), realpathSync(join(repo, 'scripts/skill-mono')));
+  assert.equal(realpathSync(join(env.HOME, '.local/bin/bean')), realpathSync(join(repo, 'scripts/bean')));
   assert.equal(realpathSync(customized), realpathSync(join(repo, 'skills/init-agents')));
-  const backups = readdirSync(env.CODEX_HOME).filter(name => name.startsWith('skill-mono-backup.'));
+  const backups = readdirSync(env.CODEX_HOME).filter(name => name.startsWith('coffee-bean-backup.'));
   assert.equal(backups.length, 1);
   assert.equal(readFileSync(join(env.CODEX_HOME, backups[0], 'skills/init-agents/SKILL.md'), 'utf8'), 'my local changes');
   assert.equal(readFileSync(join(project, 'index-runs'), 'utf8'), 'init\nsync\n');
