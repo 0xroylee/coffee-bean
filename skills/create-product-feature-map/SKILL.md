@@ -18,7 +18,7 @@ Group by user journey when helpful. Give each feature a stable, readable ID such
 
 For example, a player can give up from the game toolbar and reach the result screen. Link the actual toolbar handler and the check for that transition. Add a related ID only when you can explain the relationship, such as “shares the toolbar” or “opens the result screen.” Validate relative links from the map and verify that symbols or commands exist. Distinguish source inspection from a passing test.
 
-Start at user-reachable routes, commands or workflows. Trace each action to its implementation and evidence. Use the repo's CodeGraph index for relationships when available. Open more files for a named uncertainty. Keep roadmap items separate and label gaps, flags and partial coverage. Split a large map by journey behind a short index.
+Start at user-reachable routes, commands or workflows. Trace each action to its implementation and evidence. Trace relationships with `rg` and direct reads. Open more files for a named uncertainty. Keep roadmap items separate and label gaps, flags and partial coverage. Split a large map by journey behind a short index.
 
 ## Review and sync
 

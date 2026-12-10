@@ -26,16 +26,17 @@ function fixture(t) {
     chmodSync(target, 0o755);
   }
   stub('codegraph', `
-    const fs = require('node:fs');
-    const cmd = process.argv[2];
-    if (cmd === 'status') console.log(JSON.stringify({initialized: fs.existsSync('.codegraph'),
-      fileCount: 0, lastIndexed: null, indexPath: '.codegraph', index: {state: 'complete'}}));
-    if (cmd === 'init') { fs.mkdirSync('.codegraph'); fs.writeFileSync('.codegraph/.gitignore', '*\\n!.gitignore\\n'); }
-    if (cmd === 'init' || cmd === 'sync') fs.appendFileSync('index-runs', cmd + '\\n');
+    require('node:fs').appendFileSync(${JSON.stringify(join(root, 'codegraph-calls'))}, process.argv.slice(2).join(' ') + '\\n');
+    process.exit(1);
   `);
   stub('codex', `
     const fs = require('node:fs');
     if (process.argv[2] !== 'exec') process.exit(0);
+    if (process.argv.at(-1).includes('init-agents/SKILL.md')) {
+      fs.appendFileSync(${JSON.stringify(join(root, 'guide-calls'))}, 'call\\n');
+      if (!process.env.MISSING_GUIDE && !fs.existsSync('AGENTS.md')) fs.writeFileSync('AGENTS.md', '# Guide\\n');
+      process.exit(0);
+    }
     const map = fs.existsSync('FEATURES.md') ? 'FEATURES.md' : 'docs/feature-map.md';
     if (!process.env.MISSING_MAP && !fs.existsSync(map)) {
       fs.mkdirSync('docs', {recursive: true}); fs.writeFileSync(map, '# Product features\\n');
@@ -43,11 +44,12 @@ function fixture(t) {
     fs.writeFileSync(process.argv[process.argv.indexOf('--output-last-message')+1], JSON.stringify({map_path: map}));
   `);
   const run = (...args) => spawnSync(process.execPath, [setup, ...args, project], {env, encoding: 'utf8', cwd: root});
-  return {env, project, run};
+  return {env, project, run, calls: join(root, 'codegraph-calls'), guideCalls: join(root, 'guide-calls')};
 }
 
-test('adopts conflicting copies only with a backup and reuses the existing map and index', t => {
-  const {env, project, run} = fixture(t);
+test('adopts conflicting copies only with a backup and reuses the existing map without CodeGraph', t => {
+  const {env, project, run, calls, guideCalls} = fixture(t);
+  writeFileSync(join(project, 'AGENTS.md'), 'Existing guide');
   const customized = join(env.CODEX_HOME, 'skills/init-agents');
   mkdirSync(customized, {recursive: true});
   writeFileSync(join(customized, 'SKILL.md'), 'my local changes');
@@ -63,10 +65,30 @@ test('adopts conflicting copies only with a backup and reuses the existing map a
   const backups = readdirSync(env.CODEX_HOME).filter(name => name.startsWith('coffee-bean-backup.'));
   assert.equal(backups.length, 1);
   assert.equal(readFileSync(join(env.CODEX_HOME, backups[0], 'skills/init-agents/SKILL.md'), 'utf8'), 'my local changes');
-  assert.equal(readFileSync(join(project, 'index-runs'), 'utf8'), 'init\nsync\n');
-  assert.equal(readFileSync(join(project, '.git/info/exclude'), 'utf8').split('/.codegraph/').length, 2);
+  assert.equal(existsSync(calls), false, 'setup must not invoke codegraph');
+  assert.equal(existsSync(join(project, '.codegraph')), false);
   assert.equal(readFileSync(join(project, 'FEATURES.md'), 'utf8'), 'Existing canonical map');
   assert.equal(existsSync(join(project, 'docs/feature-map.md')), false);
+  assert.match(first.stdout, /AGENTS\.md found\. Ask for init-agents to enhance it\./);
+  assert.equal(existsSync(guideCalls), false, 'setup must not run init-agents without a yes');
+  assert.equal(readFileSync(join(project, 'AGENTS.md'), 'utf8'), 'Existing guide');
+});
+
+test('only creates AGENTS.md on request and fails if init-agents leaves none', t => {
+  const {env, project, run, guideCalls} = fixture(t);
+  const plain = run();
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stdout, /no AGENTS\.md yet\. Ask for init-agents to create it\./);
+  assert.equal(existsSync(join(project, 'AGENTS.md')), false);
+  assert.equal(existsSync(guideCalls), false);
+  env.MISSING_GUIDE = '1';
+  assert.notEqual(run('--init-agents').status, 0);
+  delete env.MISSING_GUIDE;
+  const created = run('--init-agents');
+  assert.equal(created.status, 0, created.stderr);
+  assert.equal(readFileSync(guideCalls, 'utf8').split('\n').filter(Boolean).length, 2);
+  assert.ok(existsSync(join(project, 'AGENTS.md')));
+  assert.match(created.stdout, /Instruction files: .*AGENTS\.md/);
 });
 
 test('fails if the map step returns a missing file and a retry can finish setup', t => {
