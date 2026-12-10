@@ -3,11 +3,21 @@
   <img src="brand/social/readme-hero.svg" alt="coffee bean. Requests in. Reviewed pull requests out." width="100%">
 </picture>
 
-Coffee Bean is an agent factory for Claude Code, Codex, and Pi. You describe a change in your coding assistant, Lark or a GitHub issue. Bean asks only the questions you need to answer, then plans, builds, tests and reviews the change, and sends you the pull request.
+Coffee Bean turns your existing agent tools into a software factory where blueprints define the production line and workers build, test, and refine each change.
+
+You describe a change in your coding assistant, Lark or a GitHub issue. Bean asks only the questions you need to answer, then plans, builds, tests and reviews the change, and sends you the pull request.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.sh | sh
 ```
+
+## Inside the software factory
+
+Imagine a shop owner asks, “Can customers cancel an order before it ships?” The button is the easy part. A customer might tap it twice. A warehouse worker might mark the order as shipped while the customer still has the page open. The shop owner decides what should happen in those moments. Those decisions give the team something concrete to build and test.
+
+The blueprint shows how that request moves through the factory. A worker builds the cancellation flow and tests the refund. Suppose an independent reviewer finds that two taps can issue two refunds. The work goes back with a specific case to fix. The reviewer can then check the correction against the shop owner’s rule. On the Board, the team can see where the work is, who owns it, and what has to happen before the change can ship.
+
+Our vision is for teams to own their production line and keep improving it. The next time the shop asks for a change to payments, the team can make duplicate requests a standard check in its blueprint. That lesson stays with the team even when it changes models or workers. Coffee Bean supplies the blueprint and the Board. Herdr and Paseo can run local jobs today, and Orca is a planned integration.
 
 ## What you get
 
