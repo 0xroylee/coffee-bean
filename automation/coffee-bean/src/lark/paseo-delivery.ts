@@ -248,6 +248,29 @@ function claudeEvidence(runId: string, token: string, model: string, effort: str
   )
     throw new Error("Coordinator effective route is unverified");
 }
+type RoleSettings = { model?: string; effort?: string };
+// The worker route a job expects for its builder or reviewer. Without a pinned review
+// harness, only an explicit route or model hint identifies the reviewer.
+function expectedRole(settings: any, role: "review" | "build", reviewPin?: string) {
+  const override = settings.models[role];
+  const usePinnedRoute =
+    settings.preset !== "mixed" || override?.harness || override?.provider || override?.model;
+  const configured = usePinnedRoute
+    ? (role === "review" ? settings.routes?.review : settings.routes?.build)
+    : undefined;
+  const roleSettings: RoleSettings = configured
+    ? { model: paseoModel(configured), effort: configured.effort }
+    : (settings.models[role] ?? {});
+  const reviewHarness =
+    role === "review"
+      ? (reviewPin ??
+        settings.routes?.review.harness ??
+        (roleSettings.model?.includes("/") ? "pi" : undefined) ??
+        (roleSettings.model?.startsWith("claude-") ? "claude" : undefined))
+      : undefined;
+  return { roleSettings, harness: configured?.harness ?? reviewHarness };
+}
+
 export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase }: Config) {
   if (
     !/^[a-z\d][a-z\d-]*\/[a-z\d_.-]+$/i.test(repo) ||
@@ -389,6 +412,14 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
           requiredChecks: ["confirmed-acceptance"],
         }).pipe(Effect.mapError((error) => failure(error.cause)));
         const settingsFile = join(dir, "settings.json");
+        // Pin the reviewer harness for new jobs only. A job started before review routing
+        // has settings.json without this file and keeps the reviewer it was launched with.
+        const reviewRouteFile = join(dir, "review-route.json");
+        if (!existsSync(settingsFile)) {
+          const harness =
+            expectedRole(settings, "review").harness ?? presetRoutes("mixed", {}).review.harness;
+          yield* once(reviewRouteFile, JSON.stringify({ harness }) + "\n");
+        }
         yield* once(settingsFile, JSON.stringify(settings) + "\n");
         const requiredFile = join(dir, "required-checks.json");
         if (existsSync(requiredFile)) {
@@ -766,22 +797,14 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
           const actor = response.agent ?? response;
           const title = actor.Name ?? actor.name ?? actor.title ?? "";
           const actualId = actor.Id ?? actor.id ?? actor.agentId;
-          const override = settings.models[role];
-          const usePinnedRoute =
-            settings.preset !== "mixed" || override?.harness || override?.provider || override?.model;
-          const configured = usePinnedRoute
-            ? (role === "review" ? settings.routes?.review : settings.routes?.build)
+          const reviewPin = existsSync(reviewRouteFile)
+            ? (parse(reviewRouteFile).harness as string)
             : undefined;
-          const roleSettings = configured
-            ? { model: paseoModel(configured), effort: configured.effort }
-            : settings.models[role] ?? {};
-          const reviewHarness = role === "review"
-            ? (settings.routes?.review.harness ??
-              (roleSettings.model?.includes("/") ? "pi" : undefined) ??
-              (roleSettings.model?.startsWith("claude-") ? "claude" : undefined) ??
-              presetRoutes("mixed", {}).review.harness)
-            : undefined;
-          const harness = configured?.harness ?? reviewHarness;
+          const { roleSettings, harness } = expectedRole(
+            settings,
+            role as "review" | "build",
+            reviewPin,
+          );
           if (
             actualId !== id ||
             resolve(actor.Cwd ?? actor.cwd ?? "") !== checkout ||

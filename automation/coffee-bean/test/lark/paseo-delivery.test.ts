@@ -261,6 +261,9 @@ let out;\nif(process.env.LARK_SECRET) throw Error('secret leaked');\nif(name==='
       runId,
       prUrl: "https://github.com/owner/repo/pull/12",
     });
+    assert.deepEqual(JSON.parse(readFileSync(join(jobDir, "review-route.json"), "utf8")), {
+      harness: legacyPi ? "pi" : "codex",
+    });
     const wrongProvider = join(home, "wrong-provider");
     writeFileSync(wrongProvider, "x");
     assert.equal((await d.advance(job)).state, "blocked");
