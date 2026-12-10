@@ -7,7 +7,8 @@ import { groupDirectory } from "./state-paths.ts";
 import { boardFrame, clean, pages, readBoardPolicy, snapshot } from "./board-layout.ts";
 
 const usage = [
-  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--snapshot]",
+  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--view NAME] [--snapshot]",
+  "Views: " + pages.join(", ").toLowerCase() + ". A snapshot with --view prints only that page.",
   "With no scope, use COFFEE_LARK_STATE, LARK_APP_ID and COFFEE_LARK_CHAT_ID.",
   "With no settings, display the workflow blueprint. COFFEE_DELIVERY_STATE adds worker evidence.",
   "Set COFFEE_BOARD_BLUEPRINT or use --blueprint to load a local YAML blueprint.",
@@ -18,6 +19,7 @@ function run() {
       scope: { type: "string" },
       thread: { type: "string" },
       blueprint: { type: "string" },
+      view: { type: "string" },
       snapshot: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -26,6 +28,9 @@ function run() {
     console.log(usage);
     return;
   }
+  const selectedPage = pages.find((page) => page.toLowerCase() === values.view);
+  if (values.view !== undefined && !selectedPage)
+    throw new Error("Unknown view. Choose " + pages.join(", ").toLowerCase() + ".");
   const { COFFEE_LARK_STATE: state, LARK_APP_ID: app, COFFEE_LARK_CHAT_ID: chat } = process.env;
   let scope = values.scope;
   if (!scope && (state || app || chat)) {
@@ -47,10 +52,10 @@ function run() {
   let policy = readBoardPolicy();
   let blueprint = readBlueprint(blueprintPath);
   if (values.snapshot || !stdin.isTTY || !stdout.isTTY) {
-    console.log(snapshot(view, policy, Boolean(values.thread), blueprint));
+    console.log(snapshot(view, policy, Boolean(values.thread), blueprint, selectedPage));
     return;
   }
-  let page = 0,
+  let page = selectedPage ? pages.indexOf(selectedPage) : 0,
     scroll = 0,
     error = "",
     closed = false;

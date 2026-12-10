@@ -363,6 +363,7 @@ export function snapshot(
   policy: PolicyView,
   singleThread: boolean,
   blueprint = defaultBlueprint,
+  selectedPage?: Page,
 ) {
   const t = view.selected;
   const out = ["Coffee Bean  /  Lark delivery"];
@@ -375,9 +376,12 @@ export function snapshot(
   ])
     if (value) out.push(key + "  " + value);
   out.push(...view.notices);
-  for (const page of pages) {
-    if (page === "Threads" && singleThread) continue;
-    out.push("", page, ...body(page, view, 112, policy, blueprint).map((l) => l.text));
+  const visiblePages = selectedPage
+    ? [selectedPage]
+    : pages.filter((page) => page !== "Threads" || !singleThread);
+  const snapshotView = singleThread && t ? { ...view, threads: [t] } : view;
+  for (const page of visiblePages) {
+    out.push("", page, ...body(page, snapshotView, 112, policy, blueprint).map((l) => l.text));
   }
   return out.map(clean).join("\n");
 }

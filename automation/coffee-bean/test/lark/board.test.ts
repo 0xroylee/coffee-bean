@@ -89,25 +89,39 @@ test("terminal joins only the selected Board thread, delivery and issue workspac
     assert.deepEqual(view.workers, [{ role: "Coordinator", id: "lead" }]);
     assert.match(view.notices.join(" "), /do not match/);
 
-    for (const bin of ["bun", "node"]) {
-      const result = spawnSync(
-        bin,
-        [
-          join(import.meta.dirname, "../../lark/board.mjs"),
-          "--scope",
-          scope,
-          "--thread",
-          "om_first",
-          "--snapshot",
-        ],
-        { encoding: "utf8" },
-      );
+    writeFileSync(release, JSON.stringify({ ...ids, prUrl: pr }));
+    for (const [bin, entry] of [
+      ["bun", "../../src/lark/board-main.ts"],
+      ["bun", "../../lark/board.mjs"],
+      ["node", "../../lark/board.mjs"],
+    ] as const) {
+      const run = (...args: string[]) =>
+        spawnSync(bin, [join(import.meta.dirname, entry), "--scope", scope, ...args], {
+          encoding: "utf8",
+          env: { PATH: process.env.PATH, COFFEE_DELIVERY_STATE: delivery, PASEO_HOME: scope },
+        });
+      const result = run("--thread", "om_first", "--snapshot");
       assert.equal(result.status, 0, result.stderr);
       assert.match(result.stdout, /Saved state  review-ready/);
       assert.match(result.stdout, /independent reviewer/i);
       assert.match(result.stdout, /Board +Confirmed/);
       assert.doesNotMatch(result.stdout, /Unrelated conversation/);
       assert.equal(result.stdout.includes("\x1b"), false);
+      const workers = run("--thread", "om_first", "--view", "workers", "--snapshot");
+      assert.equal(workers.status, 0, workers.stderr);
+      assert.match(workers.stdout, /Thread  om_first/);
+      assert.match(workers.stdout, /Reviewer +reviewer/);
+      assert.match(workers.stdout, /reviewer +pi +idle/);
+      assert.doesNotMatch(workers.stdout, /^(Blueprint|Activity|Threads|Skills)$/m);
+      const workerRows = result.stdout.split("\nWorkers\n")[1]!.split("\nSkills\n")[0]!.trimEnd();
+      assert.equal(workers.stdout.split("\nWorkers\n")[1]!.trimEnd(), workerRows);
+      const threads = run("--thread", "om_first", "--view", "threads");
+      assert.equal(threads.status, 0, threads.stderr);
+      assert.match(threads.stdout, /^Threads$/m);
+      assert.doesNotMatch(threads.stdout, /Unrelated conversation/);
+      const invalid = run("--view", "missing");
+      assert.notEqual(invalid.status, 0);
+      assert.match(invalid.stderr, /workers/);
       const missing = join(scope, "missing");
       assert.notEqual(
         spawnSync(bin, [join(import.meta.dirname, "../../lark/board.mjs"), "--scope", missing])

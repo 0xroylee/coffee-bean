@@ -13878,7 +13878,7 @@ function body(page, view, width, policy, blueprint) {
     ...note("Task-specific MCP starts at zero by policy. Effective tools depend on the launcher.")
   ];
 }
-function snapshot(view, policy, singleThread, blueprint = defaultBlueprint) {
+function snapshot(view, policy, singleThread, blueprint = defaultBlueprint, selectedPage) {
   const t = view.selected;
   const out = ["Coffee Bean  /  Lark delivery"];
   if (t)
@@ -13891,10 +13891,10 @@ function snapshot(view, policy, singleThread, blueprint = defaultBlueprint) {
     if (value)
       out.push(key + "  " + value);
   out.push(...view.notices);
-  for (const page of pages) {
-    if (page === "Threads" && singleThread)
-      continue;
-    out.push("", page, ...body(page, view, 112, policy, blueprint).map((l) => l.text));
+  const visiblePages = selectedPage ? [selectedPage] : pages.filter((page) => page !== "Threads" || !singleThread);
+  const snapshotView = singleThread && t ? { ...view, threads: [t] } : view;
+  for (const page of visiblePages) {
+    out.push("", page, ...body(page, snapshotView, 112, policy, blueprint).map((l) => l.text));
   }
   return out.map(clean).join(`
 `);
@@ -13949,7 +13949,8 @@ function boardFrame(view, policy, page, columns, height, offset, color, error = 
 
 // src/lark/board-main.ts
 var usage = [
-  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--snapshot]",
+  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--view NAME] [--snapshot]",
+  "Views: " + pages.join(", ").toLowerCase() + ". A snapshot with --view prints only that page.",
   "With no scope, use COFFEE_LARK_STATE, LARK_APP_ID and COFFEE_LARK_CHAT_ID.",
   "With no settings, display the workflow blueprint. COFFEE_DELIVERY_STATE adds worker evidence.",
   "Set COFFEE_BOARD_BLUEPRINT or use --blueprint to load a local YAML blueprint."
@@ -13961,6 +13962,7 @@ function run2() {
       scope: { type: "string" },
       thread: { type: "string" },
       blueprint: { type: "string" },
+      view: { type: "string" },
       snapshot: { type: "boolean" },
       help: { type: "boolean", short: "h" }
     }
@@ -13969,6 +13971,9 @@ function run2() {
     console.log(usage);
     return;
   }
+  const selectedPage = pages.find((page) => page.toLowerCase() === values.view);
+  if (values.view !== undefined && !selectedPage)
+    throw new Error("Unknown view. Choose " + pages.join(", ").toLowerCase() + ".");
   const { COFFEE_LARK_STATE: state, LARK_APP_ID: app, COFFEE_LARK_CHAT_ID: chat } = process.env;
   let scope = values.scope;
   if (!scope && (state || app || chat)) {
@@ -13992,10 +13997,10 @@ function run2() {
   let policy = readBoardPolicy();
   let blueprint = readBlueprint(blueprintPath);
   if (values.snapshot || !stdin.isTTY || !stdout.isTTY) {
-    console.log(snapshot(view, policy, Boolean(values.thread), blueprint));
+    console.log(snapshot(view, policy, Boolean(values.thread), blueprint, selectedPage));
     return;
   }
-  let page = 0, scroll = 0, error = "", closed = false;
+  let page = selectedPage ? pages.indexOf(selectedPage) : 0, scroll = 0, error = "", closed = false;
   const render = () => {
     const frame = boardFrame(view, policy, pages[page], stdout.columns, stdout.rows, scroll, !process.env.NO_COLOR && process.env.TERM !== "dumb" && stdout.getColorDepth() > 1, error, blueprint);
     scroll = frame.offset;

@@ -61,10 +61,10 @@ With Node, run `node board.mjs --blueprint /path/to/workflow.yml --snapshot` fro
 
 The YAML describes the stages and roles shown in the terminal. Recorded workers still come from the run evidence. Set worker models and effort in the product repo's Coffee Bean settings, and use the skill policy for skills. The coordinator decides which roles to delegate. [Per-repo settings](../skills/intake-task/references/repo-config.md) · [Worker selection](../../../skills/run-paseo-workflow/SKILL.md#who-does-the-work)
 
-To inspect a saved replay, pass the group directory containing `receipts.sqlite` and `board/local.db`. An optional Lark root selects a thread. A snapshot prints once and works in a pipe.
+To inspect a saved replay, pass the group directory containing `receipts.sqlite` and `board/local.db`. An optional Lark root selects a thread. A snapshot prints once and works in a pipe. Set `--view` to `blueprint`, `threads`, `activity`, `workers` or `skills` to start on that tab or print only that view in a snapshot. With `--thread`, the Threads snapshot shows only the selected thread.
 
 ```sh
-bun run board --scope "$group_directory" --thread "$root_message_id" --snapshot
+skill-mono board --scope "$group_directory" --thread "$root_message_id" --view workers --snapshot
 ```
 
 The activity view reads the local message projection shipped with the pinned `@vercel/board`. Its compatibility test writes a thread through the Board SDK and opens the viewer against that same database. [Terminal board checks](../test/lark/board.test.ts)
