@@ -13,7 +13,7 @@ Start with the existing instructions and working diff. Verify claims about comma
 
 ## Lay out the instruction files
 
-The root `AGENTS.md` loads in every session, so keep it short. Index longer docs in a table of doc and what it covers, and leave their content in place. Add a small `AGENTS.md` beside code only for a verified, non-obvious rule about that code. Claude Code loads `CLAUDE.md` alone, so beside each `AGENTS.md` add a `CLAUDE.md` whose only line is `@AGENTS.md`. Where a `CLAUDE.md` already has its own instructions, keep them and add the import.
+The root `AGENTS.md` loads in every session, so keep it short. Index longer docs in a table of doc and what it covers, and leave their content in place. Include the product feature map when the repo has one, and tell agents to look up the matching row with `rg` rather than read the whole map. Add a small `AGENTS.md` beside code only for a verified, non-obvious rule about that code. Claude Code loads `CLAUDE.md` alone, so beside each `AGENTS.md` add a `CLAUDE.md` whose only line is `@AGENTS.md`. Where a `CLAUDE.md` already has its own instructions, keep them and add the import.
 
 ## Put these six practices in the guide or a linked policy
 
