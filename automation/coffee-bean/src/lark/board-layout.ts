@@ -4,6 +4,7 @@ import { stripVTControlCharacters } from "node:util";
 import { Chalk } from "chalk";
 import stringWidth from "string-width";
 import { intakeSkillDir } from "../intake-task/resources.ts";
+import { defaultBlueprint, type Blueprint } from "./board-blueprint.ts";
 import { stage, type BoardView } from "./board-view.ts";
 
 export const pages = ["Blueprint", "Threads", "Activity", "Workers", "Skills"] as const;
@@ -184,48 +185,27 @@ function table(width: number, labels: string[], sizes: number[], rows: TableRow[
   return lines;
 }
 
-const flow: [string, string, string, Tone][] = [
-  [
-    "Intake",
-    "Requester + intake",
-    "Clarify the request. Confirm a Board brief or a GitHub issue.",
-    "accent",
-  ],
-  ["Kickoff", "Requester", "開始實作 → queue the confirmed issue.", "accent"],
-  ["Plan", "Coordinator", "Check scope, prerequisites and acceptance. Give an ETA.", "running"],
-  [
-    "Build",
-    "Coordinator / builder",
-    "Implement and check. Freeze the candidate for review.",
-    "running",
-  ],
-  [
-    "Review",
-    "Independent reviewer",
-    "Pass → publish. Missing evidence → resume the same round.",
-    "review",
-  ],
-  [
-    "  ↳ Fix",
-    "Coordinator / fixer",
-    "First blocker → fix, recheck and return to review.",
-    "waiting",
-  ],
-  ["  ↳ Stop", "Coordinator", "Repeated failure or a second-round blocker → replan.", "blocked"],
-  ["Publish", "Coordinator", "Verify the open PR and return its link to Lark.", "ready"],
-];
 function issueNumber(url: string | null) {
   const id = url?.match(/\/(?:issues|pull)\/(\d+)$/)?.[1];
   return id ? "#" + id : "—";
 }
-function body(page: Page, view: BoardView, width: number, policy: PolicyView) {
+function body(page: Page, view: BoardView, width: number, policy: PolicyView, blueprint: Blueprint) {
   const compact = width < 72;
   const note = (text: string) => wrap(clean(text), width).map((s) => line(s, "dim"));
   if (page === "Blueprint") {
-    const rows = flow.map(([step, owner, handoff, tone]) => ({
-      cells: compact ? [step, owner + " · " + handoff] : [step, owner, handoff],
-      tones: [tone],
-    }));
+    const rows = Object.values(blueprint.stages).map((step): TableRow => {
+      const owners = step.roles.map((role) => blueprint.roles[role]).join(" / ");
+      const next = Object.entries(step.next ?? {}).map(
+        ([target, when]) => when + " → " + blueprint.stages[target]!.label,
+      );
+      const detail = [step.summary, ...next].filter(Boolean).join(" · ");
+      return {
+        cells: compact
+          ? [step.label, detail ? owners + " · " + detail : owners]
+          : [step.label, owners, detail],
+        tones: [step.tone ?? "normal"],
+      };
+    });
     const graph = table(
       width,
       compact ? ["STAGE", "OWNER / HANDOFF"] : ["STAGE", "OWNER", "HANDOFF"],
@@ -309,15 +289,25 @@ function body(page: Page, view: BoardView, width: number, policy: PolicyView) {
     ];
   }
   if (page === "Workers") {
+    const configured = table(
+      width,
+      ["ROLE KEY", "BLUEPRINT ROLE"],
+      [13, 0],
+      Object.entries(blueprint.roles).map(([id, label]) => row(id, label)),
+    );
     const roles = view.workers.map(
       (w): TableRow => ({
         cells: [w.role, w.id],
         tones: [w.role === "Reviewer" ? "review" : w.role === "Implementer" ? "running" : "accent"],
       }),
     );
-    const result = roles.length
-      ? table(width, ["DELIVERY ROLE", "RECORDED AGENT ID"], [14, 0], roles)
-      : note("No agent IDs recorded for this thread.");
+    const result = [
+      ...configured,
+      line(""),
+      ...(roles.length
+        ? table(width, ["DELIVERY ROLE", "RECORDED AGENT ID"], [14, 0], roles)
+        : note("No agent IDs recorded for this thread.")),
+    ];
     if (view.selected?.runId && roles.length === 1)
       result.push(...note("Implementer and reviewer IDs unavailable in the release evidence."));
     result.push(
@@ -368,7 +358,12 @@ function body(page: Page, view: BoardView, width: number, policy: PolicyView) {
   ];
 }
 
-export function snapshot(view: BoardView, policy: PolicyView, singleThread: boolean) {
+export function snapshot(
+  view: BoardView,
+  policy: PolicyView,
+  singleThread: boolean,
+  blueprint = defaultBlueprint,
+) {
   const t = view.selected;
   const out = ["Coffee Bean  /  Lark delivery"];
   if (t)
@@ -382,7 +377,7 @@ export function snapshot(view: BoardView, policy: PolicyView, singleThread: bool
   out.push(...view.notices);
   for (const page of pages) {
     if (page === "Threads" && singleThread) continue;
-    out.push("", page, ...body(page, view, 112, policy).map((l) => l.text));
+    out.push("", page, ...body(page, view, 112, policy, blueprint).map((l) => l.text));
   }
   return out.map(clean).join("\n");
 }
@@ -396,6 +391,7 @@ export function boardFrame(
   offset: number,
   color: boolean,
   error = "",
+  blueprint = defaultBlueprint,
 ) {
   const margin = columns >= 42 ? "  " : "";
   const width = Math.max(1, columns - 1 - margin.length * 2);
@@ -441,7 +437,7 @@ export function boardFrame(
   const top = header.slice(0, Math.max(1, height - 5));
   if (height >= 15) top.push(line(""));
   const available = Math.max(0, height - top.length - 1);
-  const rows = body(page, view, width, policy);
+  const rows = body(page, view, width, policy, blueprint);
   if (page === "Threads") {
     const selected = rows.findIndex((l) => l.tone === "active");
     if (selected >= 0) offset = Math.min(selected, Math.max(offset, selected - available + 1));

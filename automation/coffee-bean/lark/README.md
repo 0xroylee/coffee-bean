@@ -36,7 +36,7 @@ For the Node installation, run `node --env-file="$HOME/.config/coffee-bean/lark.
 | `1` | **Blueprint** shows the Lark delivery stages, the decision that advances each stage, the fix and review paths, and the selected thread's saved state. |
 | `2` | **Threads** lists this group's requests. Use ↑ and ↓ to select one. The ← and → keys switch threads in any view. |
 | `3` | **Activity** orders the selected thread's latest 30 Vercel Board messages and its issue's latest 30 delivery events by UTC time. Message previews show up to 220 characters. |
-| `4` | **Workers** shows the recorded coordinator. With `COFFEE_DELIVERY_STATE`, it also reads the implementer and reviewer IDs from a matching review-ready PR receipt. When the local Paseo agent files are available, it lists titles, IDs, providers and saved statuses for agents in the same checkout and workspace, including earlier attempts. |
+| `4` | **Workers** shows the roles named in the blueprint and the recorded coordinator. With `COFFEE_DELIVERY_STATE`, it also reads the implementer and reviewer IDs from a matching review-ready PR receipt. When the local Paseo agent files are available, it lists titles, IDs, providers and saved statuses for agents in the same checkout and workspace, including earlier attempts. |
 | `5` | **Skills** shows the active allowlist file and the skills each role loads by default. The board rereads the policy on refresh. |
 
 The active tab has a cyan background. On the thread list, blue means running, yellow means waiting, red means blocked, and green marks a ready state. The Blueprint marks independent review in magenta. Set `NO_COLOR=1` for monochrome. Piped snapshots are plain text.
@@ -44,6 +44,20 @@ The active tab has a cyan background. On the thread list, blue means running, ye
 The terminal refreshes every three seconds. Use ↑ and ↓ to scroll, `r` to refresh now and `q` to quit. A running job can span planning, implementation and review. Its recorded agent activity gives more detail when available.
 
 The Lark interview launches Pi with tool and MCP discovery disabled and supplies the selected skill text. Managed delivery workers can inherit skills or MCP tools from their host. The Skills table shows the role defaults. Edit `defaults` in the [skill policy](../skills/intake-task/references/skill-policy.json) for skills that a role always loads. Use `onDemand` for task-specific choices and `sources` to register where the selector finds each skill. The listener reads its intake settings at startup. A hard limit requires checking the worker's effective inventory. [Worker launch controls](../../../skills/run-paseo-workflow/references/worker-context.md#apply-the-limit-at-launch)
+
+### Edit the blueprint
+
+Copy [blueprint.yaml](blueprint.yaml) and edit the copy. Put the stages in display order. Use keys such as `build` and `code-review` that start with a lowercase letter and contain lowercase letters, digits or hyphens. A stage's `roles` list uses keys from `roles`. Its `next` map pairs each destination stage key with the condition for that transition. A stage with no outgoing transition can use `summary` to describe its result.
+
+Preview your file from `automation/coffee-bean`. Use either `.yaml` or `.yml`.
+
+```sh
+bun run board --blueprint ./workflow.yml --snapshot
+```
+
+With Node, run `node board.mjs --blueprint /path/to/workflow.yml --snapshot` from `lark/`. Set `COFFEE_BOARD_BLUEPRINT` in `lark.env` to load a file by default. The `--blueprint` option takes precedence. In the terminal, refresh rereads the file. An invalid edit displays an error and leaves the last valid blueprint visible.
+
+The YAML describes the stages and roles shown in the terminal. Recorded workers still come from the run evidence. Set worker models and effort in the product repo's Coffee Bean settings, and use the skill policy for skills. The coordinator decides which roles to delegate. [Per-repo settings](../skills/intake-task/references/repo-config.md) · [Worker selection](../../../skills/run-paseo-workflow/SKILL.md#who-does-the-work)
 
 To inspect a saved replay, pass the group directory containing `receipts.sqlite` and `board/local.db`. An optional Lark root selects a thread. A snapshot prints once and works in a pipe.
 

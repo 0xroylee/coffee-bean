@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +32,57 @@ test("the Node bundle displays the skill policy installed beside it", () => {
     assert.match(snapshot(), /builder +test-builder/);
     writeFileSync(join(dir, "skill-policy.json"), JSON.stringify({ defaults: { builder: [] } }));
     assert.match(snapshot(), /builder +—/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Bun and Node read a blueprint and reject dangling references", () => {
+  const root = mkdtempSync(join(tmpdir(), "board-blueprint-"));
+  const path = join(root, "workflow.yml");
+  const fixture = `schemaVersion: 1
+roles:
+  owner: Release owner
+stages:
+  build:
+    label: Build
+    roles: [owner]
+    next:
+      done: Checks passed
+  done:
+    label: Ready
+    roles: [owner]
+`;
+  try {
+    const targets = [
+      [process.execPath, "../../src/lark/board-main.ts"],
+      ["node", "../../lark/board.mjs"],
+    ] as const;
+    for (const [runtime, entry] of targets) {
+      const snapshot = (args: string[], env: NodeJS.ProcessEnv = {}) =>
+        spawnSync(runtime, [join(import.meta.dirname, entry), "--snapshot", ...args], {
+          encoding: "utf8",
+          env: { PATH: process.env.PATH, ...env },
+        });
+      assert.match(snapshot([]).stdout, /Independent reviewer/);
+      writeFileSync(path, fixture);
+      const custom = snapshot(["--blueprint", path]);
+      assert.equal(custom.status, 0, custom.stderr);
+      assert.match(custom.stdout, /Checks passed → Ready/);
+      assert.match(custom.stdout, /ROLE KEY +BLUEPRINT ROLE\n[^\n]+\nowner +Release owner/);
+      assert.equal(snapshot([], { COFFEE_BOARD_BLUEPRINT: path }).stdout, custom.stdout);
+      assert.equal(
+        snapshot(["--blueprint", path], { COFFEE_BOARD_BLUEPRINT: join(root, "missing.yaml") })
+          .stdout,
+        custom.stdout,
+      );
+      writeFileSync(path, fixture.replace("done: Checks passed", "missing: Checks passed"));
+      const invalid = snapshot(["--blueprint", path]);
+      assert.equal(invalid.status, 1);
+      assert.match(invalid.stderr, /workflow\.yml.*unknown stage "missing"/);
+      writeFileSync(path, fixture.replace("roles: [owner]", "roles: [ghost]"));
+      assert.match(snapshot(["--blueprint", path]).stderr, /unknown role "ghost"/);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

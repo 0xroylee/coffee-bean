@@ -1,20 +1,23 @@
 import { emitKeypressEvents } from "node:readline";
 import type { Key } from "node:readline";
 import { parseArgs } from "node:util";
+import { readBlueprint } from "./board-blueprint.ts";
 import { emptyBoard, readBoard } from "./board-view.ts";
 import { groupDirectory } from "./state-paths.ts";
 import { boardFrame, clean, pages, readBoardPolicy, snapshot } from "./board-layout.ts";
 
 const usage = [
-  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--snapshot]",
+  "Usage: board [--scope GROUP_DIRECTORY] [--thread LARK_ROOT_ID] [--blueprint FILE] [--snapshot]",
   "With no scope, use COFFEE_LARK_STATE, LARK_APP_ID and COFFEE_LARK_CHAT_ID.",
   "With no settings, display the workflow blueprint. COFFEE_DELIVERY_STATE adds worker evidence.",
+  "Set COFFEE_BOARD_BLUEPRINT or use --blueprint to load a local YAML blueprint.",
 ].join("\n");
 function run() {
   const { values } = parseArgs({
     options: {
       scope: { type: "string" },
       thread: { type: "string" },
+      blueprint: { type: "string" },
       snapshot: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
@@ -31,6 +34,7 @@ function run() {
     scope = groupDirectory(state, app, chat);
   }
   const { stdin, stdout } = process;
+  const blueprintPath = values.blueprint ?? process.env.COFFEE_BOARD_BLUEPRINT;
   let root = values.thread;
   const load = () => {
     const view = scope ? readBoard(scope, root, process.env.COFFEE_DELIVERY_STATE) : emptyBoard();
@@ -41,8 +45,9 @@ function run() {
   let view = load();
   root = view.selected?.root;
   let policy = readBoardPolicy();
+  let blueprint = readBlueprint(blueprintPath);
   if (values.snapshot || !stdin.isTTY || !stdout.isTTY) {
-    console.log(snapshot(view, policy, Boolean(values.thread)));
+    console.log(snapshot(view, policy, Boolean(values.thread), blueprint));
     return;
   }
   let page = 0,
@@ -59,6 +64,7 @@ function run() {
       scroll,
       !process.env.NO_COLOR && process.env.TERM !== "dumb" && stdout.getColorDepth() > 1,
       error,
+      blueprint,
     );
     scroll = frame.offset;
     stdout.write("\x1b[H" + frame.lines.map((text) => text + "\x1b[K").join("\r\n"));
@@ -68,6 +74,7 @@ function run() {
       view = load();
       policy = readBoardPolicy();
       root = view.selected?.root;
+      blueprint = readBlueprint(blueprintPath);
       error = "";
     } catch (cause) {
       error = "Refresh failed · " + String(cause);

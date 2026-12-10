@@ -1,0 +1,61 @@
+schemaVersion: 1
+
+roles:
+  requester: Requester
+  intake: Intake
+  coordinator: Coordinator
+  builder: Implementer
+  reviewer: Independent reviewer
+  fixer: Fixer
+
+stages:
+  intake:
+    label: Intake
+    roles: [requester, intake]
+    tone: accent
+    next:
+      kickoff: Confirm the brief and issue
+  kickoff:
+    label: Kickoff
+    roles: [requester]
+    tone: accent
+    next:
+      plan: 開始實作 queues the confirmed issue
+  plan:
+    label: Plan
+    roles: [coordinator]
+    tone: running
+    next:
+      build: Check scope, prerequisites and acceptance, then give an ETA
+  build:
+    label: Build
+    roles: [coordinator, builder]
+    tone: running
+    next:
+      review: Implement, pass the checks and freeze the candidate
+  review:
+    label: Review
+    roles: [reviewer]
+    tone: review
+    next:
+      publish: Pass with required evidence
+      review: Missing evidence, resume the same round
+      fix: First blocker with a correction available
+      stop: Repeated failure or a second-round blocker
+  fix:
+    label: Fix
+    roles: [coordinator, fixer]
+    tone: waiting
+    next:
+      review: Correct and recheck
+      stop: The corrected candidate fails the same rule
+  stop:
+    label: Stop
+    roles: [coordinator]
+    tone: blocked
+    summary: Record the revised plan and report the stopping point.
+  publish:
+    label: Publish
+    roles: [coordinator]
+    tone: ready
+    summary: Verify the open PR and return its link to Lark.
