@@ -29,6 +29,8 @@ The installer puts the `skill-mono` command in `~/.local/bin` and links skills a
 
 Open a new chat in your product repo and type `$intake-task` in Codex or `/intake-task` in Claude Code. To run a delivery, use a configured Paseo host with signed-in providers and GitHub access. [Start your first task](automation/coffee-bean/README.md#start-a-task)
 
+To open the delivery blueprint from any directory, run `skill-mono board` with Node.js 24 or later. To inspect saved work, pass `--scope` with the local group directory. [Terminal board](automation/coffee-bean/lark/README.md#open-the-terminal-board)
+
 ### Set up a product project
 
 For CodeGraph and a project feature map, follow the [Workdesk installation prompt](https://github.com/0xroylee/skill-mono/blob/main/docs/install-workdesk.md). It runs the [project setup script](scripts/setup-project.mjs) from the product checkout and verifies the resulting map.

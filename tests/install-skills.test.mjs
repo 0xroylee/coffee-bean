@@ -75,6 +75,35 @@ test('installer explains PATH setup and preserves a foreign command', t => {
   assert.equal(readFileSync(command, 'utf8'), 'my command');
 });
 
+test('installed board uses the caller directory for relative paths', t => {
+  const f = fixture(t);
+  const pkg = join(f.clone, 'automation/coffee-bean');
+  mkdirSync(dirname(pkg), { recursive: true });
+  symlinkSync(join(project, 'automation/coffee-bean'), pkg);
+  const installed = f.run();
+  assert.equal(installed.status, 0, installed.stderr);
+  const caller = join(f.dir, 'product checkout');
+  mkdirSync(caller);
+  const env = { PATH: f.env.PATH, HOME: f.env.HOME };
+  const run = (cmd, args) => spawnSync(cmd, args, { cwd: caller, env, encoding: 'utf8' });
+  writeFileSync(join(caller, 'custom board.yaml'), [
+    'schemaVersion: 1', 'roles: {operator: Operator}', 'stages:',
+    '  done: {label: Delivered, roles: [operator], summary: Caller blueprint}', ''
+  ].join('\n'));
+  for (const flags of [[], ['--blueprint', 'custom board.yaml']]) {
+    const args = [...flags, '--snapshot'];
+    const direct = run(process.execPath, [join(pkg, 'lark/board.mjs'), ...args]);
+    const actual = run('skill-mono', ['board', ...args]);
+    assert.equal(direct.status, 0, direct.stderr);
+    assert.equal(actual.status, 0, actual.stderr);
+    assert.equal(actual.stdout, direct.stdout);
+    assert.match(actual.stdout, flags.length ? /Caller blueprint/ : /Blueprint only/);
+  }
+  const missing = run('skill-mono', ['board', '--scope', 'missing group', '--thread', 'om_missing']);
+  assert.notEqual(missing.status, 0);
+  assert.equal(existsSync(join(caller, 'missing group')), false);
+});
+
 test('short commands install both hosts and link new entries after a fast-forward', t => {
   const f = fixture(t);
   const installed = f.run();

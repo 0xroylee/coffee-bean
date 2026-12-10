@@ -14,6 +14,17 @@ repo=$(CDPATH='' cd "$(dirname "$entry")/.." && pwd -P)
 
 case ${1:-} in
     update) shift; exec "$repo/install" --update "$@" ;;
-    ''|-h|--help) echo "Usage: skill-mono update [codex|claude|all] [--backup-existing]" ;;
+    board)
+        shift
+        if ! command -v node >/dev/null 2>&1; then
+            echo "skill-mono board requires Node.js 24 or later." >&2
+            exit 1
+        fi
+        exec node "$repo/automation/coffee-bean/lark/board.mjs" "$@"
+        ;;
+    ''|-h|--help)
+        echo "Usage: skill-mono update [codex|claude|all] [--backup-existing]"
+        echo "       skill-mono board [options] (see skill-mono board --help)"
+        ;;
     *) echo "Unknown command: $1. Run skill-mono --help." >&2; exit 2 ;;
 esac

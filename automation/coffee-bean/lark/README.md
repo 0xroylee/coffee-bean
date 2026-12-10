@@ -23,7 +23,9 @@ For a Bun-free listener, install its Node dependencies instead: from `automation
 
 ## Open the terminal board
 
-From `automation/coffee-bean`, open a second terminal on the listener host.
+After running the repository installer, open `skill-mono board` from any directory with Node.js 24 or later. It shows the blueprint with no configuration. To inspect saved records, run `skill-mono board --scope /path/to/group` or supply the three environment settings below. Relative paths such as `--blueprint ./workflow.yml` resolve from your current directory.
+
+To use Bun with the listener settings file, run this from `automation/coffee-bean` on the listener host.
 
 ```sh
 bun --env-file="$HOME/.config/coffee-bean/lark.env" run board
