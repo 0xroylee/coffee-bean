@@ -3,7 +3,7 @@
   <img src="brand/social/readme-hero.svg" alt="coffee bean. Requests in. Reviewed pull requests out." width="100%">
 </picture>
 
-Coffee Bean is an agent factory for Claude Code and Codex. You describe a change in your coding assistant, Lark or a GitHub issue. Bean asks only the questions you need to answer, then plans, builds, tests and reviews the change, and sends you the pull request.
+Coffee Bean is an agent factory for Claude Code, Codex, and Pi. You describe a change in your coding assistant, Lark or a GitHub issue. Bean asks only the questions you need to answer, then plans, builds, tests and reviews the change, and sends you the pull request.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.sh | sh
@@ -13,16 +13,16 @@ curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.s
 
 | | |
 | --- | --- |
-| <img src="brand/mascot/poses/automation.svg" width="96" alt=""> | **Automation.** One request goes to one reviewed PR. Start it from Claude Code, Codex, a GitHub issue or a Lark group. A coordinator plans and delegates, workers build and test, and an independent reviewer checks the result before anything is published. |
-| <img src="brand/mascot/poses/blueprint.svg" width="96" alt=""> | **Blueprint.** The delivery path is a blueprint you can read and change. Run `bean board` to see each stage, who owns it and which workers are active. |
+| <img src="brand/mascot/poses/automation.svg" width="96" alt=""> | **Automation.** One request goes to one reviewed PR. Start it from Claude Code, Codex, a GitHub issue or a Lark group. A coordinator decides when to delegate. An independent reviewer checks the result before publication. |
+| <img src="brand/mascot/poses/blueprint.svg" width="96" alt=""> | **Blueprint.** Run `bean board` to see stages, role owners, and active workers. Choose a project preset to set the default role routes. |
 | <img src="brand/mascot/poses/benchmark.svg" width="96" alt=""> | **Benchmarking.** Compare two versions of a skill or workflow on the same cases. Behavior is scored first, then tokens and time. |
 
 ## Works with
 
 | | Supported | Planned |
 | --- | --- | --- |
-| **Coding assistants** | Claude Code, Codex | |
-| **Models** | Every Claude model and every Codex model your assistant can run | |
+| **Coding assistants** | Claude Code, Codex, Pi | |
+| **Models** | Models and effort levels available on the selected harness and host | |
 | **Start work from** | Claude Code, Codex, GitHub issues, Lark | Slack, Linear |
 | **Publish to** | GitHub pull requests | |
 | **Install** | One `curl` command, or `git clone` | `npx coffee-bean` |
@@ -33,17 +33,17 @@ By default, a bounded task is coordinated by Sonnet 5.5 High. Work that needs pl
 
 <a id="on-demand-invocation"></a>
 
-**Before you start:** you need Git and a signed-in Claude Code or Codex. To get PRs delivered, you also need a [Paseo](https://paseo.sh) host with your assistant and GitHub signed in.
+**Before you start:** you need Git, Node.js 24 or later with npm, and a signed-in Claude Code, Codex, or Pi. To get PRs delivered, you also need a [Paseo](https://paseo.sh) host with your assistant and GitHub signed in.
 
-**1. Install.** Paste the command above into a terminal. It downloads Coffee Bean to `~/.coffee-bean` and gives both assistants the skills. It also adds the `bean` command.
+**1. Install.** Paste the command above into a terminal. It downloads Coffee Bean to `~/.coffee-bean`, installs the Claude Code and Codex skills, and adds the `bean` command. For Pi, add `-s -- pi` after `sh`.
 
-**2. Ask.** Open Claude Code or Codex in the project you want to change and describe the change.
+**2. Ask.** Open your assistant in the project you want to change and describe the change.
 
 ```text
 /intake-task Add a "Cancel order" button that refunds orders cancelled before shipment.
 ```
 
-In Codex, type `$intake-task` instead of `/intake-task`. You can also paste a GitHub issue URL in place of the description.
+Use `$intake-task` in Codex or `/skill:intake-task` in Pi. You can also paste a GitHub issue URL in place of the description.
 
 **3. Confirm.** Bean checks the code, asks about the decisions only you can make, and shows a brief. When the brief is right, reply:
 
@@ -55,23 +55,30 @@ Bean replies with the PR link. Merging and deploying stay your call. Each needs 
 
 New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a small issue through to its first PR.
 
+## Choose a project blueprint
+
+Run `bean onboard` in the product checkout. Mixed uses Claude Code to coordinate and Codex to implement and independently review. Choose another preset or edit a role before saving. Onboarding creates an editable `.coffee-bean/blueprint.yaml` when the project has none and opens the flow in `bean board`. Use `+` and `-` to zoom, `0` to fit, and Shift+arrows to pan. For scripts, use `bean onboard --preset mixed`. Commit `.coffee-bean/config.json` to apply the role settings to new managed runs. [Preset and routing details](automation/coffee-bean/skills/intake-task/references/repo-config.md#choose-a-project-preset)
+
 ## Everyday commands
 
 | Command | What it does |
 | --- | --- |
-| `bean update` | Fetches the latest Coffee Bean and links new skills. Run it from any folder. |
+| `bean update` | Updates a Git checkout, builds its Node commands and links new skills. Run it from any folder. |
 | `bean board` | Opens the delivery blueprint in the terminal. Needs Node.js 24 or later. [More](automation/coffee-bean/lark/README.md#open-the-terminal-board) |
 | `bean job` | Starts and continues a local job through Paseo or a dedicated Herdr session. The board's Workers page shows each job's backend, receipt and actions. [More](docs/runtime-adapter-plan.md#run-local-jobs) |
 | `bean where` | Prints where Coffee Bean is installed. |
-| `/intake-task` or `$intake-task` | Turns a request or issue into a confirmed brief, then delivers it. |
+| Intake skill | Use `/intake-task` in Claude Code, `$intake-task` in Codex, or `/skill:intake-task` in Pi. |
 
 <a id="install-on-a-paseo-host"></a>
 
 <details>
 <summary><b>Install options and troubleshooting</b></summary>
 
-- **Only one assistant:** `curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.sh | sh -s -- codex`, or use `claude` in place of `codex`. Use the same name when updating: `bean update codex`.
+- **Only one assistant:** `curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.sh | sh -s -- codex`, or use `claude` or `pi` in place of `codex`. Use the same name when updating: `bean update codex`.
 - **Install somewhere else:** set `COFFEE_BEAN_HOME=/path/to/folder` before `sh`.
+- **Install from a release:** download `coffee-bean-node.tar.gz` from [Releases](https://github.com/0xroylee/coffee-bean/releases), extract it into a permanent directory, and run `./install` in that directory. The prebuilt commands run with Node.js 24 or later. To upgrade, put the new archive at the same installation path and run `./install` again.
+- **Publish a release:** push a version tag such as `v1.2.3` on a commit on `main`. GitHub Actions builds and checks the Node package, then creates the Release with the archive attached.
+- **Build a source checkout:** run `./install` to build and link the commands. The installer uses your installed Bun or runs the pinned Bun version through npm for the build.
 - **From a clone:** `git clone https://github.com/0xroylee/coffee-bean.git && cd coffee-bean && ./install`. Keep the folder in place, because the skills link back to it.
 - **`bean: command not found`:** run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile (`~/.zshrc` or `~/.bashrc`).
 - **"Conflict, existing entry preserved":** you already have a skill or worker with the same name. Run `bean update all --backup-existing` to back up yours and use Coffee Bean's.

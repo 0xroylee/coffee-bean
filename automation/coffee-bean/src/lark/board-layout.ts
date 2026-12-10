@@ -3,8 +3,10 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { Chalk } from "chalk";
 import stringWidth from "string-width";
+import type { RoleRoute } from "../intake-task/blueprint-routes.ts";
 import { intakeSkillDir } from "../intake-task/resources.ts";
 import { defaultBlueprint, type Blueprint } from "./board-blueprint.ts";
+import { flowRows, type Zoom } from "./board-flow.ts";
 import { stage, type BoardView } from "./board-view.ts";
 
 export const pages = ["Blueprint", "Threads", "Activity", "Workers", "Skills"] as const;
@@ -79,7 +81,7 @@ const styles = {
 };
 type Tone = keyof typeof styles;
 type Span = { text: string; tone: Tone };
-type Line = Span & { spans?: Span[] };
+type Line = Span & { spans?: Span[]; node?: string; heading?: true };
 const line = (text: string, tone: Tone = "normal"): Line => ({ text: clean(text), tone });
 function rich(spans: Span[], tone: Tone = "normal"): Line {
   return {
@@ -189,29 +191,103 @@ function issueNumber(url: string | null) {
   const id = url?.match(/\/(?:issues|pull)\/(\d+)$/)?.[1];
   return id ? "#" + id : "—";
 }
-function body(page: Page, view: BoardView, width: number, policy: PolicyView, blueprint: Blueprint) {
+export type FlowView = {
+  zoom: Zoom;
+  column: number;
+  focus?: string | undefined;
+  routes?: Partial<Record<string, RoleRoute>> | undefined;
+};
+
+function flowLabel(id: string, blueprint: Blueprint, view: BoardView, flow: FlowView) {
+  const routeKey = id === "builder" || id === "fixer" ? "build" : id === "reviewer" ? "review" : id;
+  const workerRole =
+    id === "builder" || id === "fixer"
+      ? "Implementer"
+      : id === "reviewer"
+        ? "Reviewer"
+        : id === "coordinator"
+          ? "Coordinator"
+          : "";
+  const worker = view.workers.find((entry) => entry.role === workerRole);
+  const agent = worker && view.agents.find((entry) => entry.id === worker.id);
+  if (agent?.model) {
+    return [blueprint.roles[id], "observed", agent.provider, agent.model, agent.effort]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  const route = flow.routes?.[routeKey];
+  if (!route) return blueprint.roles[id]!;
+  const choices =
+    routeKey === "coordinator"
+      ? ([flow.routes?.coordinatorLong, "long run"] as const)
+      : routeKey === "build"
+        ? ([flow.routes?.buildMechanical, "mechanical edit"] as const)
+        : routeKey === "review"
+          ? ([flow.routes?.reviewConsequential, "consequential review"] as const)
+          : undefined;
+  const alternative = choices?.[0];
+  const model =
+    alternative && alternative.model !== route.model
+      ? `${route.model} / ${alternative.model} (${choices?.[1]})`
+      : route.model;
+  return [blueprint.roles[id], "preset", route.harness, route.provider, model, route.effort].join(
+    " · ",
+  );
+}
+
+function panLine(text: string, offset: number) {
+  if (!offset) return text;
+  let position = 0;
+  let result = "";
+  for (const { segment } of segments.segment(text)) {
+    const cells = stringWidth(segment);
+    if (position >= offset) result += segment;
+    else if (position + cells > offset) result += " ".repeat(position + cells - offset);
+    position += cells;
+  }
+  return result;
+}
+
+function body(
+  page: Page,
+  view: BoardView,
+  width: number,
+  policy: PolicyView,
+  blueprint: Blueprint,
+  flow: FlowView = { zoom: 2, column: 0 },
+  fit = true,
+) {
   const compact = width < 72;
   const note = (text: string) => wrap(clean(text), width).map((s) => line(s, "dim"));
   if (page === "Blueprint") {
-    const rows = Object.values(blueprint.stages).map((step): TableRow => {
-      const owners = step.roles.map((role) => blueprint.roles[role]).join(" / ");
-      const next = Object.entries(step.next ?? {}).map(
-        ([target, when]) => when + " → " + blueprint.stages[target]!.label,
-      );
-      const detail = [step.summary, ...next].filter(Boolean).join(" · ");
-      return {
-        cells: compact
-          ? [step.label, detail ? owners + " · " + detail : owners]
-          : [step.label, owners, detail],
-        tones: [step.tone ?? "normal"],
-      };
-    });
-    const graph = table(
-      width,
-      compact ? ["STAGE", "OWNER / HANDOFF"] : ["STAGE", "OWNER", "HANDOFF"],
-      compact ? [9, 0] : [9, 21, 0],
-      rows,
+    const saved = view.selected && stage(view.selected);
+    const active =
+      saved && Object.hasOwn(blueprint.stages, saved)
+        ? saved
+        : saved === "awaiting confirmation" || saved === "brief saved on Board"
+          ? "intake"
+          : saved === "queued" || saved === "ready for kickoff"
+            ? "kickoff"
+            : view.selected?.pr && saved === "review-ready"
+              ? "publish"
+              : undefined;
+    const rows = flowRows(
+      blueprint,
+      flow.zoom,
+      (role) => flowLabel(role, blueprint, view, flow),
+      active,
     );
+    const graph: Line[] = rows.flatMap(({ text, node, tone, heading }) => {
+      const cleaned = clean(text);
+      const display = fit ? wrap(cleaned, width) : [cleaned];
+      // Keep branch rails whenever the row fits without wrapping.
+      if (fit && stringWidth(cleaned) <= width) display[0] = cleaned;
+      return display.map((value, index) => ({
+        ...line(value, tone),
+        node,
+        ...(heading && index === 0 ? { heading: true as const } : {}),
+      }));
+    });
     const t = view.selected;
     if (t)
       graph.push(
@@ -291,14 +367,21 @@ function body(page: Page, view: BoardView, width: number, policy: PolicyView, bl
   if (page === "Workers") {
     const local = (view.localJobs ?? []).flatMap((job) => [
       line(`${job.id} · ${job.owner} · ${job.status}`, stateTone(job.status)),
-      ...note([
-        job.target,
-        job.operation ? `op ${job.operation.seq} ${job.operation.state}` : null,
-        job.operation?.input ? `receipt ${job.operation.input}` : null,
-        job.observedAt ? `observed ${job.observedAt}` : null,
-        job.lastObservation ? `last saved ${job.lastObservation.status} ${job.lastObservation.at}` : null,
-        `actions ${job.actions.join(", ")}`,
-      ].filter(Boolean).join(" · ")),
+      ...note(
+        [
+          job.route,
+          job.target,
+          job.operation ? `op ${job.operation.seq} ${job.operation.state}` : null,
+          job.operation?.input ? `receipt ${job.operation.input}` : null,
+          job.observedAt ? `observed ${job.observedAt}` : null,
+          job.lastObservation
+            ? `last saved ${job.lastObservation.status} ${job.lastObservation.at}`
+            : null,
+          `actions ${job.actions.join(", ")}`,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
     ]);
     const configured = table(
       width,
@@ -389,6 +472,7 @@ export function snapshot(
   singleThread: boolean,
   blueprint = defaultBlueprint,
   selectedPage?: Page,
+  routes?: FlowView["routes"],
 ) {
   const t = view.selected;
   const out = ["Coffee Bean  /  Lark delivery"];
@@ -406,7 +490,13 @@ export function snapshot(
     : pages.filter((page) => page !== "Threads" || !singleThread);
   const snapshotView = singleThread && t ? { ...view, threads: [t] } : view;
   for (const page of visiblePages) {
-    out.push("", page, ...body(page, snapshotView, 112, policy, blueprint).map((l) => l.text));
+    out.push(
+      "",
+      page,
+      ...body(page, snapshotView, 112, policy, blueprint, { zoom: 2, column: 0, routes }).map(
+        (l) => l.text,
+      ),
+    );
   }
   return out.map(clean).join("\n");
 }
@@ -421,6 +511,7 @@ export function boardFrame(
   color: boolean,
   error = "",
   blueprint = defaultBlueprint,
+  flow: FlowView = { zoom: 0, column: 0 },
 ) {
   const margin = columns >= 42 ? "  " : "";
   const width = Math.max(1, columns - 1 - margin.length * 2);
@@ -466,20 +557,43 @@ export function boardFrame(
   const top = header.slice(0, Math.max(1, height - 5));
   if (height >= 15) top.push(line(""));
   const available = Math.max(0, height - top.length - 1);
-  const rows = body(page, view, width, policy, blueprint);
+  const rows = body(page, view, width, policy, blueprint, flow, flow.zoom === 0);
+  const requested =
+    page === "Blueprint" && flow.focus
+      ? rows.findIndex((item) => item.heading && item.node === flow.focus)
+      : -1;
+  if (requested >= 0) offset = requested - Math.floor(available / 2);
+  const column =
+    page === "Blueprint" && flow.zoom > 0
+      ? Math.max(
+          0,
+          Math.min(
+            flow.column,
+            rows.reduce((max, item) => Math.max(max, stringWidth(item.text) - width), 0),
+          ),
+        )
+      : 0;
   if (page === "Threads") {
     const selected = rows.findIndex((l) => l.tone === "active");
     if (selected >= 0) offset = Math.min(selected, Math.max(offset, selected - available + 1));
   }
   offset = Math.max(0, Math.min(offset, Math.max(0, rows.length - available)));
-  const visible = rows.slice(offset, offset + available);
+  const focus = rows[offset + Math.floor(available / 2)]?.node;
+  const visible = rows
+    .slice(offset, offset + available)
+    .map((item) => (column ? { ...item, text: panLine(item.text, column) } : item));
   while (visible.length < available) visible.push(line(""));
   const keys =
-    width < 40
-      ? "1–5 view  ↔  ↕  q quit"
-      : width < 55
-        ? "1–5 views · ↔ thread · ↕ scroll · q quit"
-        : "1–5 views    ← → thread    ↑ ↓ browse    r refresh    q quit";
+    page === "Blueprint"
+      ? width >= 67
+        ? ["Fit", "Roles", "Conditions"][flow.zoom] +
+          "    +/− zoom    0 fit    Shift+arrows pan    q quit"
+        : "+/− zoom · 0 fit · ⇧ arrows pan"
+      : width < 40
+        ? "1–5 view  ↔  ↕  q quit"
+        : width < 55
+          ? "1–5 views · ↔ thread · ↕ scroll · q quit"
+          : "1–5 views    ← → thread    ↑ ↓ browse    r refresh    q quit";
   const status =
     rows.length > available && width >= 75 ? "    " + (offset + 1) + "/" + rows.length : "";
   const lines = [...top, ...visible, line(error || keys + status, error ? "blocked" : "dim")].slice(
@@ -487,5 +601,5 @@ export function boardFrame(
     height,
   );
   const output = lines.map((item) => margin + paint(item, width, color));
-  return { lines: output, offset };
+  return { lines: output, offset, column, focus };
 }

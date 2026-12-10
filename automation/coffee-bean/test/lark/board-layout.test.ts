@@ -7,7 +7,9 @@ import { stripVTControlCharacters } from "node:util";
 import { test } from "bun:test";
 import stringWidth from "string-width";
 import { Chalk } from "chalk";
-import { boardFrame, pages } from "../../src/lark/board-layout.ts";
+import { defaultBlueprint } from "../../src/lark/board-blueprint.ts";
+import { boardFrame, pages, snapshot } from "../../src/lark/board-layout.ts";
+import { presetRoutes } from "../../src/intake-task/blueprint-routes.ts";
 import { emptyBoard, type Thread } from "../../src/lark/board-view.ts";
 
 test("the Node bundle displays the skill policy installed beside it", () => {
@@ -121,7 +123,10 @@ test("terminal columns align across CJK, combining marks and emoji in wide and c
     const list = boardFrame(v, policy, "Threads", 100, 24, 0, true).lines;
     const coloredState = paint(state);
     const throughLabel = coloredState.slice(0, coloredState.indexOf(state) + state.length);
-    assert.ok(list.some((s) => s.includes(throughLabel)), state);
+    assert.ok(
+      list.some((s) => s.includes(throughLabel)),
+      state,
+    );
     assert.ok(list.some((s) => s.includes(palette.bgCyan.black.bold("[2 Threads]"))));
   }
   thread.state = "running";
@@ -160,5 +165,40 @@ test("terminal columns align across CJK, combining marks and emoji in wide and c
         assert.equal(left, eventColumn);
       }
     }
+  }
+});
+
+test("Blueprint zoom shows roles and conditions, pans wide rows, and keeps every edge in snapshots", () => {
+  const view = emptyBoard();
+  const policy = { file: "fixture" };
+  const routes = presetRoutes("mixed", {});
+  const overview = boardFrame(view, policy, "Blueprint", 84, 30, 0, false);
+  const overviewText = overview.lines.join("\n");
+  assert.match(overviewText, /\[Intake\]/);
+  assert.match(overviewText, /↪ \[Review\]/);
+  assert.doesNotMatch(overviewText, /First blocker/);
+  const details = boardFrame(view, policy, "Blueprint", 96, 30, 0, false, "", defaultBlueprint, {
+    zoom: 2,
+    column: 0,
+    routes,
+    focus: "review",
+  });
+  const detailText = details.lines.join("\n");
+  assert.match(detailText, /First blocker with a correction available → Fix/);
+  assert.match(detailText, /Independent reviewer · preset · codex/);
+  const panned = boardFrame(view, policy, "Blueprint", 42, 30, 0, false, "", defaultBlueprint, {
+    zoom: 2,
+    column: 14,
+    routes,
+    focus: "review",
+  });
+  assert.equal(panned.column, 14);
+  assert.doesNotMatch(panned.lines.join("\n"), /\[Intake\]/);
+  assert.ok(panned.lines.every((text) => stringWidth(text) < 42));
+  const archived = snapshot(view, policy, false, defaultBlueprint, "Blueprint", routes);
+  for (const stage of Object.values(defaultBlueprint.stages)) {
+    assert.match(archived, new RegExp(`\\[${stage.label}\\]`));
+    for (const condition of Object.values(stage.next ?? {}))
+      assert.ok(archived.includes(condition));
   }
 });

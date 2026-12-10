@@ -38,6 +38,7 @@ const identify = Schema.decodeUnknownSync(
     session: Schema.String,
     generation: Schema.String,
     ready: Schema.Boolean,
+    routeVerified: Schema.optionalKey(Schema.Boolean),
   }),
 );
 const locator = Schema.decodeUnknownSync(
@@ -131,7 +132,10 @@ function socketRequest(
   endpoint: string,
   request: Record<string, unknown>,
 ): Promise<unknown> {
-  const { socket, token } = settings(job);
+  const { socket, token, runtime } = settings(job);
+  const route = runtime.preset
+    ? { provider: runtime.provider, model: runtime.model, thinking: runtime.thinking }
+    : undefined;
   if (dirname(endpoint) !== dirname(socket))
     throw new Refused("Pi socket is outside the private directory.");
   const directory = lstatSync(dirname(socket));
@@ -163,7 +167,7 @@ function socketRequest(
     );
     connection.on("connect", () => {
       sent = true;
-      connection.write(JSON.stringify({ ...request, token }) + "\n");
+      connection.write(JSON.stringify({ ...request, token, route }) + "\n");
     });
     connection.on("data", (chunk: string) => {
       data += chunk;
@@ -191,7 +195,12 @@ async function current(job: SavedJob) {
   const discovered = locator(JSON.parse(readFileSync(manifest, "utf8")));
   if (!existsSync(discovered.endpoint)) return null;
   try {
-    const result = identify(await socketRequest(job, discovered.endpoint, { kind: "identify" }));
+    const reply = await socketRequest(job, discovered.endpoint, { kind: "identify" });
+    const { refused } = response(reply);
+    if (refused) throw new Refused(refused);
+    const result = identify(reply);
+    if (settings(job).runtime.preset && !result.routeVerified)
+      throw new Refused("The Pi worker must be restarted with route verification before resuming.");
     if (result.session !== discovered.session || result.generation !== discovered.generation)
       throw new Refused("Pi socket identity differs from the locator.");
     return {
@@ -235,6 +244,14 @@ export const herdrRuntime: RuntimeAdapter = {
       command("pi", ["--version"], job.checkout).trim() !== "1.7.0"
     )
       throw new Refused("Herdr jobs require Herdr 0.9.0 and Pi 1.7.0.");
+    if (runtime.preset) {
+      const models = command("pi", ["--list-models", runtime.model], job.checkout);
+      const available = models.split("\n").some((line) => {
+        const [provider, model, , , thinking] = line.trim().split(/\s+/);
+        return provider === runtime.provider && model === runtime.model && thinking === "yes";
+      });
+      if (!available) throw new Refused(`Unavailable Pi route: ${runtime.provider}/${runtime.model}.`);
+    }
     const running = agents(call(job, ["agent", "list"])).result.agents;
     if (running.some((item) => item.agent_session?.value === session))
       throw new Refused(
@@ -270,6 +287,7 @@ export const herdrRuntime: RuntimeAdapter = {
         runtime.provider,
         "--model",
         runtime.model,
+        ...(runtime.thinking ? ["--thinking", runtime.thinking] : []),
         "--no-mcp",
         "--no-extensions",
         "--no-skills",

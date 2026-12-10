@@ -74,6 +74,43 @@ for (const runtime of runtimes) {
     return { dir, repo, git, commit, folder, config, task, out, json, args, run };
   }
 
+  test("a pinned Pi preset resolves project and task overrides and survives preset changes", (t) => {
+    const f = fixture(t);
+    f.json(f.config, { schemaVersion: 1, preset: "pi", models: { build: { effort: "xhigh" } } });
+    f.json(f.task, { requiredChecks: ["docs-links"], models: { build: { effort: "medium" } } });
+    const base = f.commit();
+    const result = f.run(...f.args(base));
+    assert.equal(result.status, 0, result.stderr);
+    const pin = JSON.parse(result.stdout);
+    assert.equal(pin.preset, "pi");
+    assert.deepEqual(pin.routes.build, {
+      harness: "pi", provider: "openai-codex", model: "gpt-6-luna", effort: "medium",
+    });
+    assert.deepEqual(pin.required_checks, ["docs-links"]);
+    f.json(f.config, { schemaVersion: 1, preset: "codex" });
+    const changed = f.commit();
+    const replay = f.run(...f.args(base));
+    assert.equal(replay.stdout, result.stdout);
+    const different = f.run(...f.args(changed));
+    assert.notEqual(different.status, 0);
+    assert.equal(readFileSync(f.out, "utf8"), result.stdout);
+  });
+
+  test("Mixed pins both coordinator routes and preserves other roles on a build override", (t) => {
+    const f = fixture(t);
+    f.json(f.config, {schemaVersion: 1, preset: "mixed", models: {build: {harness: "pi"}}});
+    const result = f.run(...f.args(f.commit()));
+    assert.equal(result.status, 0, result.stderr);
+    const { routes } = JSON.parse(result.stdout);
+    assert.equal(routes.coordinator.model, "claude-sonnet-5-5");
+    assert.equal(routes.coordinatorLong.model, "claude-opus-5-5");
+    assert.equal(routes.plan.effort, "medium");
+    assert.equal(routes.build.harness, "pi");
+    assert.equal(routes.buildMechanical, undefined);
+    assert.equal(routes.review.harness, "codex");
+    assert.equal(routes.reviewConsequential.model, "gpt-6.2-astra");
+  });
+
   test("a repo without settings can explicitly confirm zero checks", { timeout: 30000 }, (t) => {
     const f = fixture(t);
     const base = f.commit();

@@ -30,6 +30,7 @@ export class DeliveryPending extends Data.TaggedError("DeliveryPending")<{ reaso
 export const deliveryError = (cause: unknown) =>
   new DeliveryError({ message: (cause as Error).message, cause });
 type DeliveryOps = {
+  nativeActivity?: () => NonNullable<Activity["items"]>;
   read: (file: string) => Effect.Effect<Receipt | undefined, DeliveryError>;
   createOnce: (file: string, receipt: Receipt) => Effect.Effect<unknown, DeliveryError>;
   createTextOnce: (file: string, text: string) => Effect.Effect<boolean, DeliveryError>;
@@ -126,12 +127,14 @@ export function initialDeliveryProgram(config: DeliveryConfig, ops: DeliveryOps)
         );
       if (log?.agentId !== runId || !Array.isArray(log.items))
         return yield* Effect.fail(new DeliveryPending({ reason: "unverified-activity" }));
-      const matches = log.items.filter(
-        (event) =>
+      const findAssignment = (events: NonNullable<Activity["items"]>) =>
+        events.filter((event) =>
           event?.type === "user_message" &&
           typeof event.text === "string" &&
           event.text.startsWith(header + "\n"),
-      );
+        );
+      const observed = findAssignment(log.items);
+      const matches = observed.length ? observed : findAssignment(ops.nativeActivity?.() ?? []);
       if (matches.length > 1)
         return yield* Effect.fail(new DeliveryPending({ reason: "ambiguous-activity" }));
       if (matches.length === 1) {

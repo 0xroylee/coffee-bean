@@ -14,6 +14,15 @@ repo=$(CDPATH='' cd "$(dirname "$entry")/.." && pwd -P)
 
 case ${1:-} in
     update) shift; exec "$repo/install" --update "$@" ;;
+    onboard|blueprint)
+        command=$1
+        shift
+        if ! command -v node >/dev/null 2>&1; then
+            echo "bean $command requires Node.js 24 or later." >&2
+            exit 1
+        fi
+        exec node "$repo/automation/coffee-bean/skills/intake-task/scripts/repo-config.mjs" "$command" "$@"
+        ;;
     board)
         shift
         if ! command -v node >/dev/null 2>&1; then
@@ -32,7 +41,9 @@ case ${1:-} in
         ;;
     where) echo "$repo" ;;
     ''|-h|--help)
-        echo "Usage: bean update [codex|claude|all] [--backup-existing]"
+        echo "Usage: bean update [codex|claude|pi|all] [--backup-existing]"
+        echo "       bean onboard [--preset mixed|claude|codex|pi]"
+        echo "       bean blueprint [init|show] (see bean blueprint --help)"
         echo "       bean board [options] (see bean board --help)"
         echo "       bean job [command] (see bean job --help)"
         echo "       bean where    print the Coffee Bean checkout path"

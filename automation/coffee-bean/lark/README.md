@@ -12,18 +12,20 @@ cd coffee-bean/automation/coffee-bean
 bun install --frozen-lockfile
 ```
 
-Run the listener commands below from this directory. For a new installation, create the settings file once. For an existing group, use its current file and state directories so the bot can find earlier requests.
+For a Node-only listener, extract `coffee-bean-node.tar.gz` from [Releases](https://github.com/0xroylee/coffee-bean/releases). From the extracted directory, run `npm ci --prefix automation/coffee-bean/lark` and change to `automation/coffee-bean`. To use Node from a source checkout, run `./install` at the repo root to build its runtime bundles.
+
+From the package directory, create the settings file once for either installation. For an existing group, use its current file and state directories so the bot can find earlier requests.
 
 ```sh
 mkdir -p "$HOME/.config/coffee-bean"
 (umask 077 && cp -n lark/.env.example "$HOME/.config/coffee-bean/lark.env")
 ```
 
-For a Bun-free listener, install its Node dependencies instead: from `automation/coffee-bean`, run `cd lark && npm ci`. Run the Node examples below from `automation/coffee-bean/lark`.
+Run the Bun listener examples from the package directory and the Node examples from its `lark/` directory.
 
 ## Open the terminal board
 
-After running the repository installer, open `bean board` from any directory with Node.js 24 or later. It shows the blueprint with no configuration. To inspect saved records, run `bean board --scope /path/to/group` or supply the three environment settings below. Relative paths such as `--blueprint ./workflow.yml` resolve from your current directory.
+After running the repository installer, open `bean board` from any directory with Node.js 24 or later. It shows the blueprint with no configuration. To inspect saved records, run `bean board --scope /path/to/group` or supply the three environment settings below. Blueprint opens a flow diagram. Use `+` and `-` to change detail, `0` to fit the width, and Shift+arrows to pan. Zoom in for role routes and transition conditions. The expanded snapshot includes every edge, including return paths. Relative paths such as `--blueprint ./workflow.yml` resolve from your current directory.
 
 To use Bun with the listener settings file, run this from `automation/coffee-bean` on the listener host.
 
@@ -59,7 +61,7 @@ Preview your file from `automation/coffee-bean`. Use either `.yaml` or `.yml`.
 bun run board --blueprint ./workflow.yml --snapshot
 ```
 
-With Node, run `node board.mjs --blueprint /path/to/workflow.yml --snapshot` from `lark/`. Set `COFFEE_BOARD_BLUEPRINT` in `lark.env` to load a file by default. The `--blueprint` option takes precedence. In the terminal, refresh rereads the file. An invalid edit displays an error and leaves the last valid blueprint visible.
+With Node, run `node board.mjs --blueprint /path/to/workflow.yml --snapshot` from `lark/`. Set `COFFEE_BOARD_BLUEPRINT` in `lark.env` to load a file by default. `--blueprint` takes precedence, followed by `COFFEE_BOARD_BLUEPRINT`, the project's `.coffee-bean/blueprint.yaml`, and the bundled blueprint. In the terminal, refresh rereads the file. An invalid edit displays an error and leaves the last valid blueprint visible.
 
 The YAML describes the stages and roles shown in the terminal. Recorded workers still come from the run evidence. Set worker models and effort in the product repo's Coffee Bean settings, and use the skill policy for skills. The coordinator decides which roles to delegate. [Per-repo settings](../skills/intake-task/references/repo-config.md) · [Worker selection](../../../skills/run-paseo-workflow/SKILL.md#who-does-the-work)
 
@@ -266,8 +268,8 @@ cd automation/coffee-bean
 bun install --frozen-lockfile
 bun run lint
 bun run typecheck
-bun test
 bun run build
+bun test
 bun run check:bundles
 bun run parity
 bun run bench
@@ -277,7 +279,7 @@ bun run bench
 
 A GitHub interview brief includes its proposed run length when you confirm it. With the interview disabled, you can end the acceptance text with `Run length: long` or `Run length: short`. For an unclassified brief, the coordinator checks the route at kickoff before detailed planning. By default, short runs use Sonnet 5.5 and long runs use Opus 5.5 as coordinator.
 
-The tests simulate Lark, GitHub, and Paseo using temporary files. No bot credentials are needed. For a change to the conversation, start with [intake](../src/lark/intake.ts). For retries or PR notifications, start with the [delivery queue](../src/lark/delivery-queue.ts). The [Paseo worker](../src/lark/paseo-delivery.ts) starts or resumes an implementation run. The legacy `.mjs` entry points are generated bundles; edit the TypeScript sources and run `bun run build`. The parity command runs those bundles with Node and removes Bun from the child PATH.
+The tests simulate Lark, GitHub, and Paseo using temporary files. No bot credentials are needed. For a change to the conversation, start with [intake](../src/lark/intake.ts). For retries or PR notifications, start with the [delivery queue](../src/lark/delivery-queue.ts). The [Paseo worker](../src/lark/paseo-delivery.ts) starts or resumes an implementation run. Edit the TypeScript sources and run `bun run build` to generate the Node entry points in your checkout. The parity command runs those bundles with Node and removes Bun from the child PATH.
 
 For changes to the shared workflow, run the wider suite from the repo root.
 

@@ -8,8 +8,8 @@ Read this once at the start of a run and again when a new unit is added.
 2. The invoker matches a managed owner by agent ID and an unmanaged owner by Claude session ID.
 3. If an owner is recorded, the invoker returns to that coordinator. If that coordinator cannot continue, the invoker stops under `recovery.md`.
 4. The invoker does not launch a second coordinator.
-5. For a new direct run, reuse the invoking Claude session when its verified model and effort match the intake selection. Otherwise launch the selected coordinator. After a managed intake claim, use the returned owner. An existing run, including one created before run lengths were recorded, resumes on its recorded owner and route.
-6. A reused invoker checks itself by the "Reused invoker" row in `launch-gate.md`, in the current kickoff turn. The invoker records the joined `requestRef`, model and effort before substantive work.
+5. For a new direct run, reuse the invoking session when its verified harness, model and effort match the intake selection. Otherwise launch the selected coordinator. After a managed intake claim, use the returned owner. An existing run, including one created before run lengths were recorded, resumes on its recorded owner and route.
+6. A reused invoker verifies its current route using the provider-session evidence in [the launch gate](launch-gate.md#verify-the-route-from-runtime-evidence). Record the matched evidence before substantive work.
 7. The invoker records the Paseo agent ID for a managed session. The invoker records "unmanaged, no Paseo agent ID" and the session ID for an unmanaged session.
 8. The invoker reconciles an unknown launch or send outcome under `recovery.md`.
 
@@ -33,11 +33,11 @@ Launch only if no owner is recorded and the invoker cannot be reused. Supply the
 PASEO run --no-wait --json --workspace <workspace_id> --title "<run>/coordinator/1" --provider claude --model <selected-coordinator-model> --thinking <selected-effort> --mode auto "<preflight prompt>"
 ```
 
-Launch the coordinator in Paseo `auto` mode. In `default` mode, every first use of a tool sends a permission prompt to the person.
+The example is for Claude. For a pinned Codex or Pi route, use its launch settings and provider-session verification in [the launch gate](launch-gate.md).
 
-1. The invoker saves the raw launch receipt and the known IDs: agent ID, attempt token, selected effort and requested route. The invoker records the Claude session ID from `runtimeInfo.sessionId` in `~/.paseo/agents/<slug>/<agent_id>.json`.
-2. The invoker verifies the exact `READY <token>` reply by the "Launch" row in `launch-gate.md`.
-3. The invoker appends the observed route and the matched `requestRef` to the run record.
+1. The invoker saves the raw launch receipt and the known IDs: agent ID, attempt token, selected effort and requested route. The invoker records the harness session ID from `runtimeInfo.sessionId` when available.
+2. The invoker verifies the exact `READY <token>` reply and actual route by the [launch gate](launch-gate.md#verify-the-route-from-runtime-evidence).
+3. The invoker appends the observed route and matched provider-session evidence to the run record.
 4. The invoker sends the handoff packet after step 3. The packet holds the absolute host path to `SKILL.md`, the run record path, role, token, objective, workspace, constraints and quoted authorization.
 5. The packet tells the child to read `SKILL.md` now and each reference at its stage. The child does not rely on automatic skill discovery.
 6. The coordinator owns dispatch, plan acceptance and decisions when evidence conflicts.

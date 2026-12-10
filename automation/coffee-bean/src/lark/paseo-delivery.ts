@@ -16,6 +16,7 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkAcceptance } from "../intake-task/open-reviewed-pr.ts";
+import { paseoModel, presetRoutes } from "../intake-task/blueprint-routes.ts";
 import { coordinatorModel } from "../intake-task/coordinator-route.ts";
 import { resolveConfigAsyncEffect } from "../intake-task/repo-config.ts";
 
@@ -424,12 +425,15 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
         // Replay old launch arguments when resuming a claim from before run-length routing.
         const confirmedLength = /(?:^|\n)Run length: (short|long)\s*$/.exec(job.accepted)?.[1];
         const runLength = pinned && pinned.runLength === undefined ? undefined : confirmedLength;
-        const model = settings.models.coordinator?.model ?? coordinatorModel(runLength ?? "short");
-        const effort = settings.models.coordinator?.effort ?? "high";
-        if (!model.startsWith("claude-")) {
+        const configuredCoordinator =
+          (runLength === "long" ? settings.routes?.coordinatorLong : undefined) ??
+          settings.routes?.coordinator;
+        const model = configuredCoordinator?.model ?? settings.models.coordinator?.model ?? coordinatorModel(runLength ?? "short");
+        const effort = configuredCoordinator?.effort ?? settings.models.coordinator?.effort ?? "high";
+        if ((configuredCoordinator && configuredCoordinator.harness !== "claude") || !model.startsWith("claude-")) {
           return {
             state: "blocked",
-            reason: "The configured coordinator model is unavailable on this route.",
+            reason: "Lark delivery requires a Claude coordinator. Start this issue from the selected assistant.",
           };
         }
         // dispatch-once owns the claim format. Its key is stable across workspace
@@ -762,11 +766,27 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
           const actor = response.agent ?? response;
           const title = actor.Name ?? actor.name ?? actor.title ?? "";
           const actualId = actor.Id ?? actor.id ?? actor.agentId;
-          const roleSettings = settings.models[role] ?? {};
+          const override = settings.models[role];
+          const usePinnedRoute =
+            settings.preset !== "mixed" || override?.harness || override?.provider || override?.model;
+          const configured = usePinnedRoute
+            ? (role === "review" ? settings.routes?.review : settings.routes?.build)
+            : undefined;
+          const roleSettings = configured
+            ? { model: paseoModel(configured), effort: configured.effort }
+            : settings.models[role] ?? {};
+          const reviewHarness = role === "review"
+            ? (settings.routes?.review.harness ??
+              (roleSettings.model?.includes("/") ? "pi" : undefined) ??
+              (roleSettings.model?.startsWith("claude-") ? "claude" : undefined) ??
+              presetRoutes("mixed", {}).review.harness)
+            : undefined;
+          const harness = configured?.harness ?? reviewHarness;
           if (
             actualId !== id ||
             resolve(actor.Cwd ?? actor.cwd ?? "") !== checkout ||
             (id !== runId && !namePattern.test(title)) ||
+            (harness && (actor.Provider ?? actor.provider) !== harness) ||
             (roleSettings.model && (actor.Model ?? actor.model) !== roleSettings.model) ||
             (roleSettings.effort &&
               (actor.Thinking ?? actor.thinking ?? actor.thinkingOptionId) !== roleSettings.effort)

@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import * as Schema from "effect/Schema";
 import { parseDocument } from "yaml";
 import bundled from "../../lark/blueprint.yaml" with { type: "text" };
@@ -46,8 +47,27 @@ function parseBlueprint(text: string, source: string) {
 }
 
 export type Blueprint = typeof Config.Type;
+export const blueprintTemplate = bundled;
 export const defaultBlueprint = parseBlueprint(bundled, "lark/blueprint.yaml");
 
 export function readBlueprint(path?: string): Blueprint {
   return path ? parseBlueprint(readFileSync(path, "utf8"), path) : defaultBlueprint;
+}
+
+
+export function projectRoot(cwd: string) {
+  for (let directory = resolve(cwd); ; directory = dirname(directory)) {
+    if (existsSync(join(directory, ".git"))) return directory;
+    if (dirname(directory) === directory) return undefined;
+  }
+}
+
+export function projectBlueprintPath(repo: string) {
+  return join(repo, ".coffee-bean", "blueprint.yaml");
+}
+
+export function findProjectBlueprint(repo: string | undefined) {
+  if (!repo) return undefined;
+  const path = projectBlueprintPath(repo);
+  return lstatSync(path, { throwIfNoEntry: false }) ? path : undefined;
 }

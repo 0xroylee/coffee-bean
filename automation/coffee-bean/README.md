@@ -45,7 +45,7 @@ Follow the [delivery handbook](../../docs/delivery-handbook.md) for the workflow
 | Lost reply | Separate live Paseo tests recovered the original run after a lost launch reply and confirmed the original assignment after a lost send reply. Concurrent confirmations and missing evidence also have [automated tests with a simulated dispatcher](test/dispatch-once.test.ts). |
 | Fix and review again | [PR #41's review record](https://github.com/0xroylee/coffee-bean/pull/41) shows that the first review found two problems. One correction fixed both and the second review passed. A live run that ends with a blocker in round 2 and opens a sub-issue remains unverified. |
 
-The [benchmark](bench/initial-delivery.mjs) measures local handoff and retry time. A fully unattended issue-to-PR run is still unverified.
+The [benchmark](src/bench/initial-delivery.ts) measures local handoff and retry time. A fully unattended issue-to-PR run is still unverified.
 
 <details>
 <summary>Issue forms and workflow steps</summary>
@@ -88,7 +88,7 @@ Commit an optional [`.coffee-bean/config.json`](skills/intake-task/references/re
 | The second review finds a new blocker | End the unit with a linked replan and leave the PR unpublished. |
 | The reviewer is interrupted or evidence is missing in round 2 | Keep the round for the same frozen tree. Hold publication until a current pass and all required checks. A changed tree has exhausted its rounds. |
 
-Run `bun run bench` from `automation/coffee-bean` to [benchmark managed delivery](bench/initial-delivery.mjs) with Node and Bun on the same local mock transport. The Node entry `node bench/initial-delivery.mjs` works from that directory too. The benchmark checks send counts and message IDs before reporting latency.
+From `automation/coffee-bean`, run `bun install --frozen-lockfile` and `bun run build` once, then run `bun run bench` to [benchmark managed delivery](src/bench/initial-delivery.ts) with Node and Bun on the same local mock transport. The Node entry `node bench/initial-delivery.mjs` works from that directory too. The benchmark checks send counts and message IDs before reporting latency.
 
 ## Worker context
 
@@ -101,7 +101,7 @@ Edit `defaults` in the [skill allowlist](skills/intake-task/references/skill-pol
 | [Matt Pocock’s skills](https://github.com/mattpocock/skills/tree/fe3b143d813e0d9f0b22531e4e4c5f239745d643/skills), trusted local copies or pinned upstream | `grilling`, `codebase-design` |
 | [Cursor pstack](https://github.com/cursor/plugins/tree/eb55343ae3a4756eb49fee9367d1e870992414b4/pstack), pinned checkout or remote file | `pstack-never-block-on-the-human`, `pstack-idempotency`, `pstack-prototype` (playbook), `pstack-statechart`, `pstack-blast-radius`, `pstack-benchmark-checklist` (explicit comparison) |
 
-From the repository root, list every source and its exact file without loading any instructions:
+After `./install` or `bun run build` in the package, run this command from the repository root to list the sources:
 
 ```sh
 node automation/coffee-bean/skills/intake-task/scripts/skill-scope.mjs --catalog

@@ -40,10 +40,18 @@ if (args[0] === 'send') {
   fs.writeFileSync(file('lookup'), '');
   const agents = fs.readdirSync(dir).filter(n => n.endsWith('.agent')).map(n => JSON.parse(fs.readFileSync(file(n), 'utf8')));
   console.log(JSON.stringify(agents));
+} else if (args[0] === 'provider' && args[1] === 'models') {
+  console.log(JSON.stringify(outcome === 'unsupported' ? [] : [
+    {id: 'openai-codex/gpt-6.2-sol', thinkingOptionIds: ['high']},
+    {id: 'claude-sonnet-5-5', thinkingOptionIds: ['high']},
+    {id: 'claude-opus-5-5', thinkingOptionIds: ['high']},
+  ]));
 } else if (args[0] === 'run') {
-  assert.equal(value('--mode'), 'auto');
+  const harness = value('--provider');
+  if (harness === 'pi') assert.ok(!args.includes('--mode'));
+  else assert.equal(value('--mode'), 'auto');
   const agent = {id: randomUUID(), workspaceId: value('--workspace'), title: value('--title'),
-    model: value('--model'), effort: value('--thinking')};
+    harness, model: value('--model'), effort: value('--thinking')};
   fs.appendFileSync(file('launches'), agent.id + '\n');
   if (process.env.MOCK_OUTCOME === 'unknown') process.exit(1);
   if (process.env.MOCK_OUTCOME === 'overlap') {

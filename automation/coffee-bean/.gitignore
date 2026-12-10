@@ -1,1 +1,15 @@
 node_modules/
+
+# Node runtime bundles from scripts/build.ts
+/lark/cli.mjs
+/lark/board.mjs
+/workers/job.mjs
+/lark/delivery-worker.mjs
+/skills/intake-task/scripts/repo-config.mjs
+/skills/intake-task/scripts/open-reviewed-pr.mjs
+/skills/intake-task/scripts/skill-scope.mjs
+/skills/intake-task/scripts/dispatch-once.mjs
+/skills/intake-task/scripts/coordinator-route.mjs
+/skills/intake-task/scripts/initial-delivery.mjs
+/bench/initial-delivery.mjs
+/.node-runtime

@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Schema from "effect/Schema";
+import { modelListed, paseoMode, roleRoute } from "../intake-task/blueprint-routes.ts";
+import { paseoPiActivity } from "../intake-task/paseo-pi-activity.ts";
 import { json, Refused } from "./runtime.ts";
 import type { Binding, JobIdentity, RuntimeAdapter } from "./runtime.ts";
 
@@ -45,11 +47,15 @@ function call(job: JobIdentity, args: string[], timeout?: number) {
   const endpoint = job.runtime.host;
   if (!endpoint && (process.env.PASEO_HOST || process.env.PASEO_HOME))
     throw new Refused("Set the local Paseo endpoint in workers.yaml for this environment.");
+  // Agent-scoped Paseo invocations inherit the caller's checkout even with --cwd.
+  const env = { ...process.env };
+  for (const key of ["PASEO_AGENT_ID", "PASEO_AGENT_CWD", "PASEO_WORKSPACE_ID"]) delete env[key];
   return json(
     "paseo",
     [...args, ...(endpoint ? ["--host", endpoint] : []), "--json"],
     job.checkout,
     timeout,
+    env,
   );
 }
 
@@ -62,7 +68,8 @@ function inspect(job: JobIdentity, binding: Binding) {
     info.Provider !== job.runtime.provider ||
     (model && info.Model !== model) ||
     (job.runtime.thinking && info.Thinking !== job.runtime.thinking) ||
-    (job.runtime.provider === "claude" && info.Mode !== "auto")
+    (job.runtime.provider === "claude" && info.Mode !== "auto") ||
+    (job.runtime.provider === "codex" && info.Mode !== "auto-review")
   )
     throw new Refused("Paseo agent route differs from the job's pinned route.");
   return info;
@@ -76,7 +83,13 @@ function log(job: JobIdentity, binding: Binding, preflight = false) {
 export const paseoRuntime: RuntimeAdapter = {
   async launch(job) {
     if (job.runtime.backend !== "paseo") throw new Error("Expected a Paseo job.");
-    const { model, thinking, provider } = job.runtime;
+    const { model, thinking, provider, preset } = job.runtime;
+    if (preset && model && thinking) {
+      const [source, id] = provider === "pi" ? model.split("/") : [provider, model];
+      const route = roleRoute({ harness: provider, provider: source, model: id, effort: thinking });
+      if (!modelListed(call(job, ["provider", "models", provider, "--thinking"]), route))
+        throw new Refused(`Unavailable Paseo route: ${model} at ${thinking}.`);
+    }
     call(job, [
       "run",
       "--cwd",
@@ -87,14 +100,14 @@ export const paseoRuntime: RuntimeAdapter = {
       provider,
       ...(model ? ["--model", model] : []),
       ...(thinking ? ["--thinking", thinking] : []),
-      ...(provider === "claude" ? ["--mode", "auto"] : []),
+      ...paseoMode(provider),
       "--no-wait",
       `Reply only ${ready(job)}. Use no tools and wait for the next message.`,
     ]);
   },
   async find(job) {
     const hits = namedAgents(call(job, ["ls", "--global", "--all"])).filter(
-      (agent) => agent.name === title(job) && agent.cwd === job.checkout,
+      (agent) => agent.name === title(job),
     );
     if (hits.length !== 1 || !hits[0] || hits[0].archivedAt != null) return null;
     const binding = { target: hits[0].id, session: null, generation: null, endpoint: null };
@@ -131,10 +144,14 @@ export const paseoRuntime: RuntimeAdapter = {
     }
   },
   async receipt(job, binding, prompt) {
-    const entries = log(job, binding);
-    const matches = entries.filter(
-      (entry) => entry.type === "user_message" && entry.text === prompt,
-    );
+    let entries = log(job, binding);
+    const findPrompt = (items: typeof entries) =>
+      items.filter((entry) => entry.type === "user_message" && entry.text === prompt);
+    let matches = findPrompt(entries);
+    if (!matches.length && job.runtime.backend === "paseo" && job.runtime.provider === "pi" && !job.runtime.host) {
+      entries = paseoPiActivity(binding.target, { title: title(job), checkout: job.checkout });
+      matches = findPrompt(entries);
+    }
     const input = matches[0];
     if (matches.length !== 1 || !input?.messageId) return null;
     const after = entries.slice(entries.indexOf(input) + 1);
