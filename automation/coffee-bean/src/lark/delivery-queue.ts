@@ -1,3 +1,4 @@
+import { effectOperations } from "../shared/effect-operations.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { Data, Effect, Fiber } from "effect";
 import type { Send } from "./github.ts";
@@ -144,21 +145,7 @@ export function createDeliveryQueue({
   }
   const active = new Map<string, Fiber.Fiber<void, never>>();
   let closed = false;
-  const operation = <A>(f: () => A | Promise<A>) =>
-    Effect.tryPromise({ try: async () => f(), catch: failure });
-  const execute = async <A>(program: Effect.Effect<A, QueueError>): Promise<A> => {
-    const result = await Effect.runPromise(
-      program.pipe(
-        Effect.catchDefect((cause) => Effect.fail(failure(cause))),
-        Effect.match({
-          onFailure: (error) => ({ ok: false as const, error }),
-          onSuccess: (value) => ({ ok: true as const, value }),
-        }),
-      ),
-    );
-    if (!result.ok) throw result.error.cause;
-    return result.value;
-  };
+  const { operation, execute } = effectOperations(failure);
   function eligible(root: string) {
     const question = db.prepare("SELECT * FROM intake_questions WHERE root=?").get(root) as
       | { kind: string; requester: string }

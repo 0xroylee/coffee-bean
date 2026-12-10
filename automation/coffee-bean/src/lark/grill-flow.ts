@@ -1,3 +1,4 @@
+import { effectOperations } from "../shared/effect-operations.ts";
 import { pilotAttempts, type StartAttempt } from "./intake-pilot.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { DatabaseSync } from "node:sqlite";
@@ -59,21 +60,7 @@ export function createGrillFlow(db: DatabaseSync, send: Send, issues: Issues, gr
     db
       .prepare("SELECT * FROM grill_turns WHERE root=? ORDER BY stamp DESC,id DESC LIMIT 1")
       .get(root) as Turn | undefined;
-  const operation = <A>(f: () => A | Promise<A>) =>
-    Effect.tryPromise({ try: async () => f(), catch: failure });
-  const execute = async <A>(program: Effect.Effect<A, FlowError>) => {
-    const result = await Effect.runPromise(
-      program.pipe(
-        Effect.catchDefect((cause) => Effect.fail(failure(cause))),
-        Effect.match({
-          onFailure: (error) => ({ ok: false as const, error }),
-          onSuccess: (value) => ({ ok: true as const, value }),
-        }),
-      ),
-    );
-    if (!result.ok) throw result.error.cause;
-    return result.value;
-  };
+  const { operation, execute } = effectOperations(failure);
   function begin(root: string, request: string) {
     db.prepare("INSERT INTO grill_threads(root,request) VALUES(?,?)").run(root, request);
   }

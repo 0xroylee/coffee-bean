@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { immediateTransaction } from "../shared/immediate-transaction.ts";
 
 export type TokenUsage = { input: number; output: number; cacheRead: number; cacheWrite: number };
 export type StartAttempt = () => (usage: TokenUsage) => void;
@@ -6,8 +7,7 @@ export type StartAttempt = () => (usage: TokenUsage) => void;
 // Called once by the operator after the listener is connected. Reopening the
 // pilot retains its original cutoff, cohort and receipts.
 export function activatePilot(db: DatabaseSync, now = Date.now()) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  immediateTransaction(db, () => {
     db.exec(`
       CREATE TABLE IF NOT EXISTS intake_pilot (
         singleton INTEGER PRIMARY KEY CHECK(singleton=1), started_at INTEGER NOT NULL,
@@ -36,11 +36,7 @@ export function activatePilot(db: DatabaseSync, now = Date.now()) {
       coalesce((SELECT max(rowid) FROM threads),0), coalesce((SELECT max(rowid) FROM grill_threads),0)`).run(
       now,
     );
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  });
 }
 
 export function pilotAttempts(

@@ -33,19 +33,25 @@ export type JobIdentity = {
   runtime: Runtime;
   pane: string | null;
 };
-export type Binding = {
-  target: string;
-  session: string | null;
-  generation: string | null;
-  endpoint: string | null;
-};
-export type Observation = {
-  status: string;
-  at: string;
-  send: boolean;
-  lastStatus?: string;
-  lastAt?: string;
-};
+export const decodeBinding = Schema.decodeUnknownSync(
+  Schema.Struct({
+    target: Schema.String,
+    session: Schema.NullOr(Schema.String),
+    generation: Schema.NullOr(Schema.String),
+    endpoint: Schema.NullOr(Schema.String),
+  }),
+);
+export const decodeObservation = Schema.decodeUnknownSync(
+  Schema.Struct({
+    status: Schema.String,
+    at: Schema.String,
+    send: Schema.Boolean,
+    lastStatus: Schema.optionalKey(Schema.String),
+    lastAt: Schema.optionalKey(Schema.String),
+  }),
+);
+export type Binding = ReturnType<typeof decodeBinding>;
+export type Observation = ReturnType<typeof decodeObservation>;
 export type Receipt = { input: string; output: string | null };
 export type RuntimeAdapter = {
   launch(job: SavedJob): Promise<void>;
@@ -138,11 +144,3 @@ export function command(name: string, args: string[], cwd: string, timeout = 12_
 }
 export const json = (name: string, args: string[], cwd: string, timeout?: number): unknown =>
   JSON.parse(command(name, args, cwd, timeout));
-
-export function workerAssets() {
-  return resolve(process.env.COFFEE_WORKER_ASSETS ?? import.meta.dirname);
-}
-
-export function operationPrompt(marker: string, text: string) {
-  return marker + "\n\n" + text;
-}

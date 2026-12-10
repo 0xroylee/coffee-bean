@@ -1,3 +1,4 @@
+import { effectOperations } from "../shared/effect-operations.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { Data, Effect } from "effect";
 import { transaction } from "../shared/sqlite.ts";
@@ -50,21 +51,7 @@ export function createIntake(db: DatabaseSync, send: Send, issues: Issues, grill
 
   const conversation = createGrillFlow(db, send, issues, grill, attachments);
 
-  const operation = <A>(f: () => A | Promise<A>) =>
-    Effect.tryPromise({ try: async () => f(), catch: failure });
-  const execute = async <A>(program: Effect.Effect<A, IntakeError>) => {
-    const result = await Effect.runPromise(
-      program.pipe(
-        Effect.catchDefect((cause) => Effect.fail(failure(cause))),
-        Effect.match({
-          onFailure: (error) => ({ ok: false as const, error }),
-          onSuccess: (value) => ({ ok: true as const, value }),
-        }),
-      ),
-    );
-    if (!result.ok) throw result.error.cause;
-    return result.value;
-  };
+  const { operation, execute } = effectOperations(failure);
   function askProgram(
     root: string,
     requester: string,

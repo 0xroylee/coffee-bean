@@ -1,3 +1,4 @@
+import { immediateTransaction } from "../shared/immediate-transaction.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -13,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import * as Schema from "effect/Schema";
-import { decodeRuntime, Refused } from "./runtime.ts";
+import { decodeBinding, decodeObservation, decodeRuntime, Refused } from "./runtime.ts";
 import type { Binding, JobIdentity, Observation, Receipt, Runtime } from "./runtime.ts";
 
 const jobRow = Schema.decodeUnknownSync(
@@ -29,23 +30,6 @@ const jobRow = Schema.decodeUnknownSync(
     launch: Schema.Literals(["new", "attempted", "bound", "refused"]),
     observation: Schema.NullOr(Schema.String),
     failure: Schema.NullOr(Schema.String),
-  }),
-);
-const decodeBinding = Schema.decodeUnknownSync(
-  Schema.Struct({
-    target: Schema.String,
-    session: Schema.NullOr(Schema.String),
-    generation: Schema.NullOr(Schema.String),
-    endpoint: Schema.NullOr(Schema.String),
-  }),
-);
-const decodeObservation = Schema.decodeUnknownSync(
-  Schema.Struct({
-    status: Schema.String,
-    at: Schema.String,
-    send: Schema.Boolean,
-    lastStatus: Schema.optionalKey(Schema.String),
-    lastAt: Schema.optionalKey(Schema.String),
   }),
 );
 const operationRow = Schema.decodeUnknownSync(
@@ -194,17 +178,6 @@ export function openJobs(state: string) {
       input TEXT, output TEXT, failure TEXT, PRIMARY KEY(job_id,seq), UNIQUE(job_id,request_key)
     ) STRICT;
   `);
-  function transaction<T>(f: () => T) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      const value = f();
-      db.exec("COMMIT");
-      return value;
-    } catch (cause) {
-      db.exec("ROLLBACK");
-      throw cause;
-    }
-  }
   const byId = (id: string) => {
     const row = db.prepare("SELECT * FROM jobs WHERE id=?").get(id);
     if (!row) throw new Refused("Job not found.");
@@ -235,7 +208,7 @@ export function openJobs(state: string) {
       explicitBackend: Runtime["backend"] | undefined;
       pane: string | undefined;
     }) {
-      return transaction(() => {
+      return immediateTransaction(db, () => {
         const hash = createHash("sha256").update(input.content).digest("hex");
         const row = db
           .prepare("SELECT * FROM jobs WHERE checkout=? AND request_key=?")
@@ -311,7 +284,7 @@ export function openJobs(state: string) {
       );
     },
     pinResume(id: string, prior: Binding) {
-      return transaction(() => {
+      return immediateTransaction(db, () => {
         const saved = byId(id);
         if (JSON.stringify(saved.binding) !== JSON.stringify(prior) || !prior.generation)
           return false;
@@ -329,7 +302,7 @@ export function openJobs(state: string) {
       db.prepare("DELETE FROM worker_resumes WHERE job_id=? AND generation=?").run(id, generation);
     },
     rebind(id: string, prior: Binding, next: Binding) {
-      return transaction(() => {
+      return immediateTransaction(db, () => {
         const op = latest(db, id);
         if (op && (op.state === "submitting" || op.state === "accepted"))
           throw new Refused("Resolve the last submitted prompt before rebinding.");
@@ -341,7 +314,7 @@ export function openJobs(state: string) {
       });
     },
     reserve(id: string, key: string, content: string) {
-      return transaction(() => {
+      return immediateTransaction(db, () => {
         const existing = db
           .prepare("SELECT * FROM operations WHERE job_id=? AND request_key=?")
           .get(id, key);

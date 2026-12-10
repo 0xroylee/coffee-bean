@@ -1,3 +1,4 @@
+import { effectOperations } from "../shared/effect-operations.ts";
 import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -413,21 +414,7 @@ export function createIssueFlow(
       throw new Error("Target repository has changed.");
     }
   }
-  const operation = <A>(f: () => A | Promise<A>) =>
-    Effect.tryPromise({ try: async () => f(), catch: failure });
-  const execute = async <A>(program: Effect.Effect<A, GithubError>): Promise<A> => {
-    const result = await Effect.runPromise(
-      program.pipe(
-        Effect.catchDefect((cause) => Effect.fail(failure(cause))),
-        Effect.match({
-          onFailure: (error) => ({ ok: false as const, error }),
-          onSuccess: (value) => ({ ok: true as const, value }),
-        }),
-      ),
-    );
-    if (!result.ok) throw result.error.cause;
-    return result.value;
-  };
+  const { operation, execute } = effectOperations(failure);
   function issueBody(root: string, task: TaskRow) {
     const hash = createHash("sha256")
       .update(JSON.stringify([namespace, root, task.repo]))

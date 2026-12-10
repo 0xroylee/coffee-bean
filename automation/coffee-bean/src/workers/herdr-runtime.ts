@@ -1,9 +1,9 @@
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { createConnection } from "node:net";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import * as Schema from "effect/Schema";
-import { command, herdrConfigRoot, json, Refused, workerAssets } from "./runtime.ts";
+import { command, herdrConfigRoot, json, Refused } from "./runtime.ts";
 import type { RuntimeAdapter } from "./runtime.ts";
 import type { SavedJob } from "./store.ts";
 
@@ -245,7 +245,7 @@ export const herdrRuntime: RuntimeAdapter = {
     const view = paneInfo(call(job, ["pane", "get", pane])).result.pane;
     if (view.cwd !== job.checkout || view.foreground_cwd !== job.checkout)
       throw new Refused("Herdr pane checkout does not match the requested checkout.");
-    const extension = join(workerAssets(), "herdr-submit.ts");
+    const extension = resolve(process.env.COFFEE_WORKER_ASSETS ?? import.meta.dirname, "herdr-submit.ts");
     if (!existsSync(extension)) throw new Refused("The Coffee Bean Pi extension is missing.");
     const integration = join(
       process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent"),

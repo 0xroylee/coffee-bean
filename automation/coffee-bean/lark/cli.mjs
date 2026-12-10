@@ -3625,6 +3625,7 @@ var failCause2 = failCause;
 var try_2 = try_;
 var flatMap2 = flatMap;
 var tap2 = tap;
+var result2 = result;
 var map2 = map;
 var asVoid2 = asVoid;
 var catch_2 = catch_;
@@ -9418,6 +9419,18 @@ function createAttachments({ db, dir, download, send, extract: extract2 = extrac
   return { record, settle, forModel, render, rows };
 }
 
+// src/shared/effect-operations.ts
+function effectOperations(failure) {
+  const operation = (action) => tryPromise2({ try: async () => action(), catch: failure });
+  async function execute(program) {
+    const result = await runPromise2(program.pipe(catchDefect2((cause) => fail4(failure(cause))), result2));
+    if (result._tag === "Failure")
+      throw result.failure.cause;
+    return result.success;
+  }
+  return { operation, execute };
+}
+
 // src/lark/intake-pilot.ts
 function pilotAttempts(db, root, turnId) {
   if (!db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='intake_pilot_threads'").get())
@@ -9783,16 +9796,7 @@ function createIssueFlow(db, send, tracker, requester, namespace, attachments, n
       throw new Error("Target repository has changed.");
     }
   }
-  const operation = (f) => tryPromise2({ try: async () => f(), catch: failure });
-  const execute = async (program) => {
-    const result = await runPromise2(program.pipe(catchDefect2((cause) => fail4(failure(cause))), match4({
-      onFailure: (error) => ({ ok: false, error }),
-      onSuccess: (value) => ({ ok: true, value })
-    })));
-    if (!result.ok)
-      throw result.error.cause;
-    return result.value;
-  };
+  const { operation, execute } = effectOperations(failure);
   function issueBody(root, task) {
     const hash = createHash2("sha256").update(JSON.stringify([namespace, root, task.repo])).digest("hex");
     const marker = "<!-- coffee-bean-intake " + hash + " -->";
@@ -10008,16 +10012,7 @@ function createGrillFlow(db, send, issues, grill, attachments) {
       root TEXT NOT NULL, event TEXT NOT NULL, turn_id TEXT, PRIMARY KEY(root,event));`);
   const thread = (root) => db.prepare("SELECT * FROM grill_threads WHERE root=?").get(root);
   const latest = (root) => db.prepare("SELECT * FROM grill_turns WHERE root=? ORDER BY stamp DESC,id DESC LIMIT 1").get(root);
-  const operation = (f) => tryPromise2({ try: async () => f(), catch: failure2 });
-  const execute = async (program) => {
-    const result = await runPromise2(program.pipe(catchDefect2((cause) => fail4(failure2(cause))), match4({
-      onFailure: (error) => ({ ok: false, error }),
-      onSuccess: (value) => ({ ok: true, value })
-    })));
-    if (!result.ok)
-      throw result.error.cause;
-    return result.value;
-  };
+  const { operation, execute } = effectOperations(failure2);
   function begin(root, request) {
     db.prepare("INSERT INTO grill_threads(root,request) VALUES(?,?)").run(root, request);
   }
@@ -10155,16 +10150,7 @@ function createIntake(db, send, issues, grill, attachments) {
     id INTEGER PRIMARY KEY, root TEXT NOT NULL UNIQUE, choice TEXT NOT NULL);`);
   const question = (root) => db.prepare("SELECT * FROM intake_questions WHERE root=?").get(root);
   const conversation = createGrillFlow(db, send, issues, grill, attachments);
-  const operation = (f) => tryPromise2({ try: async () => f(), catch: failure3 });
-  const execute = async (program) => {
-    const result = await runPromise2(program.pipe(catchDefect2((cause) => fail4(failure3(cause))), match4({
-      onFailure: (error) => ({ ok: false, error }),
-      onSuccess: (value) => ({ ok: true, value })
-    })));
-    if (!result.ok)
-      throw result.error.cause;
-    return result.value;
-  };
+  const { operation, execute } = effectOperations(failure3);
   function askProgram(root, requester, kind = "goal", request, msg) {
     return gen2(function* () {
       if (!requester || !["goal", "install-demo", "demo", "github"].includes(kind))
@@ -10309,16 +10295,7 @@ function createDeliveryQueue({
   }
   const active = new Map;
   let closed = false;
-  const operation = (f) => tryPromise2({ try: async () => f(), catch: failure4 });
-  const execute = async (program) => {
-    const result = await runPromise2(program.pipe(catchDefect2((cause) => fail4(failure4(cause))), match4({
-      onFailure: (error) => ({ ok: false, error }),
-      onSuccess: (value) => ({ ok: true, value })
-    })));
-    if (!result.ok)
-      throw result.error.cause;
-    return result.value;
-  };
+  const { operation, execute } = effectOperations(failure4);
   function eligible(root) {
     const question = db.prepare("SELECT * FROM intake_questions WHERE root=?").get(root);
     const task = issues.row(root);
