@@ -29,6 +29,8 @@ Honor explicit role and model choices. When the brief or publication route promi
 
 Worker entries give the defaults for delegated work. An explicit role override also applies when the coordinator performs that role directly.
 
+At kickoff, use the existing route pin named in the handoff; read and record its table and field sources before selecting roles. Never repin an existing run. For an unmanaged, unpinned kickoff, create a pin beside `required-checks.json` as described in [routes](../intake-task/references/routes.md). For a legacy handoff with no route pin, use the pinned `models` and defaults without host settings; do not create a pin. For a route pin, run `routes.mjs ls --pin "$routes_pin" --check --json`.
+
 Find the default and alternative role routes in [route defaults](../intake-task/references/routes.default.json); choose a planner for a [bounded planning question](references/plan.md#choose-the-planner).
 
 Honor explicit model, effort, speed, harness and billing choices. The opt-in Claude build route is `claude-sonnet-5-5` at `high`. Pi's `openai-codex` uses the subscription. An API route requires explicit selection. Fixes keep the unit's build route. Verify Fast on the worker turn unless the user selected another speed. Stop the assignment on a route mismatch.

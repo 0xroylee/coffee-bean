@@ -15,17 +15,24 @@ Honor an explicit short or long choice. Apply the [confirmed model and effort ov
 
 ## Claim a managed coordinator
 
-For a new or retried managed GitHub handoff, invoke the generated `scripts/dispatch-once.mjs` helper on the controller with the confirmed run length. Include `--model` or `--effort` for a pinned override. Both deliveries must use the same controller, persistent state directory and Paseo destination.
+For a new managed GitHub handoff, pin routes on the controller before the first dispatch, using the same repo, baseline and task settings as the repo settings pin. Keep the route pin in the persistent controller run directory beside `required-checks.json`:
+
+```sh
+node "$intake_skill/scripts/routes.mjs" pin --repo "$product_repo" --base "$baseline_sha" \
+  --task "$task_settings" --out "$run_dir/routes.json"
+```
+
+On retry reuse that pin; pinning identical bytes is safe. Then invoke the generated `scripts/dispatch-once.mjs` helper with the confirmed run length and the pin. Include `--model` or `--effort` only when they match the pinned route. Both deliveries must use the same controller, persistent state directory and Paseo destination.
 
 ```sh
 node "$intake_skill/scripts/dispatch-once.mjs" \
   --repo "$repo" --issue "$issue_number" --revision "$confirmed_revision" --route "$route" \
-  --workspace "$workspace_id" --run-length "$run_length"
+  --workspace "$workspace_id" --run-length "$run_length" --route-pin "$run_dir/routes.json"
 ```
 
-Bun also runs this command. Replay the original launch arguments on retry, including for older claims made with explicit model and effort. The claim identifies the initial launch. Read the run record for the current stage, owner and model after a promotion. The helper records an attempt before starting the coordinator preflight. Its default state directory is `$XDG_STATE_HOME/coffee-bean/handoffs` or `~/.local/state/coffee-bean/handoffs`. Use `--state` for another persistent directory outside the product checkout. Retain the claim, receipt and handoff records together. Pass `--host` when targeting a named Paseo destination.
+Bun also runs this command. Older claims made before phase 2 without a route pin replay their original arguments unchanged. The claim identifies the initial launch. Read the run record for the current stage, owner and model after a promotion. The helper records an attempt before starting the coordinator preflight. Its default state directory is `$XDG_STATE_HOME/coffee-bean/handoffs` or `~/.local/state/coffee-bean/handoffs`. Use `--state` for another persistent directory outside the product checkout. Retain the claim, receipt and handoff records together. Pass `--host` when targeting a named Paseo destination.
 
-- **`verify-and-handoff`** gives one caller ownership of the initial assignment. Record the returned `runId`, title and token. Follow the workflow launch gate to verify that agent's READY response, actual route and workspace. Then use the assignment command below to send the confirmed brief, confirmation and any pinned settings. Record the run ID on the issue when tracker writes are authorized.
+- **`verify-and-handoff`** gives one caller ownership of the initial assignment. Record the returned `runId`, title and token. Follow the workflow launch gate to verify that agent's READY response, actual route and workspace. Then use the assignment command below to send the confirmed brief, confirmation, pinned settings and the `routes.json` path. Record the run ID on the issue when tracker writes are authorized.
 - **`resume`** returns the same coordinator. Reconcile its recorded stage or activity. If an assignment is pinned, the helper also reports its delivery status. A repeated confirmation alone never warrants sending that assignment again.
 - **Missing receipt.** The helper looks up the persisted attempt title, including archived agents, and recovers a unique match. If no match appears within the wait window, retry the same command with the same state. An ambiguous result or lookup failure needs reconciliation. Keep the claim even if its owner died before sending the launch.
 

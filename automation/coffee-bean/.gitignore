@@ -5,6 +5,7 @@ node_modules/
 /lark/board.mjs
 /workers/job.mjs
 /lark/delivery-worker.mjs
+/skills/intake-task/scripts/routes.mjs
 /skills/intake-task/scripts/repo-config.mjs
 /skills/intake-task/scripts/open-reviewed-pr.mjs
 /skills/intake-task/scripts/skill-scope.mjs

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Coffee Bean repository configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "routes"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 2
+    },
+    "requiredChecks": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^\\S(?:[\\s\\S]*\\S)?(?![\\s\\S])"
+      }
+    },
+    "routes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "coordinator-short": {
+          "$ref": "#/$defs/role"
+        },
+        "coordinator-long": {
+          "$ref": "#/$defs/role"
+        },
+        "plan": {
+          "$ref": "#/$defs/role"
+        },
+        "plan-specialist": {
+          "$ref": "#/$defs/role"
+        },
+        "build": {
+          "$ref": "#/$defs/role"
+        },
+        "build-mechanical": {
+          "$ref": "#/$defs/role"
+        },
+        "review": {
+          "$ref": "#/$defs/role"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "role": {
+      "type": "object",
+      "minProperties": 1,
+      "dependentRequired": { "provider": ["model"], "model": ["provider"] },
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "none"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "fast": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

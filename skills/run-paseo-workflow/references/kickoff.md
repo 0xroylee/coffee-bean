@@ -119,7 +119,7 @@ Parallel work needs disjoint files, a separate worktree per unit at the same rec
 
 Carry the source issue, confirmed outcome and scope, acceptance check, delivery route, and quoted authorization into the run record. Use the issue as the unit's parent. On resume, match the existing run before starting a worker. For a chat-only draft, keep its stable source reference and record any pending issue operation.
 
-For a Coffee Bean handoff, record the confirmed settings file alongside the baseline. Read its model and effort overrides before selecting each role. Apply the existing launch gate and record the observed route. Fixes reuse the original build route. On resume read the recorded settings file.
+For a Coffee Bean handoff, record the confirmed settings file alongside the baseline. If the handoff names an existing `routes.json`, read and record it before selecting roles; that pin wins over settings and the current host. Never repin it. Only an unmanaged, unpinned kickoff creates a route pin. For a legacy handoff without a route pin, resolve from the pinned `models` and defaults without host settings, and do not create a pin. Apply the existing launch gate and record the observed route. Fixes reuse the original build route. On resume read the recorded files.
 
 For a long run, record the Claude session ID when the requester agrees to the plan, when the coordinator starts the first authorized build, and at resume. Match all applicable entries to the original owner. For a design-only run, finish at the agreed plan. Use role defaults unless overridden. Record known budgets, the exhaustion action, authorized checks and publication permissions.
 

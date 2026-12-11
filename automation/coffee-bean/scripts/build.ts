@@ -11,6 +11,7 @@ const entries = [
   ["src/lark/delivery-worker-main.ts", "lark/delivery-worker.mjs"],
   ...["repo-config", "open-reviewed-pr", "skill-scope", "dispatch-once"].map(name => [`src/intake-task/${name}-main.ts`, `skills/intake-task/scripts/${name}.mjs`]),
   ...["coordinator-route", "initial-delivery"].map(name => [`src/intake-task/${name}.ts`, `skills/intake-task/scripts/${name}.mjs`]),
+  ["src/routes/cli-main.ts", "skills/intake-task/scripts/routes.mjs"],
   ["src/bench/initial-delivery.ts", "bench/initial-delivery.mjs"],
 ] as const;
 const check = process.argv.includes("--check");

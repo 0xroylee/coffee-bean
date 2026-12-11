@@ -16,7 +16,6 @@ import {
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkAcceptance } from "../intake-task/open-reviewed-pr.ts";
-import { resolveConfigAsyncEffect } from "../intake-task/repo-config.ts";
 
 const root = packageRoot(import.meta.url);
 const skill = resolve(root, "../../skills/run-paseo-workflow/SKILL.md");
@@ -383,6 +382,9 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
           : yield* command("git", ["rev-parse", "refs/remotes/origin/" + base], checkout);
         const config = { repo, number, revision, base, baseline, branch };
         yield* once(join(dir, "job.json"), JSON.stringify(config) + "\n");
+        const { resolveConfigAsyncEffect } = yield* Effect.promise(
+          () => import("../intake-task/repo-config.ts"),
+        );
         const settings = yield* resolveConfigAsyncEffect(checkout, baseline, {
           requiredChecks: ["confirmed-acceptance"],
         }).pipe(Effect.mapError((error) => failure(error.cause)));
@@ -424,9 +426,28 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
         const confirmedLength = /(?:^|\n)Run length: (short|long)\s*$/.exec(job.accepted)?.[1];
         const runLength = pinned && pinned.runLength === undefined ? undefined : confirmedLength;
         const { resolveRoutes } = yield* Effect.promise(() => import("../routes/resolve.ts"));
-        const coordinatorRoute = resolveRoutes({ repo: { models: settings.models } })[
-          runLength === "long" ? "coordinator-long" : "coordinator-short"
-        ].route;
+        const routesFile = join(dir, "routes.json");
+        let routes;
+        if (existsSync(routesFile)) routes = parse(routesFile).routes;
+        else if (pinned) routes = resolveRoutes({ repo: { models: settings.models } });
+        else {
+          const { resolveRouteSnapshotEffect } = yield* Effect.promise(
+            () => import("../intake-task/repo-config.ts"),
+          );
+          const snapshot = yield* resolveRouteSnapshotEffect(checkout, baseline, {
+            requiredChecks: ["confirmed-acceptance"],
+          }).pipe(Effect.mapError((error) => failure(error.cause)));
+          yield* once(routesFile, JSON.stringify(snapshot) + "\n");
+          routes = parse(routesFile).routes;
+        }
+        const coordinatorId = runLength === "long" ? "coordinator-long" : "coordinator-short";
+        const coordinatorRoute = routes[coordinatorId].route;
+        if (existsSync(routesFile)) {
+          for (const id of ["coordinator-short", "coordinator-long"] as const) {
+            const saved = routes[id]?.route;
+            if (saved?.fast !== undefined) resolveRoutes({ host: { [id]: saved } });
+          }
+        }
         const { model, effort } = coordinatorRoute;
         if (!model.startsWith("claude-")) {
           return {
@@ -533,6 +554,7 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
           "--workspace",
           workspace,
           ...(runLength ? ["--run-length", runLength] : []),
+          ...(existsSync(routesFile) ? ["--route-pin", routesFile] : []),
           "--model",
           model,
           "--effort",
@@ -635,7 +657,14 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
               packet +
                 "\nFollow all required check IDs and role model/effort overrides pinned in " +
                 settingsFile +
-                "; map each required check to project evidence before implementation.\n",
+                "; map each required check to project evidence before implementation.\n" +
+                (existsSync(routesFile)
+                  ? "Use the existing pinned routes in " +
+                    routesFile +
+                    " for role selection; do not repin.\n"
+                  : "Legacy handoff: derive routes from the pinned models in " +
+                    settingsFile +
+                    " and defaults, without host settings or a new pin.\n"),
             );
           }
           const delivery = yield* json("node", [

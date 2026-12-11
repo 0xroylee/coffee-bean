@@ -23,3 +23,13 @@ node "$intake_skill/scripts/repo-config.mjs" --repo "$product_repo" --base "$bas
 ```
 
 The same command accepts `bun` in place of `node`. Omit `--out` to preview. The helper reads the committed Git blob and records its ID, the baseline, the combined checks and model overrides. Store the pin with the handoff. Resume using those saved bytes even if the product config changes. If the pin is lost, recover it from the confirmed baseline and original brief. Reverting a config change in Git applies to runs based on the revert.
+
+## Explicit routes (v2)
+
+A v2 config uses [the v2 schema](repo-config.v2.schema.json) and `routes` in place of `models`:
+
+```json
+{"schemaVersion":2,"routes":{"build":{"provider":"opencode","model":"opencode-go/deepseek-v4-pro","effort":"high"}}}
+```
+
+Set provider and model together. Effort, mode and fast can each be set alone. The `grill` role is not a repository or task setting. See [routes](routes.md) for host settings, precedence and route pins.

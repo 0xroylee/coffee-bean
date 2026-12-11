@@ -96,11 +96,7 @@
         },
         {
           "when": "for broad or unusually complex work (with either review model)",
-          "route": {
-            "provider": "pi",
-            "model": "openai-codex/gpt-6.2-sol",
-            "effort": "xhigh"
-          }
+          "effort": "xhigh"
         }
       ]
     },

@@ -14,6 +14,7 @@ repo=$(CDPATH='' cd "$(dirname "$entry")/.." && pwd -P)
 
 case ${1:-} in
     update) shift; exec "$repo/install" --update "$@" ;;
+    route) shift; exec node "$repo/automation/coffee-bean/skills/intake-task/scripts/routes.mjs" "$@" ;;
     board)
         shift
         if ! command -v node >/dev/null 2>&1; then
@@ -33,6 +34,7 @@ case ${1:-} in
     where) echo "$repo" ;;
     ''|-h|--help)
         echo "Usage: bean update [codex|claude|all] [--backup-existing]"
+        echo "       bean route ls [options]"
         echo "       bean board [options] (see bean board --help)"
         echo "       bean job [command] (see bean job --help)"
         echo "       bean where    print the Coffee Bean checkout path"

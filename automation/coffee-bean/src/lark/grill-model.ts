@@ -111,7 +111,10 @@ function loadInstructions(config: any, directory: string) {
 export function redact(text: string) {
   return text
     .replace(/\b(Bearer|Basic|token)\s+[\w.~+/=-]{8,}/gi, "$1 [redacted]")
-    .replace(/((?:api[_-]?key|secret|password|passwd|token|authorization|cookie)["']?\s*[:=]\s*["']?)[^\s"',;}]+/gi, "$1[redacted]")
+    .replace(
+      /((?:api[_-]?key|secret|password|passwd|token|authorization|cookie)["']?\s*[:=]\s*["']?)[^\s"',;}]+/gi,
+      "$1[redacted]",
+    )
     .replace(/\b(?:sk|pk|rk)-[\w-]{8,}/g, "[redacted]")
     .replace(/\b(?:gh[pousr]_\w{20,}|github_pat_\w{20,}|xox[abpr]-[\w-]{10,})/g, "[redacted]")
     .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g, "[redacted]")
@@ -136,12 +139,25 @@ function piFailureDetail(error: { cause?: unknown; stderr?: string | undefined }
           : cause.signal
             ? `signal ${cause.signal}`
             : `spawn error ${cause.code ?? cause.message ?? "unknown"}`;
-  const tail = redact((error.stderr ?? "").slice(-2000)).replace(/\s+/g, " ").trim().slice(-500);
+  const tail = redact((error.stderr ?? "").slice(-2000))
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(-500);
   return `Pi ${kind}; stderr: ${tail || "(empty)"}`;
 }
 
-type GenerateInput = { model: string; instructions: string; conversation: unknown; images: string[] };
-function runPiEffect({ model, instructions, conversation, images }: GenerateInput, timeout: number, startAttempt?: StartAttempt) {
+type GenerateInput = {
+  model: string;
+  instructions: string;
+  conversation: unknown;
+  images: string[];
+};
+function runPiEffect(
+  { model, instructions, conversation, images }: GenerateInput,
+  timeout: number,
+  effort: string,
+  startAttempt?: StartAttempt,
+) {
   // Only the selected model provider and host paths are needed here. The listener
   // also has Lark credentials and GitHub access for its separate write operations.
   const env: NodeJS.ProcessEnv = {};
@@ -163,15 +179,19 @@ function runPiEffect({ model, instructions, conversation, images }: GenerateInpu
     "--offline",
     "--model",
     model,
-    "--thinking",
-    resolveRoutes().grill.route.effort,
+    ...(effort === "none" ? [] : ["--thinking", effort]),
     "--system-prompt",
     instructions,
   ];
   if (images.length) args.push("--", ...images.map((path) => "@" + path));
   if (startAttempt) {
     return Effect.tryPromise({
-      try: signal => meteredPi(args, { cwd: tmpdir(), env, timeout, input: JSON.stringify(conversation), signal }, startAttempt()),
+      try: (signal) =>
+        meteredPi(
+          args,
+          { cwd: tmpdir(), env, timeout, input: JSON.stringify(conversation), signal },
+          startAttempt(),
+        ),
       catch: failure,
     });
   }
@@ -186,9 +206,11 @@ function runPiEffect({ model, instructions, conversation, images }: GenerateInpu
     Effect.map((result) => result.stdout),
     // The Lark thread only learns that the request failed; the host log gets the cause.
     Effect.mapError((error) =>
-      failure(Object.assign(new Error("Pi intake request failed."), {
-        detail: piFailureDetail(error, timeout),
-      })),
+      failure(
+        Object.assign(new Error("Pi intake request failed."), {
+          detail: piFailureDetail(error, timeout),
+        }),
+      ),
     ),
   );
 }
@@ -222,7 +244,8 @@ export function createGrill(
     ) {
       throw new Error("Unknown Lark grill setting or invalid configuration.");
     }
-    const model = requireText(config.model ?? resolveRoutes().grill.route.model, "Pi model", 160);
+    const route = resolveRoutes().grill.route;
+    const model = requireText(config.model ?? route.model, "Pi model", 160);
     const maxQuestions = config.maxQuestions ?? 3;
     if (!Number.isInteger(maxQuestions) || maxQuestions < 1 || maxQuestions > 3) {
       throw new Error("maxQuestions must be 1, 2, or 3.");
@@ -257,28 +280,41 @@ export function createGrill(
       `Return one JSON object. Greetings or general questions: {"reply":"…"} (≤${replyLimit} chars). Missing decision: {"questions":[{"question":"…","options":["…","…"]}]} (1 to ${maxQuestions}; question ≤${questionLimit} chars, option ≤${optionLimit}). Ready: {"brief":"…","runLength":"short"}.`,
       "Honor explicit run length; use long for joint planning, dependent milestones or consequential open design.",
     ].join("\n\n");
-    return { model, instructions, maxQuestions, featureMap };
+    return { model, effort: route.effort, instructions, maxQuestions, featureMap };
   });
-  const { model, instructions, maxQuestions, featureMap } = runLegacy(
+  const { model, effort, instructions, maxQuestions, featureMap } = runLegacy(
     configured.pipe(Effect.catchDefect((cause) => Effect.fail(failure(cause)))),
   );
   return async (input: unknown, startAttempt?: StartAttempt) => {
-    if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid conversation.");
-    const { images: value, targetRepo, featureMap: _suppliedMap, ...conversation } =
-      input as Record<string, unknown>;
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      throw new Error("Invalid conversation.");
+    const {
+      images: value,
+      targetRepo,
+      featureMap: _suppliedMap,
+      ...conversation
+    } = input as Record<string, unknown>;
     const priorAnswers = Array.isArray(conversation.history)
       ? conversation.history.map((turn) => turn?.answer)
       : [];
-    const requestMessages = [conversation.request, ...priorAnswers, conversation.answer]
-      .filter((text): text is string => typeof text === "string");
-    const evidence = typeof targetRepo === "string" && targetRepo.toLowerCase() === githubRepo?.toLowerCase()
-      ? featureMap?.(requestMessages)
-      : undefined;
+    const requestMessages = [conversation.request, ...priorAnswers, conversation.answer].filter(
+      (text): text is string => typeof text === "string",
+    );
+    const evidence =
+      typeof targetRepo === "string" && targetRepo.toLowerCase() === githubRepo?.toLowerCase()
+        ? featureMap?.(requestMessages)
+        : undefined;
     const mapInstructions = evidence
       ? "\nUse featureMap rows as documented behavior; cite relevant IDs in acceptance checks. The revision identifies evidence only. For an unresolved conflict ask only whether to preserve or change the documented rule; defer implementation choices."
       : "";
-    if (value !== undefined && (!Array.isArray(value) || value.length > 20 || value.some((path) => typeof path !== "string" || !isAbsolute(path)))) throw new Error("Invalid image paths.");
-    const images: string[] = value === undefined ? [] : value as string[];
+    if (
+      value !== undefined &&
+      (!Array.isArray(value) ||
+        value.length > 20 ||
+        value.some((path) => typeof path !== "string" || !isAbsolute(path)))
+    )
+      throw new Error("Invalid image paths.");
+    const images: string[] = value === undefined ? [] : (value as string[]);
     const program = Effect.gen(function* () {
       const ask = (extra: string) => {
         const input = {
@@ -289,22 +325,25 @@ export function createGrill(
         };
         return generate
           ? Effect.tryPromise({ try: async () => generate(input), catch: failure })
-          : runPiEffect(input, piTimeout, startAttempt);
+          : runPiEffect(input, piTimeout, effort, startAttempt);
       };
       const decide = (raw: string) =>
         Effect.try({
           try: () => validateDecision(JSON.parse(raw.trim()), maxQuestions),
           catch: (cause) =>
-            failure(Object.assign(cause as Error, {
-              detail: "invalid decision: " + redact((cause as Error).message).slice(0, 500),
-            })),
+            failure(
+              Object.assign(cause as Error, {
+                detail: "invalid decision: " + redact((cause as Error).message).slice(0, 500),
+              }),
+            ),
         });
       // A model that answered but broke the output contract gets one corrective turn
       // naming the rule it broke. A failed model call is not retried here.
       return yield* decide(yield* ask("")).pipe(
         Effect.catch((rejected) =>
-          ask(`\n\nYour previous output was rejected: ${rejected.message} Return one corrected JSON decision that meets every rule above.`)
-            .pipe(Effect.flatMap(decide)),
+          ask(
+            `\n\nYour previous output was rejected: ${rejected.message} Return one corrected JSON decision that meets every rule above.`,
+          ).pipe(Effect.flatMap(decide)),
         ),
       );
     });
