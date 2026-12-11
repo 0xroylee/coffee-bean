@@ -14,6 +14,7 @@ Open a doc below only when the task needs it.
 | [install-workdesk](docs/install-workdesk.md) | Steps to install Coffee Bean in a product repo |
 | [planning-trial](docs/planning-trial.md) | Trial results on extending the first working slice |
 | [runtime-adapter-plan](docs/runtime-adapter-plan.md) | Design and acceptance plan for Herdr and Paseo workers |
+| [CONTRIBUTING](CONTRIBUTING.md) | Source builds, releases and skill benchmark prompts |
 
 For changes under `automation/coffee-bean`, follow [its guide](automation/coffee-bean/AGENTS.md).
 

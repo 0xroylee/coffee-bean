@@ -1,4 +1,4 @@
-# Skill-mono feature map
+# Coffee Bean feature map
 
 This map covers installing the skills and requesting work from them. Follow each row to the command, instructions or configuration that defines the outcome.
 
