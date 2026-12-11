@@ -29,15 +29,7 @@ Honor explicit role and model choices. When the brief or publication route promi
 
 Worker entries give the defaults for delegated work. An explicit role override also applies when the coordinator performs that role directly.
 
-| Role | Paseo provider and model | Effort |
-| --- | --- | --- |
-| Short-run coordinator | `claude` / `claude-sonnet-5-5` | `high` |
-| Long-run coordinator and planning partner | `claude` / `claude-opus-5-5` | `high` |
-| Planner, when selected | `claude` / `claude-opus-5-5` for a [bounded planning question](references/plan.md#choose-the-planner). | `medium` |
-| Specialist planner, when selected | `claude` / `claude-fable-5-1` or `pi` / `openai-codex/gpt-6.2-astra` | `high` |
-| Build and fix | `codex` / `gpt-6.1-terra`, Fast | `high` |
-| Mechanical edit with known pattern and acceptance check | `codex` / `gpt-6-luna`, Fast | `high` |
-| Independent review | `pi` / `openai-codex/gpt-6.2-sol`, or `openai-codex/gpt-6.2-astra` for consequential trade-offs | `high`, or `xhigh` for broad or unusually complex work |
+Find the default and alternative role routes in [route defaults](../intake-task/references/routes.default.json); choose a planner for a [bounded planning question](references/plan.md#choose-the-planner).
 
 Honor explicit model, effort, speed, harness and billing choices. The opt-in Claude build route is `claude-sonnet-5-5` at `high`. Pi's `openai-codex` uses the subscription. An API route requires explicit selection. Fixes keep the unit's build route. Verify Fast on the worker turn unless the user selected another speed. Stop the assignment on a route mismatch.
 
