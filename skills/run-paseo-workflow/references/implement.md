@@ -14,7 +14,7 @@ For a reported bug, check the target repo's troubleshooting guide for a matching
 
 Use the initial development route, reasoning effort and speed. Assign only the confirmed blockers selected under `review.md`. For each, give the violated requirement, expected and observed behavior, evidence, owned files and acceptance check. Link the full review as context. A should-fix or note stays advisory unless the user adopts it as a scope revision.
 
-For every correction, name the rule that failed and trace the inputs and entry points that share the cause. Fix the shared behavior. Add a regression test for the reproduction and at least one other case that would escape a fix limited to that example.
+For every correction, name the rule that failed and trace the inputs and entry points that share the cause. Fix the shared behavior. Add a regression test for the reproduction and at least one other case that would escape a fix limited to that example. When the coordinator states or clarifies a general rule to settle a blocker, list every caller, adapter and entry point the rule governs. Require a test for each one, not only for the cases the reviewer reported.
 
 In a disposable copy of the corrected code, deliberately break the rule, for example by handling only the reported input. Run the regression test and verify that the expected behavioral assertion fails. Run the same test on the clean candidate and verify that it passes. Report the mutation, command and both results. If the sandbox cannot host the copy, pass the check to the coordinator. Missing results leave the correction unverified.
 
