@@ -1,5 +1,6 @@
+import { loadHostRoutes } from "../routes/host.ts";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -57,6 +58,7 @@ function input() {
     "route",
     "workspace",
     "run-length",
+    "route-pin",
     "model",
     "effort",
     "state",
@@ -71,12 +73,7 @@ function input() {
   options["check-delivery"] = { type: "boolean" };
   const v = parseArgs({ options }).values as Record<string, any>;
   const runLength = v["run-length"];
-  if (runLength !== undefined) {
-    const defaultModel = coordinatorModel(runLength);
-    v.model ??= defaultModel;
-    v.effort ??=
-      resolveRoutes()[runLength === "long" ? "coordinator-long" : "coordinator-short"].route.effort;
-  }
+  if (runLength !== undefined) coordinatorModel(runLength);
   const sending = v.assignment !== undefined;
   if (
     sending !== (v["verified-run"] !== undefined) ||
@@ -84,8 +81,19 @@ function input() {
   ) {
     throw new Error("Use --assignment FILE with --verified-run ID, or --check-delivery.");
   }
-  for (const key of ["repo", "issue", "revision", "route", "workspace", "model", "effort"]) {
+  for (const key of [
+    "repo",
+    "issue",
+    "revision",
+    "route",
+    "workspace",
+    ...(runLength === undefined ? ["model", "effort"] : []),
+  ]) {
     if (!v[key]?.trim() || v[key] !== v[key].trim()) throw new Error("Missing or invalid --" + key);
+  }
+  for (const key of ["model", "effort"]) {
+    if (v[key] !== undefined && (!v[key].trim() || v[key] !== v[key].trim()))
+      throw new Error("Missing or invalid --" + key);
   }
   if (!/^[\w.-]+\/[\w.-]+$/.test(v.repo) || !/^[1-9][0-9]*$/.test(v.issue))
     throw new Error("Invalid GitHub repo or issue.");
@@ -110,6 +118,45 @@ export const dispatchProgram = Effect.gen(function* () {
   });
   const claimFile = join(root, hash + ".json");
   const receiptFile = join(root, hash + ".receipt.json");
+  const existing: any = yield* read(claimFile);
+  if (existing) {
+    if (runLength !== undefined) {
+      v.model ??= existing.model;
+      v.effort ??= existing.effort;
+    }
+  } else if (!deliveryOnly) {
+    const id = runLength === "long" ? "coordinator-long" : "coordinator-short";
+    const explicit = {
+      ...(v.model === undefined ? {} : { model: v.model }),
+      ...(v.effort === undefined ? {} : { effort: v.effort }),
+    };
+    const selected = yield* Effect.try({
+      try: () => {
+        if (v["route-pin"] !== undefined) {
+          const pin = JSON.parse(readFileSync(v["route-pin"], "utf8"));
+          for (const coordinator of ["coordinator-short", "coordinator-long"] as const) {
+            const saved = pin?.routes?.[coordinator]?.route;
+            if (saved?.fast !== undefined) resolveRoutes({ host: { [coordinator]: saved } });
+          }
+          const route = pin?.routes?.[id]?.route;
+          if (!route || typeof route.provider !== "string" || typeof route.model !== "string" || typeof route.effort !== "string")
+            throw new Error("Invalid coordinator route pin.");
+          const selected = resolveRoutes({ host: { [id]: route } })[id].route;
+          if ((v.model !== undefined && v.model !== selected.model) || (v.effort !== undefined && v.effort !== selected.effort))
+            throw new Error("Dispatch arguments differ from the pinned coordinator route.");
+          return selected;
+        }
+        return resolveRoutes({
+          host: loadHostRoutes(),
+          ...(Object.keys(explicit).length ? { explicit: { [id]: explicit } } : {}),
+        })[id].route;
+      },
+      catch: failure,
+    });
+    v.model = selected.model;
+    v.effort = selected.effort;
+  }
+
   const host = v.host || process.env.PASEO_HOST || null;
   const hostArgs = host ? ["--host", host] : [];
   const expected = { key, workspace: v.workspace, host, model: v.model, effort: v.effort };
@@ -215,8 +262,7 @@ export const dispatchProgram = Effect.gen(function* () {
         .provider,
       "--model",
       claim.model,
-      "--thinking",
-      claim.effort,
+      ...(claim.effort === "none" ? [] : ["--thinking", claim.effort]),
       "--mode",
       "auto",
       "Coordinator preflight. Reply exactly READY " +

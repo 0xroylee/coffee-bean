@@ -1,3 +1,6 @@
+import { loadHostSnapshot } from "../routes/host.ts";
+import { resolveRoutes } from "../routes/resolve.ts";
+import type { RouteLayer } from "../routes/resolve.ts";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Data, Effect } from "effect";
@@ -22,8 +25,13 @@ type Settings = {
   schemaVersion?: number;
   requiredChecks?: string[];
   models?: Record<string, Record<string, string>>;
+  routes?: RouteLayer;
 };
-export type Task = { requiredChecks: string[]; models?: Record<string, Record<string, string>> };
+export type Task = {
+  requiredChecks: string[];
+  models?: Record<string, Record<string, string>>;
+  routes?: RouteLayer;
+};
 const configPath = ".coffee-bean/config.json";
 
 function validate(value: unknown, rule: Rule, where: string, schema: Schema): void {
@@ -38,6 +46,7 @@ function validate(value: unknown, rule: Rule, where: string, schema: Schema): vo
   ) {
     throw new Error(`Invalid identifier at ${where}.`);
   }
+  if (rule.type === "boolean" && typeof value !== "boolean") throw new Error(`Invalid ${where}.`);
   if (rule.type === "array") {
     if (!Array.isArray(value) || new Set(value).size !== value.length) {
       throw new Error(`${where} must be a list of unique IDs.`);
@@ -125,8 +134,20 @@ export const resolveConfigEffect = (repo: string, base: string, task: Task, runG
       blob = match[1]!;
       const contents = yield* runGit(repo, "cat-file", "blob", blob);
       config = yield* Effect.try({ try: () => JSON.parse(contents) as Settings, catch: invalid });
+      const selectedSchema = yield* Effect.try({
+        try: () =>
+          config.schemaVersion === 2
+            ? (JSON.parse(
+                readFileSync(
+                  join(intakeSkillDir(), "references/repo-config.v2.schema.json"),
+                  "utf8",
+                ),
+              ) as Schema)
+            : schema,
+        catch: io,
+      });
       yield* Effect.try({
-        try: () => validate(config, schema, configPath, schema),
+        try: () => validate(config, selectedSchema, configPath, selectedSchema),
         catch: invalid,
       });
     }
@@ -140,11 +161,43 @@ export const resolveConfigEffect = (repo: string, base: string, task: Task, runG
             properties: {
               requiredChecks: schema.properties.requiredChecks!,
               models: schema.properties.models!,
+              routes: {
+                type: "object",
+                properties: Object.fromEntries(
+                  [
+                    "coordinator-short",
+                    "coordinator-long",
+                    "plan",
+                    "plan-specialist",
+                    "build",
+                    "build-mechanical",
+                    "review",
+                  ].map((id) => [
+                    id,
+                    {
+                      type: "object",
+                      properties: {
+                        provider: { type: "string", pattern: "^\\S+$" },
+                        model: { type: "string", pattern: "^\\S+$" },
+                        effort: { enum: ["low", "medium", "high", "xhigh", "max", "none"] },
+                        mode: { type: "string", pattern: "^\\S+$" },
+                        fast: { type: "boolean" },
+                      },
+                    },
+                  ]),
+                ),
+              },
             },
           },
           "task",
           schema,
         ),
+      catch: invalid,
+    });
+    yield* Effect.try({
+      try: () => {
+        if (config.routes || task.routes) resolveRoutes({ repo: config, brief: task });
+      },
       catch: invalid,
     });
     const models = { ...config.models };
@@ -204,4 +257,25 @@ export const repoRootEffect = (repo: string) =>
   Effect.gen(function* () {
     const root = yield* git(repo, "rev-parse", "--show-toplevel");
     return yield* Effect.try({ try: () => realpathSync(root), catch: io });
+  });
+
+// Route snapshots share the same committed-blob validation as repo-config.
+export const resolveRouteSnapshotEffect = (repo: string, base: string, task: Task) =>
+  Effect.gen(function* () {
+    const config = yield* resolveConfigEffect(repo, base, task);
+    const settings = config.config_blob
+      ? (JSON.parse(yield* git(repo, "cat-file", "blob", config.config_blob)) as Settings)
+      : {};
+    const host = yield* Effect.try({ try: () => loadHostSnapshot(), catch: invalid });
+    const routes = yield* Effect.try({
+      try: () => resolveRoutes({ host: host?.roles, repo: settings, brief: task }),
+      catch: invalid,
+    });
+    return {
+      schemaVersion: 1,
+      baseline_commit: base,
+      config_blob: config.config_blob,
+      host_file: host ? { path: host.path, sha256: host.sha256 } : null,
+      routes,
+    };
   });
