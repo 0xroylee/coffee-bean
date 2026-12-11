@@ -27,9 +27,9 @@ curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.s
 
 **You stay in control**
 
-- Nothing is built until you confirm the brief. You approve commit, push and PR creation once, up front. Merging and deploying stay with you.
+- Nothing is built until you confirm the brief. You approve commit, push and PR creation once, up front. In the same step you can pre-approve paid model calls up to a limit, named tool changes on your machine, and one in-scope replan, so the run doesn't stop to ask later. Merging and deploying stay with you.
 - A review finding blocks delivery only when it shows evidence of a broken requirement, behavior or repository rule. P2 and P3 findings are advisory by default. [Review priorities](docs/delivery-handbook.md#read-review-priorities)
-- Review gets two rounds. If a correction fails on the same rule again, or round two finds a blocker, the coordinator stops and files a revised plan as a linked sub-issue. Building it needs your go-ahead. [Replan rules](skills/run-paseo-workflow/references/review.md#failed-unit-sub-issue-and-replan)
+- Review gets two rounds. If a correction fails on the same rule again, or round two finds a blocker, the coordinator stops and files a revised plan as a linked sub-issue. Building it needs your go-ahead, unless you pre-approved one in-scope replan and the plan keeps the agreed outcome and checks. [Replan rules](skills/run-paseo-workflow/references/review.md#failed-unit-sub-issue-and-replan)
 - Each unit of work has a token and time budget, with one automatic 50% token extension. [Budgets](skills/run-paseo-workflow/references/kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts)
 
 **Recovery**

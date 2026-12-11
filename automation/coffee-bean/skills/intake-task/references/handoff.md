@@ -11,7 +11,17 @@ For a new run, choose once at intake, before detailed planning. Use the same rul
 | Long | The requester wants to plan together, several milestones depend on earlier decisions, or an open design choice changes later work. Any one is sufficient. | Claude Opus 5.5 High (`claude-opus-5-5`) |
 | Short | One bounded outcome with a known approach and a clear acceptance check. A long CI wait alone still qualifies. | Claude Sonnet 5.5 High (`claude-sonnet-5-5`) |
 
-Honor an explicit short or long choice. Apply the [confirmed model and effort overrides](repo-config.md) independently. Intake-only stops at the brief. For a long run, confirm the planning objective and current permissions, then conduct the design discussion with the selected coordinator. Include important decisions, their reasons and the unresolved question from intake in the packet. Give the requester the coordinator's session or relay the discussion to that same agent. Record the agreed plan there. If design-only later gains build authorization, deliver it to that owner and record the new scope before dispatch.
+Honor an explicit short or long choice. Apply the [confirmed model and effort overrides](repo-config.md) independently. Intake-only stops at the brief. For a long run, confirm the planning objective and current permissions, then conduct the design discussion with the selected coordinator. Include important decisions, their reasons and the unresolved question from intake in the packet. Give the requester the coordinator's session or relay the discussion to that same agent. Before the requester authorizes the build, settle the product decisions for every planned phase, not only the first. For a decision that depends on an earlier phase's result, record the phase that needs it and ask whether the recommended default can apply then. Revisit the standing authorizations for actions that later phases need, such as a paid live check. Record the agreed plan there. If design-only later gains build authorization, deliver it to that owner and record the new scope before dispatch.
+
+## Propose standing authorizations
+
+A run stops when it reaches an action that the brief does not cover. Look ahead through the plan for such actions and offer each as a standing authorization with a limit. Group them in one question with the recommended option first:
+
+- **Paid calls.** Paid model or API calls beyond the selected subscriptions, with a call count or spend limit. Example: one live check of an OpenCode model on the requester's key.
+- **Tool changes.** Named installs or settings changes to tools on the requester's machine. Example: `herdr integration install pi`.
+- **Replan continuation.** After a unit fails its last review round, the coordinator builds the accepted child plan once if it keeps the confirmed outcome, acceptance criteria and permissions. Recommend yes. The failed-unit section of the installed `run-paseo-workflow/references/review.md` owns the conditions.
+
+Quote each answer in the brief and the handoff packet. Merging into a shared branch, deployment and live-system calls stay outside standing authorizations.
 
 ## Claim a managed coordinator
 

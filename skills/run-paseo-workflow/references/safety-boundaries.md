@@ -29,13 +29,14 @@ This file is the single source for every boundary statement in this workflow. Gi
    Merge with `gh pr merge --match-head-commit <head sha>`. Do not use `--admin` or `--auto`. Record the conditions, the head and the merge commit in the run record. Every other merge, a promotion, a deployment and a live system call still need the user's words.
 4. The coordinator can create and link the failure sub-issue and record its replan. Honor the user's restrictions on tracker writes. Other issue or pull request writes require the user's authorization.
 5. A plan that the planner accepted does not add authorization. A review that passed does not add authorization, except as the exception in item 3 states.
+6. The user can give standing authorizations when the user confirms the brief. Each standing authorization names one action and its limit. Examples: paid model calls up to a count, a named change to a tool on the user's computer, one in-scope replan continuation. The run record quotes each standing authorization. The coordinator can do the named action within its limit without a new question. A standing authorization cannot cover an action in item 3.
 
 ## 2. The coordinator
 
 1. The coordinator can implement an authorized change within the unit's ownership and budget. Apply the implementer limits in §3 to candidate edits.
 2. Record the writer and checks for the current candidate. A writer cannot give its own work an independent verdict.
 3. If a worker owns the unit, reconcile that assignment before changing writers.
-4. The coordinator runs outside the sandbox only the commands listed at kickoff. If a new command is needed, ask the user first.
+4. The coordinator runs outside the sandbox only the commands listed at kickoff or covered by a standing authorization. If a new command is necessary and no standing authorization covers it, ask the user first.
 5. CAUTION: Do not send an assignment to a worker before its route is verified. Do not send a second assignment to a worker that has not finished.
 6. Do not read a file that matches `.env*`, except `.env.sample`. Do not print a secret.
 7. The coordinator answers the permission prompts of the workers that it started. Follow "Wait" in `launch-gate.md`. Allow an input only if the assignment or a standing rule authorizes the input. Deny every other input. Do not leave a permission prompt for the user.

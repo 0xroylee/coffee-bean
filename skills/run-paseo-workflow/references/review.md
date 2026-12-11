@@ -90,6 +90,14 @@ Before an authorized commit, recompute identity and compare the committed bytes 
 3. With a known parent and permission to write, create or reuse one native child. Include the marker, expected and observed behavior, evidence, attempts and acceptance criteria. Save its ID before attaching it. Verify the relationship. Retry a partial attach using that child. With no known parent or no write access, save the issue body locally and record the exact pending tracker operation.
 4. The coordinator owns the replan and [chooses whether it needs a planner](plan.md#choose-the-planner). Ask the requester only for a [decision that blocks the replan](kickoff.md#consume-the-confirmed-intake). Keep any joint planning in the same coordinator session. Check for [growth into a long run](kickoff.md#when-a-short-run-grows) at this decision. For recurring defects, name the assumption that allowed the rule to fail again and a probe whose outcome distinguishes competing explanations. Use available evidence or run the authorized probe. If blocked, mark the cause unresolved and make the probe the child's first step. Require a revised approach, bounded work and a check that detects the original failure. Accept under `plan.md` and save the result locally. If the child exists and tracker writes are allowed, record the plan on the child and verify the relationship and plan. Reuse an accepted plan on resume. The child unit keeps the parent unit's worktree ([Reuse worktrees](kickoff.md#reuse-worktrees), option 1).
 
-Leave the original unit unresolved. Finish the handoff with a status report that gives the saved plan and the verified child link or pending tracker operation. End that report without an approval request for follow-up work. Start the child implementation only on the requester's explicit instruction. A replan does not give the original unit more corrections.
+Leave the original unit unresolved. Finish the handoff with a status report that gives the saved plan and the verified child link or pending tracker operation. A replan does not give the original unit more corrections.
+
+Start the child implementation without asking only if all of these hold:
+
+- The run record quotes a [standing authorization](safety-boundaries.md#1-authorization) for one in-scope replan continuation.
+- No unit in this chain from the source issue started through that continuation. A child that fails its own review stops here.
+- The accepted plan keeps the confirmed outcome, acceptance criteria and permissions. Its options differ only in implementation, or the requester already settled the choice.
+
+Record the continuation and the plan option in the run record, then say in the status report that the child build started. Otherwise end that report without an approval request for follow-up work, and start the child implementation only on the requester's explicit instruction.
 
 Record the verdict, identity, blockers, verified checks, evidence gaps and round count in the run record. Link the detailed report.
