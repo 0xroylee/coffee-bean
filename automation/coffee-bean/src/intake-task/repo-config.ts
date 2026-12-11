@@ -1,6 +1,6 @@
 import { loadHostSnapshot } from "../routes/host.ts";
 import { resolveRoutes, billingFor } from "../routes/resolve.ts";
-import type { RouteLayer, ResolvedRoute, RoleId } from "../routes/resolve.ts";
+import type { ResolvedRoute, RoleId, RouteSettings } from "../routes/resolve.ts";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Data, Effect } from "effect";
@@ -21,17 +21,8 @@ type Rule = {
   properties?: Record<string, Rule>;
 };
 type Schema = Rule & { $defs: Record<string, Rule>; properties: Record<string, Rule> };
-type Settings = {
-  schemaVersion?: number;
-  requiredChecks?: string[];
-  models?: Record<string, Record<string, string>>;
-  routes?: RouteLayer;
-};
-export type Task = {
-  requiredChecks: string[];
-  models?: Record<string, Record<string, string>>;
-  routes?: RouteLayer;
-};
+type Settings = RouteSettings & { schemaVersion?: number; requiredChecks?: string[] };
+export type Task = RouteSettings & { requiredChecks: string[] };
 const configPath = ".coffee-bean/config.json";
 
 function validate(value: unknown, rule: Rule, where: string, schema: Schema): void {

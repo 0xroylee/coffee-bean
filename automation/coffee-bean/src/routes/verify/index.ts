@@ -115,7 +115,8 @@ export function verifyRoute({
         observed,
         evidence,
         sources,
-        reason: mismatches
+        // Each daemon log line yields its own claim; report each distinct reason once.
+        reason: [...new Set(mismatches
           .map((item) =>
             item.field === "effort" &&
             item.evidence === "opencode-variant" &&
@@ -123,7 +124,7 @@ export function verifyRoute({
             expected.effort === "none"
               ? `effort: ${item.record} ${JSON.stringify(item.value)} is present; expected absent`
               : `${item.field}: ${item.record} ${JSON.stringify(item.value)} ≠ expected ${JSON.stringify(item.field === "fast" ? (expected.fast ?? false) : expected[item.field])}`,
-          )
+          ))]
           .join("; "),
       };
     const missing = result.missing.filter(

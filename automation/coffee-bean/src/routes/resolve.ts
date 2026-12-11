@@ -42,11 +42,16 @@ export function billingFor(route: Route): Candidate["billing"] {
   return Object.hasOwn(map, route.provider) && map[route.provider]!.some((pattern) => pattern === "*" || (pattern.endsWith("*") && route.model.startsWith(pattern.slice(0, -1)))) ? "subscription" : "api";
 }
 export type RouteLayer = Partial<Record<RoleId, RouteOverride>>;
+// The route settings shared by a repository config and a task brief. This is the only owner.
+export type RouteSettings = {
+  models?: Record<string, { model?: string; effort?: string }>;
+  routes?: RouteLayer;
+};
 export type RouteLayers = {
   host?: RouteLayer | undefined;
   explicit?: RouteLayer | undefined;
-  repo?: { models?: Record<string, { model?: string; effort?: string }>; routes?: RouteLayer };
-  brief?: { models?: Record<string, { model?: string; effort?: string }>; routes?: RouteLayer };
+  repo?: RouteSettings;
+  brief?: RouteSettings;
 };
 type Defaults = { schemaVersion: number; roles: Record<RoleId, { label: string; route: Route }> };
 const efforts: readonly string[] = ["low", "medium", "high", "xhigh", "max", "none"];

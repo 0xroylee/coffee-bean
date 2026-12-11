@@ -91,3 +91,16 @@ describe("role routes", () => {
     }
   });
 });
+test("the route settings shape of a config and a task has one owner (#96)", () => {
+  // Structural check: it proves where the shape is declared, not how it validates.
+  const { readFileSync, readdirSync } = require("node:fs") as typeof import("node:fs");
+  const { join } = require("node:path") as typeof import("node:path");
+  const root = join(import.meta.dir, "../src");
+  const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts"));
+  const declares = (pattern: RegExp) =>
+    files.filter((f) => pattern.test(readFileSync(join(root, f), "utf8"))).sort();
+  expect(declares(/\bmodels\?: Record</)).toEqual(["routes/resolve.ts"]);
+  expect(declares(/\broutes\?: RouteLayer\b/)).toEqual(["routes/resolve.ts"]);
+  const config = readFileSync(join(root, "intake-task/repo-config.ts"), "utf8");
+  expect(config).toMatch(/export type Task = RouteSettings & /);
+});

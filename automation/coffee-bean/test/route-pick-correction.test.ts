@@ -1093,3 +1093,43 @@ test("invalid options are rejected before reading the journal", () => {
     f.close();
   }
 });
+test("a pick that changes no selection appends no journal line (#96)", () => {
+  const f = setup([backup]);
+  try {
+    f.catalog({ claude: [{ id: "backup", thinkingOptionIds: ["high"] }] });
+    expectSelected(f.pick("--role", "build"), 0);
+    assert.equal(f.entries().length, 1);
+    const before = readFileSync(f.log, "utf8");
+    expectSelected(f.pick("--role", "build"), 0);
+    assert.equal(readFileSync(f.log, "utf8"), before);
+    assert.equal(f.pick("--all").status, 0);
+    assert.equal(f.entries().length, 2);
+    const all = readFileSync(f.log, "utf8");
+    assert.equal(f.pick("--all").status, 0);
+    assert.equal(readFileSync(f.log, "utf8"), all);
+    assert.ok(f.entries().every((row: any) => row.events.length > 0));
+    // An attempt key keeps its line so the key stays bound to its request.
+    expectSelected(f.pick("--role", "build", "--attempt", "K"), 0);
+    assert.equal(f.entries().length, 3);
+    assert.deepEqual(f.entries()[2].events, []);
+    assert.match(f.pick("--role", "review", "--attempt", "K").stderr, /attempt K was already used/);
+  } finally {
+    f.close();
+  }
+});
+test("journal rejects a saved attempt request naming a non-worker role (#96)", () => {
+  const f = setup();
+  try {
+    const output = { status: "blocked", roles: { build: { status: "blocked" } } };
+    f.writeRows({ attempt: "K", request: { role: "build" }, output, events: [] });
+    assert.equal(f.run("ls", "--pin", f.pin).status, 0);
+    for (const role of ["coordinator-short", "coordinator-long", "grill"]) {
+      f.writeRows({ attempt: "K", request: { role }, output, events: [] });
+      const r = f.run("ls", "--pin", f.pin);
+      assert.equal(r.status, 1, role);
+      assert.match(r.stderr, /route-events\.jsonl/);
+    }
+  } finally {
+    f.close();
+  }
+});

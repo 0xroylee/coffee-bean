@@ -14,8 +14,8 @@ function validRequest(value: unknown): value is PickRequest {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   if (Object.keys(v).some((key) => !requestFields.includes(key as typeof requestFields[number]))) return false;
-  if ((v.all === true) === (typeof v.role === "string" && roleIds.includes(v.role as RoleId))) return false;
-  if (v.all !== undefined && v.all !== true || v.role !== undefined && (typeof v.role !== "string" || !roleIds.includes(v.role as RoleId))) return false;
+  if ((v.all === true) === (typeof v.role === "string" && workerRoles.includes(v.role as RoleId))) return false;
+  if (v.all !== undefined && v.all !== true || v.role !== undefined && (typeof v.role !== "string" || !workerRoles.includes(v.role as RoleId))) return false;
   if (v.failed !== undefined && v.failed !== true || v.decline !== undefined && v.decline !== true) return false;
   if (v.failed === true ? !["unavailable", "provider-error"].includes(v.failedKind as string) || typeof v.reason !== "string" || !v.reason.trim() : v.failedKind !== undefined || v.reason !== undefined) return false;
   if (v.approve !== undefined ? typeof v.approve !== "number" || !Number.isInteger(v.approve) || v.approve < 0 || typeof v.approval !== "string" || !v.approval.trim() : v.approval !== undefined) return false;
@@ -200,6 +200,7 @@ export function pick(pin: string, routes: Record<RoleId, ResolvedRoute>, opts: P
   }
   const status = Object.values(results).some((x) => x.status === "needs-approval") ? "needs-approval" : Object.values(results).some((x) => x.status === "blocked") ? "blocked" : "selected";
   const result: PickResult = { status, roles: results };
-  appendEvents(pin, routes, "pick", pending, opts.attempt, result, request);
+  // An attempt key still needs its line, so a later different request with that key fails.
+  if (pending.length || opts.attempt !== undefined) appendEvents(pin, routes, "pick", pending, opts.attempt, result, request);
   return result;
 }

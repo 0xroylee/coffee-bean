@@ -842,3 +842,37 @@ test("mismatch reason lists every conflicting field", () => {
     f.close();
   }
 });
+test("a Fast tier mismatch names its record once across daemon log lines (#96)", () => {
+  const f = fixture("codex");
+  try {
+    f.jsonl(".codex/sessions/2026/rollout-test-session-1.jsonl", [
+      { type: "turn_context", payload: { turn_id: "ready", model: "model-ready", effort: "high" } },
+      {
+        type: "event_msg",
+        payload: { type: "task_complete", turn_id: "ready", last_agent_message: "READY abc" },
+      },
+    ]);
+    const turn = (serviceTier: string) => ({
+      msg: "Starting Codex app-server turn",
+      agentId: "agent-1",
+      threadId: "session-1",
+      serviceTier,
+    });
+    f.jsonl(".paseo/daemon.log", Array.from({ length: 6 }, () => turn("priority")));
+    const reason = "fast: Codex daemon turn (serviceTier priority) true ≠ expected false";
+    const result = f.check(route("codex", "model-ready"));
+    assert.equal(result.status, "mismatch");
+    assert.equal(result.reason, reason);
+    const r = f.run("--provider", "codex", "--model", "model-ready", "--effort", "high");
+    assert.equal(r.status, 4);
+    assert.equal(r.stdout, `mismatch: ${reason}\n`);
+    // Distinct records still each appear once.
+    f.jsonl(".paseo/daemon.log", [1, 2, 3].flatMap(() => [turn("priority"), turn("default")]));
+    assert.equal(
+      f.check({ ...route("codex", "model-ready"), fast: true }).reason,
+      "fast: Codex daemon turn (serviceTier default) false ≠ expected true",
+    );
+  } finally {
+    f.close();
+  }
+});
