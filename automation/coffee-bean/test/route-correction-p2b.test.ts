@@ -27,7 +27,7 @@ test("v2 role schema declares both provider model dependencies", () => {
   assert.deepEqual(schema.$defs.role.dependentRequired, { provider: ["model"], model: ["provider"] });
 });
 
-test("managed pin survives host change and coordinator fast fails before launch", () => {
+for (const pinShape of ["phase2", "phase4"]) test(`managed ${pinShape} pin survives host change and coordinator fast fails before launch`, () => {
   const dir = mkdtempSync(join(tmpdir(), "managed-route-"));
   try {
     const repo = join(dir, "repo"), host = join(dir, "config", "coffee-bean"), bin = join(dir, "bin");
@@ -54,6 +54,12 @@ test("managed pin survives host change and coordinator fast fails before launch"
     result = route("pin", "--repo", repo, "--base", base, "--task", task, "--out", pin);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(route("pin", "--repo", repo, "--base", base, "--task", task, "--out", pin).status, 0);
+    if (pinShape === "phase2") {
+      const old = JSON.parse(readFileSync(pin, "utf8"));
+      for (const role of Object.values(old.routes) as any[]) { delete role.candidates; delete role.effortDowngrade; }
+      writeFileSync(pin, JSON.stringify(old));
+    }
+    assert.equal(Array.isArray(JSON.parse(readFileSync(pin, "utf8")).routes["coordinator-long"].candidates), pinShape === "phase4");
     writeFileSync(hostFile, "{");
     result = dispatch("managed", "--route-pin", pin); assert.equal(result.status, 0, result.stderr);
     const agent = readdirSync(dir).find((name) => name.endsWith(".agent"))!;

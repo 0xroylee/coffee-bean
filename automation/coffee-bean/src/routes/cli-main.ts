@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import { pinConfigEffect, resolveRouteSnapshotEffect } from "../intake-task/repo-config.ts";
 import { checkRoutes, localPaseo } from "./catalog.ts";
 import { validateOverride, roleIds } from "./resolve.ts";
+import { appendEvents, CatalogFailure, pick, pinView, readEvents, selection } from "./pick.ts";
 import { verifyRoute } from "./verify/index.ts";
 import type { Route, ResolvedRoute, RoleId } from "./resolve.ts";
 
@@ -15,8 +16,8 @@ function readPin(path: string): Record<RoleId, ResolvedRoute> {
 }
 try {
   const [command, ...args] = process.argv.slice(2);
-  if (command !== "ls" && command !== "pin" && command !== "verify")
-    throw new Error("Usage: routes.mjs ls|pin|verify [options]");
+  if (command !== "ls" && command !== "pin" && command !== "verify" && command !== "pick")
+    throw new Error("Usage: routes.mjs ls|pin|verify|pick [options]");
   const v = parseArgs({
     args,
     options: {
@@ -35,9 +36,22 @@ try {
       effort: { type: "string" },
       mode: { type: "string" },
       fast: { type: "boolean" },
+      all: { type: "boolean" },
+      failed: { type: "boolean" },
+      "failed-kind": { type: "string" },
+      reason: { type: "string" },
+      approve: { type: "string" },
+      approval: { type: "string" },
+      decline: { type: "boolean" },
+      attempt: { type: "string" },
     },
   }).values;
-  if (command === "verify") {
+  if (command === "pick") {
+    if (!v.pin || v.repo || v.base || v.task || v.out || v.check || v.agent || v.token || v.provider || v.model || v.effort || v.mode || v.fast || (v.approve !== undefined && !/^\d+$/.test(v.approve))) throw new Error("Invalid pick options.");
+    const result = pick(v.pin, readPin(v.pin), { role: v.role as RoleId | undefined, all: v.all, failed: v.failed, failedKind: v["failed-kind"], reason: v.reason, approve: v.approve === undefined ? undefined : Number(v.approve), approval: v.approval, decline: v.decline, attempt: v.attempt }, localPaseo);
+    process.stdout.write(v.json ? JSON.stringify(result, null, 2) + "\n" : JSON.stringify(result) + "\n");
+    process.exitCode = result.status === "selected" ? 0 : result.status === "needs-approval" ? 5 : 6;
+  } else if (command === "verify") {
     const explicit =
       v.provider !== undefined ||
       v.model !== undefined ||
@@ -58,10 +72,11 @@ try {
         : !v.provider || !v.model || !v.effort)
     )
       throw new Error("Invalid verify options.");
-    let expected: Route;
+    let expected: Route | undefined;
     if (v.pin) {
       if (!roleIds.includes(v.role as RoleId)) throw new Error("Invalid route role.");
-      expected = readPin(v.pin)[v.role as RoleId]?.route;
+      const routes = readPin(v.pin);
+      expected = selection(routes[v.role as RoleId]!, v.role as RoleId, readEvents(v.pin, routes))?.route;
     } else
       expected = {
         provider: v.provider!,
@@ -70,10 +85,12 @@ try {
         ...(v.mode !== undefined ? { mode: v.mode } : {}),
         ...(v.fast !== undefined ? { fast: v.fast } : {}),
       } as Route;
-    validateOverride(expected, "route");
-    if (!expected.provider || !expected.model || !expected.effort)
-      throw new Error("Invalid route.");
-    const result = verifyRoute({ agentId: v.agent, token: v.token, expected });
+    if (expected) {
+      validateOverride(expected, "route");
+      if (!expected.provider || !expected.model || !expected.effort) throw new Error("Invalid route.");
+    }
+    const result = expected ? verifyRoute({ agentId: v.agent, token: v.token, expected }) : { status: "unavailable" as const, observed: {}, evidence: {}, sources: [], reason: "no current selection", missing: [] };
+    if (v.pin) appendEvents(v.pin, readPin(v.pin), "verify", [{ role: v.role as RoleId, kind: "verified", result: result.status, ...(expected ? {route: expected} : {reason: "no current selection"}) }]);
     process.stdout.write(
       v.json
         ? JSON.stringify(result, null, 2) + "\n"
@@ -102,6 +119,12 @@ try {
       const task = v.task ? JSON.parse(readFileSync(v.task, "utf8")) : { requiredChecks: [] };
       const snapshot = Effect.runSync(resolveRouteSnapshotEffect(repo, base, task));
       routes = snapshot.routes;
+      if (command === "ls") {
+        routes = Object.fromEntries(Object.entries(routes).map(([id, item]) => {
+          const { candidates, effortDowngrade, ...baseItem } = item;
+          return [id, { ...baseItem, ...(candidates && candidates.length > 1 ? { candidates } : {}), ...(effortDowngrade ? { effortDowngrade } : {}) }];
+        })) as Record<RoleId, ResolvedRoute>;
+      }
       if (command === "pin") {
         const bytes = JSON.stringify(snapshot, null, 2) + "\n";
         Effect.runSync(pinConfigEffect(v.out!, bytes, repo));
@@ -109,15 +132,20 @@ try {
       }
     }
     if (command === "ls") {
-      const statuses = v.check ? checkRoutes(routes, localPaseo) : undefined;
+      const events = v.pin ? readEvents(v.pin, routes) : undefined;
+      const available = events ? roleIds.filter((id) => selection(routes[id], id, events)) : roleIds;
+      const checkedRoutes = events ? Object.fromEntries(Object.entries(routes).map(([id, item]) => [id, {...item, route: selection(item, id as RoleId, events)?.route ?? item.route}])) as Record<RoleId, ResolvedRoute> : routes;
+      const statuses: Partial<Record<RoleId, string>> | undefined = v.check ? checkRoutes(checkedRoutes, localPaseo, available) : undefined;
+      if (statuses) for (const id of roleIds) if (!available.includes(id)) statuses[id] = "no-current-selection";
+      const displayed = events ? pinView(routes, events) : routes;
       const output = statuses
         ? Object.fromEntries(
-            Object.entries(routes).map(([id, item]) => [
+            Object.entries(displayed).map(([id, item]) => [
               id,
               { ...item, status: statuses[id as RoleId] },
             ]),
           )
-        : routes;
+        : displayed;
       if (v.json) process.stdout.write(JSON.stringify(output, null, 2) + "\n");
       else
         for (const [id, item] of Object.entries(output))
@@ -127,5 +155,5 @@ try {
   }
 } catch (error) {
   console.error((error as Error).message);
-  process.exitCode = 1;
+  process.exitCode = error instanceof CatalogFailure ? 2 : 1;
 }

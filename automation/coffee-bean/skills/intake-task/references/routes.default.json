@@ -108,5 +108,22 @@
         "effort": "low"
       }
     }
+  },
+  "billing": {
+    "subscription": {
+      "claude": [
+        "*"
+      ],
+      "codex": [
+        "*"
+      ],
+      "pi": [
+        "openai-codex/*"
+      ],
+      "opencode": [
+        "github-copilot/*"
+      ]
+    },
+    "default": "api"
   }
 }

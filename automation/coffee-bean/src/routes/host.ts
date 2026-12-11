@@ -36,7 +36,7 @@ export function loadHostSnapshot(
     for (const [id, route] of Object.entries(v.roles)) {
       if (id === "grill") throw new Error("grill is not a host setting.");
       if (!roleIds.includes(id as (typeof roleIds)[number])) throw new Error(`Unknown role ${id}.`);
-      validateOverride(route, `roles.${id}`);
+      validateOverride(route, `roles.${id}`, true, true);
     }
     resolveRoutes({ host: v.roles as RouteLayer });
     return {

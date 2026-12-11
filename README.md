@@ -124,6 +124,7 @@ New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a smal
 | `bean board` | Opens the delivery blueprint in the terminal. Needs Node.js 24 or later. [More](automation/coffee-bean/lark/README.md#open-the-terminal-board) |
 | `bean job` | Starts and continues a local job through Paseo or a dedicated Herdr session. The board's Workers page shows each job's backend, receipt and actions. [More](docs/runtime-adapter-plan.md#run-local-jobs) |
 | `bean route ls` | Shows each role's effective route (provider, model, effort) and where each field came from. Add `--check` to check the routes against local Paseo. [More](automation/coffee-bean/skills/intake-task/references/routes.md) |
+| `bean route pick` | Selects an available pinned worker route and records fallback and approval decisions. [More](automation/coffee-bean/skills/intake-task/references/routes.md#fallback-and-selection) |
 | `bean where` | Prints where Coffee Bean is installed. |
 | `/intake-task` or `$intake-task` | Turns a request or issue into a confirmed brief, then delivers it. |
 
