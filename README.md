@@ -67,7 +67,7 @@ New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a smal
 
 ## Choose a project blueprint
 
-Run `bean onboard` in the product checkout. Mixed uses Claude Code to coordinate and Codex to implement and independently review. Choose another preset or edit a role before saving. Onboarding creates an editable `.coffee-bean/blueprint.yaml` when the project has none and opens the flow in `bean board`. Use `+` and `-` to zoom, `0` to fit, and Shift+arrows to pan. For scripts, use `bean onboard --preset mixed`. Commit `.coffee-bean/config.json` to apply the role settings to new managed runs. [Preset and routing details](automation/coffee-bean/skills/intake-task/references/repo-config.md#choose-a-project-preset)
+Run `bean onboard` in the product checkout. Mixed uses Claude Code to coordinate and Codex to implement and independently review. Choose another preset or edit a role before saving. Onboarding creates an editable `.coffee-bean/blueprint.yaml` when the project has none and opens the flow in `bean board`. Use `+` and `-` to zoom, `0` to fit, and Shift+arrows to pan. After saving, it asks whether to create or enhance `AGENTS.md` with [init-agents](skills/init-agents/SKILL.md), run by the preset's coordinator. For scripts, use `bean onboard --preset mixed`, and add `--init-agents` to answer yes. Commit `.coffee-bean/config.json` to apply the role settings to new managed runs. [Preset and routing details](automation/coffee-bean/skills/intake-task/references/repo-config.md#choose-a-project-preset)
 
 ## Everyday commands
 

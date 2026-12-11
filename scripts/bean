@@ -42,7 +42,7 @@ case ${1:-} in
     where) echo "$repo" ;;
     ''|-h|--help)
         echo "Usage: bean update [codex|claude|pi|all] [--backup-existing]"
-        echo "       bean onboard [--preset mixed|claude|codex|pi]"
+        echo "       bean onboard [--preset mixed|claude|codex|pi] [--init-agents]"
         echo "       bean blueprint [init|show] (see bean blueprint --help)"
         echo "       bean board [options] (see bean board --help)"
         echo "       bean job [command] (see bean job --help)"

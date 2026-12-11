@@ -15,9 +15,10 @@ import {
   type Preset,
   type RoleRoute,
 } from "./blueprint-routes.ts";
+import { offerInitAgents } from "./init-agents-offer.ts";
 import { readProjectConfig, saveProjectConfig, type ProjectSettings } from "./project-blueprint.ts";
 
-export const onboardUsage = "Usage: bean onboard [--preset mixed|claude|codex|pi]";
+export const onboardUsage = "Usage: bean onboard [--preset mixed|claude|codex|pi] [--init-agents]";
 const names = {
   mixed: "Mixed (current workflow)",
   claude: "Claude Code",
@@ -208,7 +209,10 @@ function chooseProject(initial: ProjectSettings, backend: "paseo" | "herdr", ena
 }
 
 export async function onboardCommand(repo: string, args: string[]) {
-  const { values } = parseArgs({ args, options: { preset: { type: "string" } } });
+  const { values } = parseArgs({
+    args,
+    options: { preset: { type: "string" }, "init-agents": { type: "boolean" } },
+  });
   const explicit = values.preset;
   if (explicit !== undefined && !isPreset(explicit)) throw new Error(onboardUsage);
   const initial = readProjectConfig(repo);
@@ -237,6 +241,12 @@ export async function onboardCommand(repo: string, args: string[]) {
   );
   console.log(
     `Preset ${choice.preset} saved. Commit .coffee-bean/config.json to use it in managed delivery.`,
+  );
+  const saved = readProjectConfig(repo);
+  await offerInitAgents(
+    repo,
+    presetRoutes(choice.preset, saved.models ?? {}).coordinator,
+    values["init-agents"] === true,
   );
   if (explicit === undefined) {
     const board = join(packageRoot(import.meta.url), "lark", "board.mjs");
