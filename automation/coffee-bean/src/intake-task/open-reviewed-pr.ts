@@ -28,6 +28,7 @@ type PublicationInput = GateInput & {
   sha: string;
   title: string;
   body: string;
+  draft?: boolean | undefined;
 };
 type Pull = {
   state: string;
@@ -36,7 +37,7 @@ type Pull = {
   base: { ref: string; repo?: { full_name?: string } };
   head: { ref: string; sha: string; repo?: { full_name?: string } };
 };
-type Api = (endpoint: string, payload?: Record<string, string>) => any;
+type Api = (endpoint: string, payload?: Record<string, string | boolean>) => any;
 
 function isOid(value: unknown) {
   return typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
@@ -158,6 +159,7 @@ export function openReviewedPrEffect(
     receipts,
     title,
     body,
+    draft,
   }: PublicationInput,
   api?: Api,
   {
@@ -204,7 +206,7 @@ export function openReviewedPrEffect(
     if (key(repo) === key(headRepo) && base === head) {
       return yield* Effect.fail(failure(new Error("Use the unit’s own head branch.")));
     }
-    const call = (endpoint: string, payload?: Record<string, string>) => {
+    const call = (endpoint: string, payload?: Record<string, string | boolean>) => {
       if (api) {
         return Effect.try({
           try: () => (payload === undefined ? api(endpoint) : api(endpoint, payload)),
@@ -295,12 +297,13 @@ export function openReviewedPrEffect(
           );
       }
       if (!pr) {
-        const payload: Record<string, string> = {
+        const payload: Record<string, string | boolean> = {
           base,
           head: key(headRepo) === key(repo) ? head : headLabel,
           title,
           body,
         };
+        if (draft) payload.draft = true;
         if (key(headRepo) !== key(repo)) payload.head_repo = headRepo.split("/")[1]!;
         const created = yield* call(pulls, payload).pipe(
           Effect.match({

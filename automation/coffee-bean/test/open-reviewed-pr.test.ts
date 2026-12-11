@@ -30,8 +30,8 @@ function fixture({input = task, commit = sha, remoteTree = tree, loseReceipt, pr
   const pull = {state: prState, html_url: url, base: {ref: input.base, repo: {full_name: input.repo}},
     head: {ref: input.head, sha: prSha, repo: {full_name: headRepo}}};
   const records: Array<typeof pull> = [];
-  const creates: Array<Record<string, string>> = [];
-  function api(endpoint: string, payload?: Record<string, string>) {
+  const creates: Array<Record<string, string | boolean>> = [];
+  function api(endpoint: string, payload?: Record<string, string | boolean>) {
     if (endpoint === `repos/${headRepo}/branches/delivery%2F17`) {
       return {commit: {sha: commit, commit: {tree: {sha: remoteTree}}}};
     }
@@ -159,7 +159,7 @@ test('lost create stays claimed across retries until the PR becomes visible', t 
   t.after(() => rmSync(stateDir, {recursive: true, force: true}));
   const {api, creates} = fixture();
   let visible = false;
-  const delayed = (endpoint: string, payload?: Record<string, string>) => {
+  const delayed = (endpoint: string, payload?: Record<string, string | boolean>) => {
     if (endpoint.includes('?') && !visible) return [];
     if (payload) { api(endpoint, payload); throw new Error('response lost'); }
     return api(endpoint, payload);
