@@ -584,7 +584,7 @@ export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase
             ". Keep the run record and run-end.json in ",
             join(runsRoot(), runDirName(repo, number, parse(claimFile).attempt)),
             ".",
-            " Allow at most two review rounds per PR, including the first independent review.",
+            " Allow at most two review rounds per PR, including the first independent review, or three if the confirmed brief authorizes an extra review round.",
             " Apply the replan rule in the review guide.",
             " Record an independent reviewer and the frozen tree. Keep required checks independent of results: ",
             join(dir, "required-checks.json"),
