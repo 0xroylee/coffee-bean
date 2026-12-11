@@ -165,7 +165,7 @@ async function exerciseHandoff({ resumeLegacy }: { resumeLegacy: boolean }) {
     if (!resumeLegacy) {
       assert.deepEqual(await d.advance(job), { state: "running", runId });
       const assignment = readFileSync(join(home, "sent"), "utf8");
-      assert.match(assignment, /at most two review rounds per PR, including the first independent review/i);
+      assert.match(assignment, /at most two review rounds per PR, including the first independent review, or three if the confirmed brief authorizes an extra review round/i);
       return;
     }
     const legacyDir = join(dir, "state", "owner", "repo", "9");

@@ -27,9 +27,9 @@ curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.s
 
 **You stay in control**
 
-- Nothing is built until you confirm the brief. You approve commit, push and PR creation once, up front. Merging and deploying stay with you.
+- Nothing is built until you confirm the brief. You approve commit, push and PR creation once, up front. Merging stays with you unless your brief allows a merge after a passing review. Deploying stays with you.
 - A review finding blocks delivery only when it shows evidence of a broken requirement, behavior or repository rule. P2 and P3 findings are advisory by default. [Review priorities](docs/delivery-handbook.md#read-review-priorities)
-- Review gets two rounds. If a correction fails on the same rule again, or round two finds a blocker, the coordinator stops and files a revised plan as a linked sub-issue. Building it needs your go-ahead. [Replan rules](skills/run-paseo-workflow/references/review.md#failed-unit-sub-issue-and-replan)
+- Review gets two rounds, or three if your brief allows an extra round for an in-scope fix. If a correction fails on the same rule again, or the last round finds a blocker, the coordinator stops and files a revised plan as a linked sub-issue. Building it needs your go-ahead. [Replan rules](skills/run-paseo-workflow/references/review.md#failed-unit-sub-issue-and-replan)
 - Each unit of work has a token and time budget, with one automatic 50% token extension. [Budgets](skills/run-paseo-workflow/references/kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts)
 
 **Recovery**
@@ -60,7 +60,7 @@ flowchart LR
     Checks --> Reviewer["Independent reviewer<br>one verdict"]
     Reviewer -->|"blocker"| Coordinator
     Reviewer -->|"pass"| PR["Pull request"]
-    PR --> Merge{"You merge"}
+    PR --> Merge{"You merge, or Bean merges if your brief allows it"}
 ```
 
 Intake runs in your assistant or in the Lark bot. It reads the code, asks about the decisions only you can make, and hands the confirmed brief over exactly once. The coordinator and its workers run as agents on a [Paseo](https://paseo.sh) host. The reviewer is a separate agent that didn't write the change, and it judges one frozen version. The coordinator's model depends on the task. [Coordinator selection](automation/coffee-bean/skills/intake-task/references/handoff.md#choose-the-coordinator)
@@ -112,7 +112,7 @@ In Codex, type `$intake-task` instead of `/intake-task`. You can also paste a Gi
 I confirm this brief. Implement it, run the checks and get an independent review. After it passes, open the PR and send me its URL.
 ```
 
-Bean replies with the PR link. Merging and deploying stay your call. Each needs its own approval.
+Bean replies with the PR link. Merging and deploying stay your call. Each needs its own approval, unless your brief also allows a merge after a passing review.
 
 New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a small issue through to its first PR. To start from Lark instead, [set up the listener](automation/coffee-bean/lark/README.md#install-the-listener).
 

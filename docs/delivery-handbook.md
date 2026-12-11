@@ -29,7 +29,8 @@ flowchart TD
     Hold --> Review
     Fix -->|"Corrected version"| Checks
     Fix -->|"Same rule fails again"| Stop["Stop the unit and record a replan"]
-    Review -->|"Implementation has a blocker in round two"| Stop
+    Review -->|"Blocker in round two, no extra round allowed"| Stop
+    Review -->|"In-scope blocker in round two, extra round allowed"| Fix
 ```
 
 ## Try a small issue
@@ -64,7 +65,7 @@ Mention Coffee Bean in the configured group. For an existing issue, send `釐清
 - In chat, say “Check the status of the same issue and continue the existing run.” In Lark, mention Coffee Bean and send `進度` or `進度 #123`. If you see `pending`, check the original run before starting another. [Progress in Lark](../automation/coffee-bean/lark/README.md#check-progress-and-reports)
 - Run records live under `~/.local/state/paseo-plan-build-review/` on the Paseo host. To trace a worker, run `paseo agent logs <agent-id>`. [Launch and verification guide](../skills/run-paseo-workflow/references/launch-gate.md)
 - The coordinator continues ready work under your confirmed brief. Expect a question when delivery depends on a decision from you or needs additional permission. A verified PR link completes a request to open a PR. [Continue the confirmed work](../skills/run-paseo-workflow/references/kickoff.md#consume-the-confirmed-intake) · [PR completion](../automation/coffee-bean/skills/intake-task/references/review-to-pr.md)
-- Review allows up to two rounds per PR, counting the first independent review. Extra evidence for the same frozen version stays in its current round. A repeated failure after a correction or a confirmed blocker in round two stops that unit. The coordinator prepares the revised plan and reports the child link or local handoff. Starting implementation of the child requires your go-ahead. [Review decisions](../skills/run-paseo-workflow/references/review.md#decide-and-act)
+- Review allows up to two rounds per PR, counting the first independent review. If your brief allows an extra round, a round-two blocker that stays in scope and doesn't repeat a corrected rule gets one more correction and a third round. Extra evidence for the same frozen version stays in its current round. A repeated failure after a correction or a confirmed blocker in the last round stops that unit. The coordinator prepares the revised plan and reports the child link or local handoff. Starting implementation of the child requires your go-ahead. [Review decisions](../skills/run-paseo-workflow/references/review.md#decide-and-act)
 - The coordinator records a token and time budget for each unit. It applies one eligible token extension of 50% automatically and reports where work stopped if the limit is reached. [Budget conditions](../skills/run-paseo-workflow/references/kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts)
 
 ## Read review priorities

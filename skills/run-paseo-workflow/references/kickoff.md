@@ -79,14 +79,14 @@ Keep at most three unit worktrees with active writers on one host, unless the ru
 
 ## Run record
 
-Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, the review round and violated rules per unit, and the budget table below. When the run ends, [mark its end](finish.md#mark-the-runs-end) in `run-end.json` in the same directory.
+Keep it outside tracked source under `~/.local/state/paseo-plan-build-review/<run>/run-record.md`. Record: objective and the exact words that authorize each action class (implement, commit, push, PR, issue writes, merge after review, extra review round; merges and deploys are never implied), the request class (question, design, review, implementation or explicit comparison), the initial run length and reason, the coordinator's agent ID and Claude session ID, and each model or effort change with its reason, workspace and baseline per unit, accepted plan, each role/attempt's agent ID with requested and observed route, checkpoint and report paths, stage, frozen candidate identity, verdict, recovery count, the review round and violated rules per unit, and the budget table below. When the run ends, [mark its end](finish.md#mark-the-runs-end) in `run-end.json` in the same directory.
 
 ## Budgets and the exhaustion action (set before the first implementer starts)
 
 For every unit write a line like:
 
 ```
-unit <key>: review rounds ≤ 2 (first review included) | fresh tokens ≤ <N>M (implement + review) | wall clock ≤ <H>h
+unit <key>: review rounds ≤ 2 (first review included; one extra-round correction if authorized) | fresh tokens ≤ <N>M (implement + review) | wall clock ≤ <H>h
 on token/time exhaustion: A or B | parent tracking issue: <repo and number, if known>
 ```
 
@@ -101,7 +101,7 @@ on token/time exhaustion: A or B | parent tracking issue: <repo and number, if k
   2. A candidate passed the coordinator checks and has an independent review verdict.
   3. Only one correction of named findings and its remaining review round are needed. No P0 or P1 finding is open.
 
-  If any condition fails, another limit prevents dispatch, or the extended allowance runs out, apply the recorded exhaustion action. For an eligible extension, persist the unit, resource, original allowance, increase, new limit and reason before dispatch. Read that entry on resume and report the increase in the next status line. A stopped unit stays stopped on resume. End its status with the verdict and outstanding work. Never ask for more tokens or hint that the user could supply a new allowance. A new value the user independently supplies for a named unit applies to that request. Keep the extension count and two-round review limit.
+  If any condition fails, another limit prevents dispatch, or the extended allowance runs out, apply the recorded exhaustion action. For an eligible extension, persist the unit, resource, original allowance, increase, new limit and reason before dispatch. Read that entry on resume and report the increase in the next status line. A stopped unit stays stopped on resume. End its status with the verdict and outstanding work. Never ask for more tokens or hint that the user could supply a new allowance. A new value the user independently supplies for a named unit applies to that request. Keep the extension count and the review round limit.
 - Before each review or correction, tally build and review usage once (see `finish.md`). Include direct build or fix turns from the coordinator session. Attribute only the turns for this unit. Record used and remaining fresh tokens and wall time under the unit's existing budget. Separate cache reads from fresh input and output. Reconcile missing usage against provider records. If still unavailable, record known usage and the gap; keep the wall-clock limit. For a hard token cap, dispatch only within a verified remaining allowance. On confirmed exhaustion follow the one-extension rule above before issuing the next assignment. Give the worker the remaining allowance. Sample live usage during normal status checks when available.
 - Post one status line when the unit starts review round 2 or crosses half its token budget.
 

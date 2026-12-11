@@ -26,9 +26,19 @@ This file is the single source for every boundary statement in this workflow. Gi
    - The required checks of the head are green.
    - The repository's review bot reviewed the current head: the review is complete, has no P0 or P1 finding, and gives a confidence of 4 out of 5 or more.
    - The priority label is P1 or P2. The pull request has no P0 label and no `risk/` label (money, stock, email, access, deletion, migration or workflow).
-   Merge with `gh pr merge --match-head-commit <head sha>`. Do not use `--admin` or `--auto`. Record the conditions, the head and the merge commit in the run record. Every other merge, a promotion, a deployment and a live system call still need the user's words.
+   Merge with `gh pr merge --match-head-commit <head sha>`. Do not use `--admin` or `--auto`. Record the conditions, the head and the merge commit in the run record.
+   Exception (the owner's decision of 2026-12-11): the coordinator can merge a pull request that the run published. All these conditions must be true:
+   - The run record quotes the user's words that authorize a merge after review.
+   - The base branch is the base branch in the run record.
+   - The independent review of the current attempt gave `PASS` for a tree.
+   - The head of the pull request has the tree that got `PASS`.
+   - The pull request is not a draft, has no conflict and has no `hold` label.
+   - The required checks of the head are green.
+   - If the repository has no required checks, the checks of the brief passed on the reviewed tree.
+   Merge with the repository's merge method and `--match-head-commit <reviewed head sha>`. Do not use `--admin` or `--auto`. Record the conditions, the head and the merge commit in the run record.
+   Every other merge, a promotion, a deployment and a live system call still need the user's words.
 4. The coordinator can create and link the failure sub-issue and record its replan. Honor the user's restrictions on tracker writes. Other issue or pull request writes require the user's authorization.
-5. A plan that the planner accepted does not add authorization. A review that passed does not add authorization, except as the exception in item 3 states.
+5. A plan that the planner accepted does not add authorization. A review that passed does not add authorization, except as the exceptions in item 3 state.
 
 ## 2. The coordinator
 
@@ -78,9 +88,9 @@ This file is the single source for every boundary statement in this workflow. Gi
 ## 6. Budgets
 
 1. Every unit has a budget line in the run record before its first implementer starts.
-2. Count uncached input and output against the token budget. Exclude cache reads. Each unit permits at most two review rounds. Count the first independent review as round 1.
+2. Count uncached input and output against the token budget. Exclude cache reads. Each unit permits at most two review rounds. Count the first independent review as round 1. The unit permits a third round only for a correction that meets the [extra round conditions](review.md#decide-and-act).
 3. CAUTION: At resource exhaustion, check the [one-extension rule](kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts) before dispatch. Apply the required token increase once per eligible unit. Do not ask the user for more tokens. If the unit cannot continue, apply the recorded exhaustion action or the applicable sub-issue handoff.
-4. Stop the unit if a check or review confirms the same rule fails again after a correction. Stop the unit for any confirmed blocker in round 2. Follow the sub-issue and replan procedure in `review.md`. Do not implement the new plan without the user's words.
+4. Stop the unit if a check or review confirms the same rule fails again after a correction. Stop the unit for any confirmed blocker in round 3. Stop the unit for a confirmed blocker in round 2 if the [extra round conditions](review.md#decide-and-act) are not true. Follow the sub-issue and replan procedure in `review.md`. Do not implement the new plan without the user's words.
 
 ## 7. Publication
 
