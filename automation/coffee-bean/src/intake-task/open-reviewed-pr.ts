@@ -32,6 +32,7 @@ type PublicationInput = GateInput & {
 type Pull = {
   state: string;
   html_url: string;
+  body: string | null;
   base: { ref: string; repo?: { full_name?: string } };
   head: { ref: string; sha: string; repo?: { full_name?: string } };
 };
@@ -115,6 +116,35 @@ const failure = (cause: unknown) =>
   new PublicationError({ message: (cause as Error).message, cause });
 const pending = (message: string) => new PublicationPending({ message, cause: new Error(message) });
 
+function hasHowToTest(body: string | null): boolean {
+  if (typeof body !== "string") return false;
+  const lines = body.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
+  let fence: { marker: string; length: number } | undefined;
+  let inSection = false;
+  for (const line of lines) {
+    const opening = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      const closing = line.match(/^ {0,3}(`+|~+)[ \t]*$/);
+      if (closing && closing[1]![0] === fence.marker && closing[1]!.length >= fence.length) {
+        fence = undefined;
+      }
+      continue;
+    }
+    if (opening) {
+      fence = { marker: opening[1]![0]!, length: opening[1]!.length };
+      continue;
+    }
+    if (/^## How to test[ \t]*$/.test(line)) {
+      inSection = true;
+    } else if (/^#{1,2} /.test(line)) {
+      inSection = false;
+    } else if (inSection && /^1\.[ \t]+\S/.test(line)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function openReviewedPrEffect(
   {
     repo,
@@ -147,6 +177,16 @@ export function openReviewedPrEffect(
       return yield* Effect.fail(
         failure(
           new Error("Supply the target repo, base, head, full commit SHA, PR title and body."),
+        ),
+      );
+    }
+    if (
+      repo.toLowerCase() === "osu-xyz/interface" &&
+      !hasHowToTest(body)
+    ) {
+      return yield* Effect.fail(
+        failure(
+          new Error("osu-xyz/interface PR body needs a ## How to test section with a numbered step."),
         ),
       );
     }
@@ -292,6 +332,15 @@ export function openReviewedPrEffect(
       return yield* Effect.fail(
         failure(
           new Error("Could not verify an open PR at the reviewed head. Keep publication pending."),
+        ),
+      );
+    }
+    if (repo.toLowerCase() === "osu-xyz/interface" && !hasHowToTest(pr.body)) {
+      return yield* Effect.fail(
+        failure(
+          new Error(
+            `osu-xyz/interface PR ${pr.html_url} needs a ## How to test section with a numbered step.`,
+          ),
         ),
       );
     }
