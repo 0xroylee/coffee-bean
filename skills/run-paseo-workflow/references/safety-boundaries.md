@@ -81,7 +81,7 @@ This file is the single source for every boundary statement in this workflow. Gi
 1. Every unit has a budget line in the run record before its first implementer starts.
 2. Count uncached input and output against the token budget. Exclude cache reads. Each unit permits at most two review rounds. Count the first independent review as round 1.
 3. CAUTION: At resource exhaustion, check the [one-extension rule](kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts) before dispatch. Apply the required token increase once per eligible unit. Do not ask the user for more tokens. If the unit cannot continue, apply the recorded exhaustion action or the applicable sub-issue handoff.
-4. Stop the unit if a check or review confirms the same rule fails again after a correction. Stop the unit for any confirmed blocker in round 2. Follow the sub-issue and replan procedure in `review.md`. Do not implement the new plan without the user's words.
+4. Stop the unit if a check or review confirms the same rule fails again after a correction. Stop the unit for any confirmed blocker in round 2. Follow the sub-issue and replan procedure in `review.md`. Do not implement the new plan without the user's words. A quoted standing authorization for one replan continuation is such words only under the conditions in `review.md`.
 
 ## 7. Publication
 
