@@ -115,7 +115,7 @@ Run `bean onboard` in the product checkout. Mixed uses Claude Code to coordinate
 
 ## Set up a product project
 
-For CodeGraph and a product feature map, paste the [project setup prompt](docs/install-workdesk.md) into your assistant from the product checkout. It runs the [setup script](scripts/setup-project.mjs) and checks the resulting map.
+For a product feature map, paste the [project setup prompt](docs/install-workdesk.md) into your assistant from the product checkout. It runs the [setup script](scripts/setup-project.mjs), checks the resulting map and offers to create or enhance `AGENTS.md`.
 
 ## Build on Coffee Bean
 

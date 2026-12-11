@@ -7,7 +7,7 @@ Coffee Bean takes a request from Lark or a GitHub issue, makes the change, tests
 | Install Coffee Bean | [Set up the Lark bot](lark/README.md#install-the-listener) or [install the skills for Codex and Claude Code](../../README.md#install-on-a-paseo-host) |
 | Use it | [Send a task from Lark](#from-lark) or [start from a GitHub issue](#from-codex-or-claude-code) |
 | Run the bot | [Start it in a terminal](lark/README.md#connect-your-group) or [run it at login on macOS](lark/README.md#run-at-login-on-macos) |
-| Develop Coffee Bean | [Run the tests and find the code to change](lark/README.md#develop-and-test-locally) |
+| Develop Coffee Bean | [Run the tests and find the code to change](AGENTS.md) |
 
 ## Start a task
 

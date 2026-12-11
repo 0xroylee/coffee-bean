@@ -2,7 +2,20 @@
 
 When creating or changing any bundled skill, follow [author-skill](skills/author-skill/SKILL.md). This includes the Coffee Bean skills.
 
-Use the [feature map](docs/feature-map.md) to find an outcome, entry point or evidence. Use the [README](README.md) for installation and invocation.
+To find an outcome, entry point or evidence, pull the matching row from the [feature map](docs/feature-map.md) with `rg` on its ID or a keyword. Each row is one line. Read the whole map only for a map review or sync. Use the [README](README.md) for installation and invocation.
+
+Open a doc below only when the task needs it.
+
+| Doc | What it covers |
+|---|---|
+| [feature-map](docs/feature-map.md) | Outcomes, entry points and checks, one row each |
+| [bug-faq](docs/bug-faq.md) | Recurring symptoms with causes and prevention checks |
+| [delivery-handbook](docs/delivery-handbook.md) | First-change walkthrough from issue to reviewed PR |
+| [install-workdesk](docs/install-workdesk.md) | Steps to install Coffee Bean in a product repo |
+| [planning-trial](docs/planning-trial.md) | Trial results on extending the first working slice |
+| [runtime-adapter-plan](docs/runtime-adapter-plan.md) | Design and acceptance plan for Herdr and Paseo workers |
+
+For changes under `automation/coffee-bean`, follow [its guide](automation/coffee-bean/AGENTS.md).
 
 For new delivery work, use the [default delivery path](README.md#default-delivery-path). Bring the same confirmed issue brief into Paseo kickoff.
 
@@ -18,7 +31,7 @@ When publishing a PR to Coffee Bean, use [label-pr-by-area](skills/label-pr-by-a
 
 ## Verify the decision
 
-For a known symptom, check the [bug FAQ](docs/bug-faq.md). After confirming a reusable fix, update the matching entry with its reproduction and prevention check using the [bug-faq skill](skills/bug-faq/SKILL.md).
+For a known symptom, check the bug FAQ. After confirming a reusable fix, update the matching entry with its reproduction and prevention check using the [bug-faq skill](skills/bug-faq/SKILL.md).
 
 Start with the smallest realistic request through the affected entry point. Keep a reproducible failing case for each confirmed bug and generalize the behavior it should protect. For an implicit invariant, spell out its assumptions and observable result, then seek a proof or counterexample. Label the limits of a fixture or desk check. Use a narrower check when an end-to-end run cannot exercise the condition, and say what it covers.
 
@@ -28,4 +41,4 @@ Verify changed relative links and anchors, parse any changed profile metadata, a
 
 ## Find evidence
 
-Use `rg` for wording and file paths. Use CodeGraph for symbol relationships when indexed source supports them. This collection is mostly Markdown and configuration, so direct reads are usually the shortest path. Keep the local `.codegraph/` index outside version control.
+Use `rg` for wording and file paths. This collection is mostly Markdown and configuration, so direct reads are usually the shortest path.
