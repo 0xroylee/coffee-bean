@@ -1,3 +1,4 @@
+import { claudeEvidence } from "../routes/verify/claude.ts";
 import { matchesGitHubRepo } from "../shared/github-repo.ts";
 import { Data, Effect } from "effect";
 import { exec, runSpawn } from "../shared/process.ts";
@@ -192,58 +193,6 @@ export function runEndReason({ runId, attempt, name, since = 0, root = runsRoot(
   if (marker?.status === "waiting") return "等待決定：" + reason;
   if (marker?.status === "finished") return "已結束，未開 PR：" + reason;
   return undefined;
-}
-function claudeEvidence(runId: string, token: string, model: string, effort: string) {
-  const root = join(homedir(), ".paseo", "agents");
-  const agents = [];
-  for (const d of readdirSync(root, { withFileTypes: true })) {
-    if (d.isDirectory()) {
-      for (const f of readdirSync(join(root, d.name)))
-        if (f === runId + ".json") agents.push(join(root, d.name, f));
-    }
-  }
-  if (agents.length !== 1) {
-    throw new Error("Coordinator session evidence unavailable");
-  }
-  const session = parse(agents[0]!).runtimeInfo?.sessionId;
-  if (typeof session !== "string" || !/^[\w-]+$/.test(session)) {
-    throw new Error("Invalid coordinator session");
-  }
-  const projects = join(homedir(), ".claude", "projects");
-  const files = [];
-  for (const d of readdirSync(projects, { withFileTypes: true })) {
-    if (d.isDirectory()) {
-      const f = join(projects, d.name, session + ".jsonl");
-      if (existsSync(f)) files.push(f);
-    }
-  }
-  if (files.length !== 1) throw new Error("Coordinator transcript unavailable");
-  const rows = readFileSync(files[0]!, "utf8")
-    .trim()
-    .split("\n")
-    .map((line: string) => JSON.parse(line));
-  const found = rows.filter(
-    (x: any) =>
-      x.type === "assistant" &&
-      !x.isSidechain &&
-      Array.isArray(x.message?.content) &&
-      x.message.content
-        .filter((c: any) => c.type === "text")
-        .map((c: any) => c.text)
-        .join("") ===
-        "READY " + token,
-  );
-  if (found.length !== 1) {
-    throw new Error("Coordinator READY evidence unavailable");
-  }
-  const row = found[0];
-  const request = rows.filter((x: any) => x.type === "api-request" && x.id === row.requestRef);
-  if (
-    request.length !== 1 ||
-    row.message.model !== model ||
-    request[0].params?.output_config?.effort !== effort
-  )
-    throw new Error("Coordinator effective route is unverified");
 }
 export function createPaseoDeliveryWorker({ repo, stateDir, base: configuredBase }: Config) {
   if (
