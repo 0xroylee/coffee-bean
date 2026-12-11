@@ -35,6 +35,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       keys.map((key) => [key, { type: "string" }]),
     );
     options["check-only"] = { type: "boolean" };
+    options["draft"] = { type: "boolean" };
     const values = yield* Effect.try({
       try: () => parseArgs({ options }).values,
       catch: (error) => new CliError({ message: (error as Error).message }),
@@ -64,6 +65,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
         title: strings.title!,
         headRepo: strings["head-repo"],
         body,
+        draft: values["draft"] === true,
       });
       console.log(url);
     }
