@@ -150,6 +150,16 @@ export function openReviewedPrEffect(
         ),
       );
     }
+    if (
+      repo.toLowerCase() === "osu-xyz/interface" &&
+      !/^## How to test[ \t]*\r?\n(?:(?!## ).*(?:\r?\n|$))*?1\.[ \t]+\S/m.test(body)
+    ) {
+      return yield* Effect.fail(
+        failure(
+          new Error("osu-xyz/interface PR body needs a ## How to test section with a numbered step."),
+        ),
+      );
+    }
     const acceptance = checkAcceptance({ tree, review, required, receipts });
     if (acceptance.verdict !== "PASS") {
       const message = JSON.stringify(acceptance);

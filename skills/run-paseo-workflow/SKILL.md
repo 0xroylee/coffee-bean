@@ -16,7 +16,7 @@ Start a new delivery with the target repo's issue. If invoked directly, use [int
 | Question or status | The coordinator answers from the available evidence. |
 | Design only | Follow the selected planning route. Return its validated design and acceptance scenarios. For automation design, supply [design-automation-flow](../design-automation-flow/SKILL.md). |
 | Review only | Freeze the named candidate. Return findings and a verdict on the named candidate. The reviewer must be independent of its authors. |
-| Implementation | Deliver the change with its agreed checks and review evidence. For an authorized PR, follow the [Coffee Bean loop](../intake-task/references/review-to-pr.md) from first freeze through publication. |
+| Implementation | Deliver the change with its agreed checks and review evidence. For `osu-xyz/interface` PRs, capture the how-to-test guide after review passes, before finishing or publishing ready; see [Finish](references/finish.md#accept-and-publish). For an authorized PR, follow the [Coffee Bean loop](../intake-task/references/review-to-pr.md) from first freeze through publication. |
 | Workflow comparison | Use [Compare runs](references/compare-runs.md) before the first trial. |
 
 ## Who does the work
