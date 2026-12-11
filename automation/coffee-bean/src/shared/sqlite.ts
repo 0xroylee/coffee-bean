@@ -1,6 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { Data, Effect } from "effect";
 
+export const openReadOnlyDatabase = (path: string) => new DatabaseSync(path, { readOnly: true });
+
 export class SqliteError extends Data.TaggedError("SqliteError")<{ cause: unknown }> {}
 export const openDatabase = (path: string) =>
   Effect.acquireRelease(

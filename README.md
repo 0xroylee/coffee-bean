@@ -85,7 +85,7 @@ The [delivery handbook](docs/delivery-handbook.md#from-request-to-pr) has the fu
 | | Supported | Planned |
 | --- | --- | --- |
 | **Coding assistants** | Claude Code, Codex | |
-| **Models** | Every Claude model and every Codex model your assistant can run | |
+| **Models** | Claude, Codex, Pi (`openai-codex`), and DeepSeek and GLM via OpenCode. OpenCode route verification is tested on fixtures only. | |
 | **Start work from** | Claude Code, Codex, GitHub issues, Lark | Slack, Linear |
 | **Publish to** | GitHub pull requests | |
 | **Install** | One `curl` command, or `git clone` | `npx coffee-bean` |

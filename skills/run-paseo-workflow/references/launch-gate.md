@@ -25,12 +25,16 @@ Set the Paseo mode at every launch:
 | Claude planner | `plan` |
 | Codex | `auto-review` |
 | Pi | no mode flag |
+| OpenCode builder | `build`, with `auto_accept` on; boundaries held by instruction only |
+| OpenCode reviewer | `plan` |
 
 Do not launch a role in `default` mode. That mode sends every new tool's permission prompt to the person.
 
 Use the selected model from the role table. Do not give Pi Claude-specific modes. Preserve configured permissions. Save the launch receipt and extract the agent ID even when a workspace notice precedes the JSON. The coordinator launch in `kickoff.md` uses the same preflight and the same verification.
 
 For a Codex build or fix with Fast enabled, launch through Paseo `create_agent` with `provider: "codex/<selected-model>"`, the worktree's `workspaceId`, the preflight as `initialPrompt`, and `settings: {modeId: "auto-review", thinkingOptionId: "<selected-effort>", features: {service_tier: "priority"}}`. Read the installed provider's feature schema. If it exposes the older boolean for Fast, use `features: {fast_mode: true}`. Use the selected provider's equivalent if another fast-capable route was requested. Fast and reasoning effort are separate settings. For an explicit standard-speed override, request the provider's standard tier and verify it on the worker turn.
+
+For an OpenCode builder, use `create_agent` with `provider: "opencode/<model>"` and `settings: {modeId: "build", thinkingOptionId: <effort>, features: {auto_accept: true}}`; omit `thinkingOptionId` for `none`. For a reviewer, use `paseo run --provider opencode --model <model> --thinking <effort> --mode plan` (omit `--thinking` for `none`).
 
 ## Verify the route from runtime evidence
 
@@ -40,11 +44,12 @@ PASEO inspect <agent_id> --json
 PASEO logs <agent_id> --tail 20 --json
 ```
 
-Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact model, thinking and mode. `inspect` exposes `Provider`, `Model`, `Thinking`, `Mode`, `Cwd`, `Status` (Paseo 0.15.2; use the current version's fields). Inspection alone can echo configured values, so add provider-session evidence:
+Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact model, thinking and mode. `inspect` exposes `Provider`, `Model`, `Thinking`, `Mode`, `Cwd`, `Status` (Paseo 0.15.2; use the current version's fields). Run `routes.mjs verify --agent <agent_id> --token <token> --pin <routes.json> --role <role>` and stop on any exit other than 0. For an unpinned route, use `--provider <provider> --model <model> --effort <effort> [--mode <mode>] [--fast]` instead. Mode is inspect-only evidence.
 
-- Pi: `~/.pi/agent/sessions/--<cwd with / replaced by ->--/*.jsonl` has `model_change` (`provider`, `modelId`) and `thinking_level_change` lines; find the file by grepping for the token.
-- Codex: match the rollout `turn_context` model and effort to the worker. Match the daemon's turn-start `serviceTier` to the same agent/thread and turn. Require `priority` (or the provider's documented legacy `fast`) on a Fast assignment. Agent config and catalog availability alone do not prove that Fast ran. Rollouts live under `~/.codex/sessions/YYYY/MM/DD/` and move to `~/.codex/archived_sessions/` after archive.
-- Claude (coordinator and planners): join a non-sidechain assistant `requestRef` to `api-request.id` in the session jsonl. Require `message.model` and `params.output_config.effort` to match the selected route. Select the record by the table in "Claude record selection" below.
+- Claude: joins the READY response to its API request for model and effort.
+- Codex: checks the READY turn context and daemon service tier.
+- Pi: checks the READY message and preceding model and thinking changes.
+- OpenCode: checks the READY message model and selected variant. Verification is tested on fixtures only.
 
 ### Claude record selection
 
