@@ -36,6 +36,8 @@ For a Codex build or fix with Fast enabled, launch through Paseo `create_agent` 
 
 For an OpenCode builder, use `create_agent` with `provider: "opencode/<model>"` and `settings: {modeId: "build", thinkingOptionId: <effort>, features: {auto_accept: true}}`; omit `thinkingOptionId` for `none`. For a reviewer, use `paseo run --provider opencode --model <model> --thinking <effort> --mode plan` (omit `--thinking` for `none`).
 
+Catalog checks report availability only; a recorded mismatch still stops the run (verify exit 4 / pick exit 1). Before each role’s first launch, prefer `bean route pick --pin <routes.json> --role <role>`. At kickoff, `--all` checks every worker role; `--role` checks one. Ask the requester about approval only for roles this run uses. Launch only a selected route. For `needs-approval`, ask the requester and record their exact words with `pick --role <role> --approve <candidate> --approval "<words>"`; use `--decline` if refused. Approval applies only to the named candidate. If it becomes unusable, approval exits 6; the next pick checks later candidates and may ask again.
+
 ## Verify the route from runtime evidence
 
 ```text
@@ -44,7 +46,7 @@ PASEO inspect <agent_id> --json
 PASEO logs <agent_id> --tail 20 --json
 ```
 
-Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact model, thinking and mode. `inspect` exposes `Provider`, `Model`, `Thinking`, `Mode`, `Cwd`, `Status` (Paseo 0.15.2; use the current version's fields). Run `routes.mjs verify --agent <agent_id> --token <token> --pin <routes.json> --role <role>` and stop on any exit other than 0. For an unpinned route, use `--provider <provider> --model <model> --effort <effort> [--mode <mode>] [--fast]` instead. Mode is inspect-only evidence.
+Confirm fresh identity, workspace, the `READY <token>` reply, provider, exact model, thinking and mode. `inspect` exposes `Provider`, `Model`, `Thinking`, `Mode`, `Cwd`, `Status` (Paseo 0.15.2; use the current version's fields). Run `routes.mjs verify --agent <agent_id> --token <token> --pin <routes.json> --role <role>` and stop on any exit other than 0. Exit 4 means a mismatch: stop and report; never re-pick. For an unpinned route, use `--provider <provider> --model <model> --effort <effort> [--mode <mode>] [--fast]` instead. Mode is inspect-only evidence.
 
 - Claude: joins the READY response to its API request for model and effort.
 - Codex: checks the READY turn context and daemon service tier.

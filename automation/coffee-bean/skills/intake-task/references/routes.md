@@ -15,3 +15,11 @@ Run `bean route ls --json` to inspect effective routes, or add `--check` to quer
 ## Verify a launched route
 
 After READY, run `bean route verify --agent <id> --token <token> --pin <routes.json> --role <role> --json`. For an unpinned route, use `--provider`, `--model`, `--effort` and optional `--mode` and `--fast` instead. Exit 0 means match, 4 mismatch, 2 evidence unavailable, and 1 invalid options or configuration. Verification does not read host routes.
+
+## Fallback and selection
+
+Worker roles can set `fallback` to an ordered list of complete provider/model routes, with optional effort, mode and fast. A later layer replaces the list. Set `effortDowngrade: true` to allow the highest supported lower effort. Coordinators and grill cannot use fallback.
+
+Billing comes from the built-in map: Claude and Codex routes, Pi `openai-codex/*`, and OpenCode `github-copilot/*` are subscription; other routes are API. Configuration cannot override billing. A move to a different billing type requires the requester’s exact approval words.
+
+Run `bean route pick --pin <routes.json> --role <role>` or `--all` at kickoff. Use `--attempt <key>` for safe retries. After a provider failure, use `--failed --failed-kind unavailable|provider-error --reason "<reason>"`. A candidate with a different billing type needs `--approve <index> --approval "<words>"` or `--decline`. Each pick or verification operation appends one JSON line to `route-events.jsonl` beside the pin, containing its sequence, time, operation, optional attempt, normalized request and output, and ordered events. An attempt key is bound to its request: an exact retry replays, while a different request with that key fails. Approval applies only to the named candidate. If it becomes unusable, approval exits 6 and records `approval-lapsed`; the next pick checks later candidates and may ask again. A repeated attempt returns a historical receipt without another append, not a current launch decision. Before launch, pick again without `--attempt` or run `ls --pin --check`. The listing checks catalog availability only, not launch clearance: a recorded mismatch still stops the run (verify exit 4 / pick exit 1). An incomplete final line is discarded as a whole; `bean route ls --pin <routes.json>` shows the current route and history.

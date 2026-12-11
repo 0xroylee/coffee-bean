@@ -1,6 +1,6 @@
 import { loadHostSnapshot } from "../routes/host.ts";
-import { resolveRoutes } from "../routes/resolve.ts";
-import type { RouteLayer } from "../routes/resolve.ts";
+import { resolveRoutes, billingFor } from "../routes/resolve.ts";
+import type { RouteLayer, ResolvedRoute, RoleId } from "../routes/resolve.ts";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { Data, Effect } from "effect";
@@ -20,7 +20,7 @@ type Rule = {
   required?: string[];
   properties?: Record<string, Rule>;
 };
-type Schema = Rule & { $defs: { role: Rule }; properties: Record<string, Rule> };
+type Schema = Rule & { $defs: Record<string, Rule>; properties: Record<string, Rule> };
 type Settings = {
   schemaVersion?: number;
   requiredChecks?: string[];
@@ -35,7 +35,7 @@ export type Task = {
 const configPath = ".coffee-bean/config.json";
 
 function validate(value: unknown, rule: Rule, where: string, schema: Schema): void {
-  if (rule.$ref === "#/$defs/role") return validate(value, schema.$defs.role, where, schema);
+  if (rule.$ref?.startsWith("#/$defs/")) return validate(value, schema.$defs[rule.$ref.slice(8)]!, where, schema);
   if (Object.hasOwn(rule, "const") && value !== rule.const)
     throw new Error(`${where} must be ${rule.const}.`);
   if (rule.enum && !rule.enum.includes(value))
@@ -182,6 +182,7 @@ export const resolveConfigEffect = (repo: string, base: string, task: Task, runG
                         effort: { enum: ["low", "medium", "high", "xhigh", "max", "none"] },
                         mode: { type: "string", pattern: "^\\S+$" },
                         fast: { type: "boolean" },
+                        ...(!id.startsWith("coordinator-") ? { fallback: { type: "array", items: { type: "object", required: ["provider", "model"], properties: { provider: {type: "string", pattern: "^\\S+$"}, model: {type: "string", pattern: "^\\S+$"}, effort: {enum: ["low", "medium", "high", "xhigh", "max", "none"]}, mode: {type: "string", pattern: "^\\S+$"}, fast: {type: "boolean"} } } }, effortDowngrade: {type: "boolean"} } : {}),
                       },
                     },
                   ]),
@@ -276,6 +277,6 @@ export const resolveRouteSnapshotEffect = (repo: string, base: string, task: Tas
       baseline_commit: base,
       config_blob: config.config_blob,
       host_file: host ? { path: host.path, sha256: host.sha256 } : null,
-      routes,
+      routes: Object.fromEntries(Object.entries(routes).map(([id, item]) => [id, { ...item, candidates: item.candidates ?? [{route: item.route, billing: billingFor(item.route)}], effortDowngrade: item.effortDowngrade ?? false }])) as Record<RoleId, ResolvedRoute>,
     };
   });

@@ -30,19 +30,19 @@
           "$ref": "#/$defs/role"
         },
         "plan": {
-          "$ref": "#/$defs/role"
+          "$ref": "#/$defs/worker"
         },
         "plan-specialist": {
-          "$ref": "#/$defs/role"
+          "$ref": "#/$defs/worker"
         },
         "build": {
-          "$ref": "#/$defs/role"
+          "$ref": "#/$defs/worker"
         },
         "build-mechanical": {
-          "$ref": "#/$defs/role"
+          "$ref": "#/$defs/worker"
         },
         "review": {
-          "$ref": "#/$defs/role"
+          "$ref": "#/$defs/worker"
         }
       }
     }
@@ -51,7 +51,14 @@
     "role": {
       "type": "object",
       "minProperties": 1,
-      "dependentRequired": { "provider": ["model"], "model": ["provider"] },
+      "dependentRequired": {
+        "provider": [
+          "model"
+        ],
+        "model": [
+          "provider"
+        ]
+      },
       "additionalProperties": false,
       "properties": {
         "provider": {
@@ -80,6 +87,99 @@
           "type": "boolean"
         }
       }
+    },
+    "worker": {
+      "type": "object",
+      "minProperties": 1,
+      "dependentRequired": {
+        "provider": [
+          "model"
+        ],
+        "model": [
+          "provider"
+        ]
+      },
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "none"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "fast": {
+          "type": "boolean"
+        },
+        "fallback": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fallbackRoute"
+          }
+        },
+        "effortDowngrade": {
+          "type": "boolean"
+        }
+      }
+    },
+    "fallbackRoute": {
+      "type": "object",
+      "minProperties": 1,
+      "dependentRequired": {
+        "provider": [
+          "model"
+        ],
+        "model": [
+          "provider"
+        ]
+      },
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "none"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "pattern": "^\\S+$"
+        },
+        "fast": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "provider",
+        "model"
+      ]
     }
   }
 }

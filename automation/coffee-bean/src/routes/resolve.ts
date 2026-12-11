@@ -24,6 +24,8 @@ export type Route = {
 export type RouteSource = "default" | "host" | "repo" | "brief" | "explicit" | "legacy";
 export type ResolvedRoute = {
   route: Route;
+  candidates?: Candidate[];
+  effortDowngrade?: boolean;
   sources: {
     provider: RouteSource;
     model: RouteSource;
@@ -32,7 +34,13 @@ export type ResolvedRoute = {
     fast?: RouteSource;
   };
 };
-export type RouteOverride = Partial<Route>;
+export type RouteOverride = Partial<Route> & { fallback?: (Partial<Route> & Pick<Route, "provider" | "model">)[]; effortDowngrade?: boolean };
+export const workerRoles: readonly RoleId[] = ["plan", "plan-specialist", "build", "build-mechanical", "review"];
+export type Candidate = { route: Route; billing: "subscription" | "api" };
+export function billingFor(route: Route): Candidate["billing"] {
+  const map = defaults.billing.subscription as Record<string, string[]>;
+  return Object.hasOwn(map, route.provider) && map[route.provider]!.some((pattern) => pattern === "*" || (pattern.endsWith("*") && route.model.startsWith(pattern.slice(0, -1)))) ? "subscription" : "api";
+}
 export type RouteLayer = Partial<Record<RoleId, RouteOverride>>;
 export type RouteLayers = {
   host?: RouteLayer | undefined;
@@ -52,13 +60,14 @@ export function validateOverride(
   value: unknown,
   where: string,
   paired = true,
+  allowSettings = false,
 ): asserts value is RouteOverride {
   if (!value || typeof value !== "object" || Array.isArray(value))
     throw new Error(`${where} must be an object.`);
   const v = value as Record<string, unknown>;
   if (!Object.keys(v).length) throw new Error(`${where} is empty.`);
   for (const key of Object.keys(v))
-    if (!["provider", "model", "effort", "mode", "fast"].includes(key))
+    if (!["provider", "model", "effort", "mode", "fast", ...(allowSettings ? ["fallback", "effortDowngrade"] : [])].includes(key))
       throw new Error(`Unknown field ${where}.${key}.`);
   if (paired && (v.provider === undefined) !== (v.model === undefined))
     throw new Error(`${where}: set provider and model together`);
@@ -72,6 +81,14 @@ export function validateOverride(
       throw new Error(`Invalid ${where}.${key}.`);
   if (v.effort !== undefined && (typeof v.effort !== "string" || !efforts.includes(v.effort)))
     throw new Error(`Invalid ${where}.effort.`);
+  if (v.fallback !== undefined) {
+    if (!Array.isArray(v.fallback)) throw new Error(`Invalid ${where}.fallback.`);
+    for (const [i, entry] of v.fallback.entries()) {
+      validateOverride(entry, `${where}.fallback[${i}]`);
+      if (!entry.provider || !entry.model) throw new Error(`Missing provider or model in ${where}.fallback[${i}].`);
+    }
+  }
+  if (v.effortDowngrade !== undefined && typeof v.effortDowngrade !== "boolean") throw new Error(`Invalid ${where}.effortDowngrade.`);
   if (v.fast !== undefined && typeof v.fast !== "boolean")
     throw new Error(`Invalid ${where}.fast.`);
 }
@@ -106,6 +123,8 @@ export function resolveRoutes(layers: RouteLayers = {}): Record<RoleId, Resolved
   const result = {} as Record<RoleId, ResolvedRoute>;
   for (const id of roleIds) {
     const route = { ...validatedDefaults.roles[id].route };
+    let fallback: RouteOverride["fallback"];
+    let effortDowngrade: boolean | undefined;
     const sources: ResolvedRoute["sources"] = {
       provider: "default",
       model: "default",
@@ -142,7 +161,10 @@ export function resolveRoutes(layers: RouteLayers = {}): Record<RoleId, Resolved
       if (!override) continue;
       if (id === "grill" && source !== "explicit")
         throw new Error(`grill is not a ${source} setting.`);
-      validateOverride(override, `routes.${id}`, source !== "explicit");
+      validateOverride(override, `routes.${id}`, source !== "explicit", true);
+      if (!workerRoles.includes(id) && (override.fallback !== undefined || override.effortDowngrade !== undefined)) throw new Error(`Fallback settings are not allowed for ${id}.`);
+      if (override.fallback !== undefined) fallback = override.fallback;
+      if (override.effortDowngrade !== undefined) effortDowngrade = override.effortDowngrade;
       if (
         id.startsWith("coordinator-") &&
         override.provider !== undefined &&
@@ -184,7 +206,7 @@ export function resolveRoutes(layers: RouteLayers = {}): Record<RoleId, Resolved
         sources.fast = source;
       }
     }
-    result[id] = { route, sources };
+    result[id] = { route, sources, ...(fallback !== undefined ? { candidates: [{route, billing: billingFor(route)}, ...fallback.map((entry) => { const candidate: Route = { ...entry, effort: entry.effort ?? route.effort }; return { route: candidate, billing: billingFor(candidate) }; })] } : {}), ...(effortDowngrade !== undefined ? { effortDowngrade } : {}) };
   }
   return result;
 }

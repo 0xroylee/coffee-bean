@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { createPaseoDelivery } from "../src/lark/paseo-delivery.ts";
 
 for (const initialEffort of ["high", "medium"])
-  test(`delivery pins ${initialEffort} and resumes the claim`, async () => {
+ for (const pinShape of ["phase2", "phase4"])
+  test(`delivery pins ${initialEffort} and resumes the ${pinShape} claim`, async () => {
     const dir = mkdtempSync(join(tmpdir(), "delivery-new-")),
       bin = join(dir, "bin"),
       home = join(dir, "home"),
@@ -59,7 +60,11 @@ for (const initialEffort of ["high", "medium"])
       assert.equal((await d.advance(job)).state, "blocked");
       rmSync(join(home, "malformed"));
       const forgedFile = join(dir, "state", "owner", "repo", "7", "routes.json");
-      const originalPin = readFileSync(forgedFile, "utf8");
+      const priorPin = JSON.parse(readFileSync(forgedFile, "utf8"));
+      if (pinShape === "phase2") for (const role of Object.values(priorPin.routes) as any[]) { delete role.candidates; delete role.effortDowngrade; }
+      assert.equal(Array.isArray(priorPin.routes["coordinator-long"].candidates), pinShape === "phase4");
+      const originalPin = JSON.stringify(priorPin) + "\n";
+      writeFileSync(forgedFile, originalPin);
       const forged = JSON.parse(originalPin);
       forged.routes["coordinator-short"].route.fast = true;
       writeFileSync(forgedFile, JSON.stringify(forged));

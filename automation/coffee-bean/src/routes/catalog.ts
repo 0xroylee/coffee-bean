@@ -6,12 +6,21 @@ export type Status = "ok" | "provider-unavailable" | "model-not-in-catalog" | "e
 export type Paseo = (args: string[]) => unknown;
 export const localPaseo: Paseo = (args) =>
   JSON.parse(Effect.runSync(exec("paseo", args, { timeout: 30000 })));
+export function thinkingOptions(model: any): any[] {
+  const options = model.thinkingOptionIds ?? (Array.isArray(model.thinkingOptions) ? model.thinkingOptions : typeof model.thinkingOptions === "string" ? model.thinkingOptions.split(", ") : (model.thinking ?? []));
+  if (!Array.isArray(options)) throw new Error("Invalid catalog effort options.");
+  return options;
+}
+export function supportsEffort(effort: string, options: any[]): boolean {
+  return effort === "none" || options.some((v) => (typeof v === "string" ? v : v?.id) === effort);
+}
 export function checkRoutes(
   routes: Record<RoleId, ResolvedRoute>,
   paseo: Paseo,
+  roles: readonly RoleId[] = roleIds,
 ): Record<RoleId, Status> {
   const result = {} as Record<RoleId, Status>;
-  for (const id of roleIds) {
+  for (const id of roles) {
     const route = routes[id].route;
     try {
       const diagnostic = paseo(["provider", "diagnostic", route.provider, "--json"]) as Record<
@@ -36,17 +45,10 @@ export function checkRoutes(
         result[id] = "model-not-in-catalog";
         continue;
       }
-      const thinking =
-        model.thinkingOptionIds ??
-        (Array.isArray(model.thinkingOptions)
-          ? model.thinkingOptions
-          : typeof model.thinkingOptions === "string"
-            ? model.thinkingOptions.split(", ")
-            : (model.thinking ?? []));
+      const thinking = thinkingOptions(model);
       result[id] =
         (!id.startsWith("coordinator-") || isCoordinatorEffort(route.effort)) &&
-        (route.effort === "none" ||
-          thinking.some((v: any) => (typeof v === "string" ? v : v.id) === route.effort))
+        supportsEffort(route.effort, thinking)
           ? "ok"
           : "effort-unsupported";
     } catch {
