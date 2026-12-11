@@ -1,0 +1,34 @@
+# Contributing to Coffee Bean
+
+Agents working in this repo should start from [AGENTS.md](AGENTS.md). This page covers the maintainer tasks that don't belong in the user README.
+
+## Build from source
+
+Run `./install` in a checkout to build and link the commands. The installer uses your installed Bun, or runs the pinned Bun version through npm for the build. For changes under `automation/coffee-bean`, follow [its guide](automation/coffee-bean/AGENTS.md).
+
+## Publish a release
+
+Push a version tag such as `v1.2.3` on a commit on `main`. GitHub Actions builds and checks the Node package, then creates the Release with `coffee-bean-node.tar.gz` attached.
+
+## Change a skill
+
+Every bundled skill follows the [authoring guide](skills/author-skill/SKILL.md). Check one request that should trigger the skill and one that should take a different route. For a read-only assessment, use the [review guide](skills/review-skill/SKILL.md).
+
+## Benchmark two versions of a skill
+
+The [planning benchmark examples](examples/benchmarks/planning/README.md) compare two skill revisions on a price editor, an inventory CLI and a one-link README fix. Open this repo in your assistant and paste:
+
+```text
+/run-paseo-workflow Compare intake-task at 0072a2e and 9b66c00 with a mock tracker and dispatcher.
+Test a confirmed README fix, an undecided refund policy and a repeated confirmation after a lost dispatch receipt.
+Run each case three times per version in fresh sessions. Alternate A/B order and fix the model, effort, tools and case inputs.
+Record questions, dispatches, original-run recovery, input/output tokens, cache reads and elapsed time. Score behavior first. Compare costs only for pairs that both passed.
+```
+
+To exercise local delivery with real workers in a throwaway repo:
+
+```text
+/run-paseo-workflow Verify local delivery end to end in a disposable repo with a failing README check and a confirmed synthetic issue. Run plan, build, test and independent review. Save the original failure, passing checks, reviewed diff, verdict and any operator approvals.
+```
+
+Scoring rules are in the [comparison procedure](skills/run-paseo-workflow/references/compare-runs.md).

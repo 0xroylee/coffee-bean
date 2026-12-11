@@ -15,7 +15,70 @@ curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.s
 | --- | --- |
 | <img src="brand/mascot/poses/automation.svg" width="96" alt=""> | **Automation.** One request goes to one reviewed PR. Start it from Claude Code, Codex, a GitHub issue or a Lark group. A coordinator plans and delegates, workers build and test, and an independent reviewer checks the result before anything is published. |
 | <img src="brand/mascot/poses/blueprint.svg" width="96" alt=""> | **Blueprint.** The delivery path is a blueprint you can read and change. Run `bean board` to see each stage, who owns it and which workers are active. |
-| <img src="brand/mascot/poses/benchmark.svg" width="96" alt=""> | **Benchmarking.** Compare two versions of a skill or workflow on the same cases. Behavior is scored first, then tokens and time. |
+| <img src="brand/mascot/poses/benchmark.svg" width="96" alt=""> | **Benchmarking.** For skill authors. Compare two versions of a skill or workflow on the same cases. Behavior is scored first, then tokens and time. |
+
+## Features
+
+**Delivery**
+
+- One confirmed brief becomes one reviewed PR. The coordinator plans, builds or delegates, runs your repo's checks and freezes the result for review.
+- You can stop earlier: brief only (`intake-only`), design only, review only, or a reviewed local diff with no PR. [Delivery routes](automation/coffee-bean/README.md#start-a-task)
+- For a visible change, the reviewer checks a screenshot or recording of the exact candidate. [UI review](skills/run-paseo-workflow/references/review.md#visible-ui-captures)
+
+**You stay in control**
+
+- Nothing is built until you confirm the brief. You approve commit, push and PR creation once, up front. Merging and deploying stay with you.
+- A review finding blocks delivery only when it shows evidence of a broken requirement, behavior or repository rule. P2 and P3 findings are advisory by default. [Review priorities](docs/delivery-handbook.md#read-review-priorities)
+- Review gets two rounds. If a correction fails on the same rule again, or round two finds a blocker, the coordinator stops and files a revised plan as a linked sub-issue. Building it needs your go-ahead. [Replan rules](skills/run-paseo-workflow/references/review.md#failed-unit-sub-issue-and-replan)
+- Each unit of work has a token and time budget, with one automatic 50% token extension. [Budgets](skills/run-paseo-workflow/references/kickoff.md#budgets-and-the-exhaustion-action-set-before-the-first-implementer-starts)
+
+**Recovery**
+
+- If you confirm twice, or a launch or send reply goes missing, Bean resumes the original run. It doesn't start a second one. [Handoff checks](automation/coffee-bean/README.md#check-a-handoff)
+
+**Lark**
+
+- Mention Coffee Bean in a group and describe the task. The bot asks its questions in the thread, files the issue and posts the PR link there. The configured requester can attach PDFs, images, email and text files.
+- Send `進度` for a thread's status, `工作清單` for the queue, and `日報` or `週報` for daily and weekly reports. The host can also post reports on a schedule. [Progress and reports](automation/coffee-bean/lark/README.md#check-progress-and-reports)
+
+**Project knowledge**
+
+- A feature map links each outcome in your product to its entry point and checks. Planners read it to see what a request touches, and a map worker keeps it in sync. [Set up a product project](#set-up-a-product-project)
+- The bug FAQ records recurring symptoms with their cause and a prevention check. [bug-faq skill](skills/bug-faq/SKILL.md)
+- An optional `.coffee-bean/config.json` in your repo sets required checks and the model and effort for each role. [Repo settings](automation/coffee-bean/skills/intake-task/references/repo-config.md)
+
+<a id="default-delivery-path"></a>
+
+## How it works
+
+```mermaid
+flowchart LR
+    Request["Request<br>assistant, Lark or issue"] --> Intake["intake-task<br>asks, writes the brief"]
+    Intake --> Confirm{"You confirm"}
+    Confirm --> Coordinator["Coordinator<br>plans, builds or delegates"]
+    Coordinator --> Checks["Your repo's checks"]
+    Checks --> Reviewer["Independent reviewer<br>one verdict"]
+    Reviewer -->|"blocker"| Coordinator
+    Reviewer -->|"pass"| PR["Pull request"]
+    PR --> Merge{"You merge"}
+```
+
+Intake runs in your assistant or in the Lark bot. It reads the code, asks about the decisions only you can make, and hands the confirmed brief over exactly once. The coordinator and its workers run as agents on a [Paseo](https://paseo.sh) host. The reviewer is a separate agent that didn't write the change, and it judges one frozen version. The coordinator's model depends on the task. [Coordinator selection](automation/coffee-bean/skills/intake-task/references/handoff.md#choose-the-coordinator)
+
+The [delivery handbook](docs/delivery-handbook.md#from-request-to-pr) has the full flow with every route, plus how to check progress and resume a run.
+
+## Components
+
+| Component | Where | What it does |
+| --- | --- | --- |
+| Intake | [`intake-task`](automation/coffee-bean/skills/intake-task/SKILL.md) | Turns a request or issue into a confirmed brief and hands it off once |
+| Delivery workflow | [`run-paseo-workflow`](skills/run-paseo-workflow/SKILL.md) | Coordinator instructions for plan, build, test, review and PR |
+| Lark listener | [`automation/coffee-bean/src/lark`](automation/coffee-bean/lark/README.md) | Thread interviews, issue filing, progress and reports |
+| Board | `bean board` | Terminal view of the blueprint, threads, agents and local jobs |
+| Local jobs | `bean job` | Runs a job on Paseo or in a dedicated [Herdr](https://herdr.dev) session, one backend per job. [Design](docs/runtime-adapter-plan.md) |
+| `bean` CLI | [`scripts/bean`](scripts/bean) | Install, update, board, job and where |
+| Supporting skills | [`skills/`](skills) | Feature maps, automation design, PR labels, bug FAQ, skill authoring and review, repo instructions |
+| Map worker | [Claude](agents/claude/feature-map-sync.md) · [Codex](agents/codex/feature-map-sync.toml) | Reviews or syncs a product feature map |
 
 ## Works with
 
@@ -26,8 +89,6 @@ curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.s
 | **Start work from** | Claude Code, Codex, GitHub issues, Lark | Slack, Linear |
 | **Publish to** | GitHub pull requests | |
 | **Install** | One `curl` command, or `git clone` | `npx coffee-bean` |
-
-By default, a bounded task is coordinated by Sonnet 5.5 High. Work that needs planning with you is coordinated by Opus 5.5 High. [Coordinator selection](automation/coffee-bean/skills/intake-task/references/handoff.md#choose-the-coordinator)
 
 ## Your first pull request in three steps
 
@@ -53,7 +114,7 @@ I confirm this brief. Implement it, run the checks and get an independent review
 
 Bean replies with the PR link. Merging and deploying stay your call. Each needs its own approval.
 
-New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a small issue through to its first PR.
+New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a small issue through to its first PR. To start from Lark instead, [set up the listener](automation/coffee-bean/lark/README.md#install-the-listener).
 
 ## Everyday commands
 
@@ -73,29 +134,16 @@ New to all this? The [delivery handbook](docs/delivery-handbook.md) walks a smal
 - **Only one assistant:** `curl -fsSL https://raw.githubusercontent.com/0xroylee/coffee-bean/main/install.sh | sh -s -- codex`, or use `claude` in place of `codex`. Use the same name when updating: `bean update codex`.
 - **Install somewhere else:** set `COFFEE_BEAN_HOME=/path/to/folder` before `sh`.
 - **Install from a release:** download `coffee-bean-node.tar.gz` from [Releases](https://github.com/0xroylee/coffee-bean/releases), extract it into a permanent directory, and run `./install` in that directory. The prebuilt commands run with Node.js 24 or later. To upgrade, put the new archive at the same installation path and run `./install` again.
-- **Publish a release:** push a version tag such as `v1.2.3` on a commit on `main`. GitHub Actions builds and checks the Node package, then creates the Release with the archive attached.
-- **Build a source checkout:** run `./install` to build and link the commands. The installer uses your installed Bun or runs the pinned Bun version through npm for the build.
 - **From a clone:** `git clone https://github.com/0xroylee/coffee-bean.git && cd coffee-bean && ./install`. Keep the folder in place, because the skills link back to it.
 - **`bean: command not found`:** run `export PATH="$HOME/.local/bin:$PATH"` and add that line to your shell profile (`~/.zshrc` or `~/.bashrc`).
 - **"Conflict, existing entry preserved":** you already have a skill or worker with the same name. Run `bean update all --backup-existing` to back up yours and use Coffee Bean's.
-- **Upgrading from `skill-mono`:** your old `skill-mono` command still works and points to `bean`. Run `skill-mono update` once to install `bean`.
+- **Still have `skill-mono`:** it points to `bean`. Run `skill-mono update` once to install `bean`.
 
 </details>
 
-## Start from Lark or a GitHub issue
+## What has been tested
 
-- **Lark:** mention Coffee Bean in a group and describe the task. The bot asks its questions in the thread, files the issue and posts the PR link there. [Set up the Lark listener](automation/coffee-bean/lark/README.md#install-the-listener)
-- **GitHub issue:** paste the issue URL after `/intake-task`. [Start a task](automation/coffee-bean/README.md#start-a-task)
-
-<a id="default-delivery-path"></a>
-
-## How a delivery runs
-
-**Request or issue → clarify the brief → you confirm → plan → build → test → independent review → PR.**
-
-- A reviewer finding blocks delivery only when there is evidence of a broken requirement, behavior or repository rule. Priorities run from P0, critical, to P3, minor. P2 and P3 findings are advisory by default. [Review priorities](docs/delivery-handbook.md#read-review-priorities) · [Verdict rules](skills/run-paseo-workflow/references/review.md#decide-and-act)
-- Other routes: include `intake-only` to stop at the brief. For **local delivery**, confirm with `Implement, test and review locally. Deliver the reviewed diff.` You can also ask for **design only** or **review only**. [Delivery routes](automation/coffee-bean/README.md#start-a-task)
-- Run records live under `~/.local/state/paseo-plan-build-review/` on the Paseo host. To trace a worker, run `paseo agent logs <agent-id>`. [Launch and verification guide](skills/run-paseo-workflow/references/launch-gate.md)
+Supervised live runs went from [issue #17 to PR #21](https://github.com/0xroylee/coffee-bean/pull/21) and from a Lark request to [PR #41](https://github.com/0xroylee/coffee-bean/pull/41), with one host recovery. Separate live tests recovered the original run after a lost reply. A fully unattended issue-to-PR run hasn't been verified yet. [Test record](automation/coffee-bean/README.md#what-has-been-tested)
 
 <a id="set-up-a-product-project"></a>
 
@@ -107,38 +155,18 @@ For a product feature map, paste the [project setup prompt](docs/install-workdes
 
 <a id="create-or-improve-a-skill"></a>
 
-**Create or improve a skill.** Every bundled skill follows the [authoring guide](skills/author-skill/SKILL.md). Try `/author-skill Improve intake-task so a status question stays in chat.` Check one request that should trigger the skill and one that should take a different route.
+- **Create or improve a skill.** `/author-skill Improve intake-task so a status question stays in chat.` [Authoring guide](skills/author-skill/SKILL.md)
 
 <a id="review-a-skill"></a>
 
-**Review a skill.** `/review-skill Review skills/intake-task for how it handles dependent questions.` The [review guide](skills/review-skill/SKILL.md) separates confirmed problems from cases that still need a test.
+- **Review a skill.** `/review-skill Review skills/intake-task for how it handles dependent questions.` [Review guide](skills/review-skill/SKILL.md)
 
 <a id="label-a-pull-request"></a>
 
-**Label a pull request.** `/label-pr-by-area Label <PR URL> by affected modules and features`. Say "suggest labels" for a read-only preview. [Labeling guide](skills/label-pr-by-area/SKILL.md)
+- **Label a pull request.** `/label-pr-by-area Label <PR URL> by affected modules and features`. Say "suggest labels" for a read-only preview. [Labeling guide](skills/label-pr-by-area/SKILL.md)
 
 <a id="try-a-workflow-comparison"></a>
 
-<details>
-<summary><b>Benchmark two versions of a skill</b></summary>
+- **Benchmark two versions of a skill.** [Comparison prompts](CONTRIBUTING.md#benchmark-two-versions-of-a-skill) · [Planning benchmark examples](examples/benchmarks/planning/README.md)
 
-The [planning benchmark examples](examples/benchmarks/planning/README.md) compare two skill revisions on a price editor, an inventory CLI and a one-link README fix. Open this repo in your assistant and paste:
-
-```text
-/run-paseo-workflow Compare intake-task at 0072a2e and 9b66c00 with a mock tracker and dispatcher.
-Test a confirmed README fix, an undecided refund policy and a repeated confirmation after a lost dispatch receipt.
-Run each case three times per version in fresh sessions. Alternate A/B order and fix the model, effort, tools and case inputs.
-Record questions, dispatches, original-run recovery, input/output tokens, cache reads and elapsed time. Score behavior first. Compare costs only for pairs that both passed.
-```
-
-To exercise local delivery with real workers in a throwaway repo:
-
-```text
-/run-paseo-workflow Verify local delivery end to end in a disposable repo with a failing README check and a confirmed synthetic issue. Run plan, build, test and independent review. Save the original failure, passing checks, reviewed diff, verdict and any operator approvals.
-```
-
-Scoring rules are in the [comparison procedure](skills/run-paseo-workflow/references/compare-runs.md).
-
-</details>
-
-For every skill, entry point and check, see the [feature map](docs/feature-map.md). Bean's look, logo and colours are in the [brand kit](brand/README.md).
+Building from source and publishing a release are in [CONTRIBUTING](CONTRIBUTING.md). For every skill, entry point and check, see the [feature map](docs/feature-map.md). Bean's look, logo and colours are in the [brand kit](brand/README.md).
