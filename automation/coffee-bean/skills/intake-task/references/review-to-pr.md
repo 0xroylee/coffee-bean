@@ -39,7 +39,7 @@ node "$intake_skill/scripts/open-reviewed-pr.mjs" --check-only \
 
 Check that the authorized commit contains the exact reviewed tree on the recorded baseline. Push that commit to the unit's recorded branch. Use a normal push and reconcile any conflicting or uncertain remote result. Retain the current review report and full commit SHA in the run record.
 
-Prepare the PR body under the delivery PR body rule in `finish.md` of `run-paseo-workflow`. For an `osu-xyz/interface` PR, after independent review passes, capture the guide on the reviewed head's local QA stack before publication. Include numbered `## How to test` steps and collapsed `guide-steps.json` in the body, and pass `--draft` to the helper. Once the PR exists, upload the images using its number and update the body with their links. Mark it ready with `python3 ~/codebase/osuo-mono/skills/shared/scripts/how_to_test.py ready --repo osu-xyz/interface --pr <N>`; it refuses a missing guide. The bot then reviews that head once and merges when its rules hold. After OSU findings, update the guide for changed states before pushing the corrected head, since the push starts the next review. Follow “Review with screenshots” in `~/codebase/osuo-mono/skills/shared/references/run-contract.md` for capture and upload commands and guide requirements. The helper checks the supplied and observed body for the heading and a numbered step.
+Prepare the PR body under the delivery PR body rule in `finish.md` of `run-paseo-workflow`. For an `osu-xyz/interface` PR, after independent review passes, capture the guide on the reviewed head's local QA stack before publication. Include numbered `## How to test` steps and collapsed `guide-steps.json` in the body, and pass `--draft` to the helper. Before uploading images or editing the body, read back that the matching PR is still a draft at the reviewed head; if it is already ready, do not edit the body or mark it ready again, but wait for the current head's OSU Review result with `osu_report.py wait` and report any guide discrepancy. Once the PR exists, upload the images using its number and update the body with their links. Mark it ready with `python3 ~/codebase/osuo-mono/skills/shared/scripts/how_to_test.py ready --repo osu-xyz/interface --pr <N>`; it refuses a missing guide. The bot then reviews that head once and merges when its rules hold. After OSU findings, update the guide for changed states before pushing the corrected head, since the push starts the next review. Follow “Review with screenshots” in `~/codebase/osuo-mono/skills/shared/references/run-contract.md` for capture and upload commands and guide requirements. The helper checks the supplied and observed body for the heading and a numbered step.
 
 From the coordinator host, use the installed intake skill and an authenticated GitHub CLI. Supply the real base branch, the unit branch, and the English PR body with the review and check results. For a fork, add `--head-repo OWNER/REPO`.
 
@@ -48,6 +48,15 @@ node "$intake_skill/scripts/open-reviewed-pr.mjs" \
   --repo "$repo" --base "$base" --head "$branch" --sha "$reviewed_commit" \
   --tree "$tree" --review "$review_report" --required-checks "$required_checks" --receipts "$receipts" \
   --title "$title" --body-file "$pr_body"
+```
+
+For `osu-xyz/interface`, use the draft flag:
+
+```sh
+node "$intake_skill/scripts/open-reviewed-pr.mjs" \
+  --repo "$repo" --base "$base" --head "$branch" --sha "$reviewed_commit" \
+  --tree "$tree" --review "$review_report" --required-checks "$required_checks" --receipts "$receipts" \
+  --title "$title" --body-file "$pr_body" --draft
 ```
 
 Before creating a PR, the helper records a durable branch-pair claim in `~/.local/state/coffee-bean/pr-publication` (private to the host user). Keep this directory across retries and concurrent runs. If creation has an uncertain outcome and the PR is not yet visible, the helper stops without creating again; check GitHub and retry when the PR appears. The pending message identifies the claim for investigation. Do not remove it unless the prior attempt has been conclusively reconciled.
